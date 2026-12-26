@@ -199,6 +199,10 @@ pub fn glyph_mirrors(icon : invar_icons::Icon) -> Bool {
     "doc-indent" | "doc-outdent" | "doc-align-start" | "doc-align-end" | "doc-quote" | "quote-open" | "quote-level-up" | "quote-level-down" => true
     "auto-layout-horizontal" | "auto-layout-vertical" | "auto-layout-wrap" | "text-auto-width" | "text-auto-height" | "paragraph-indent" | "flow-start" | "connector-elbow" | "text-truncate" => true
     "volume" | "volume-filled" | "volume-low" | "volume-plus" | "volume-minus" | "volume-low-filled" | "volume-high" | "volume-mute" | "volume-mute-filled" | "speaker-sleep" | "volume-sparkle" => true
+    "arrow-block-down-left" | "arrow-block-down-right" | "arrow-block-up-left" | "arrow-block-up-right" | "arrow-double-left" | "arrow-double-right" |
+    "arrow-left-dashed" | "arrow-left-from-dot" | "arrow-right-dashed" | "arrow-right-from-dot" | "arrows-fan-right" | "arrows-left" |
+    "arrows-right" | "chat-back" | "chat-forward" | "chat-send" | "chevrons-left-circle" | "chevrons-right-circle" | "door-enter" | "door-exit" |
+    "hand-swipe-left" | "mail-reply" | "menu-collapse" | "menu-expand" | "square-chevrons-left" | "square-chevrons-right" | "user-into" | "user-out" => true
     _ => false
   }
 }

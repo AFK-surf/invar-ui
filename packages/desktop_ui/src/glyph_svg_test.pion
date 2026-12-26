@@ -320,5 +320,5 @@ test "glyph svg: the public SVG contract agrees with the npm renderer" {
       }
     }
   }
-  debug_assert(hash == 0xb57c1e0963b132c1L, "SVG contract changed: \{hash}")
+  debug_assert(hash == 0x240400378dd0af74L, "SVG contract changed: \{hash}")
 }

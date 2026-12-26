@@ -11,7 +11,7 @@ const stress =
 const matrix = "arrow-right heart eye-off bell".split(" ");
 const sizes = [10, 13.5, 16, 18, 20, 24, 32, 48];
 const manners = ["plain", "playful", "athletic", "technical", "soft", "editorial"];
-const digest = "b57c1e0963b132c1";
+const digest = "240400378dd0af74";
 
 function* variants() {
   for (const corner of ["r0-sharp", "r0-round", "r1", "r2", "r3", "c1", "c2", "c3"])

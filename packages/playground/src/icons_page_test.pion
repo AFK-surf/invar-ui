@@ -274,7 +274,7 @@ test "icons: another icon plays once and rests; play, pause, the scrubber, the p
 
 test "icons: an icon pointed at acts and is one drawing again once left; one the pointer is scrolled over stays still" {
   let (t, _st) = icons_test_open(1440.0, 900.0)
-  for name in ["external-link", "move", "undo"] {
+  for name in ["external-link", "move", "arrows-up"] {
     let (x, y, w, h) = icons_test_tile(t, name).rect
     t.move_to(x + w / 2.0, y + h / 3.0)
     pg_test_wait(t, n=2)

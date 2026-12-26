@@ -52,13 +52,13 @@ def dated(add, name, *mark, shape=None, middle=(8, 9.75), carves=()):
     calendar(drawn, name, shape, carves or plates(1, shift(shape, 0, .75)))
 
 
-def gives_way(add, name, mark, pivot, *room, sheet):
+def gives_way(add, name, mark, pivot, *room, sheet, filled=None):
     """A calendar that gives way to a mark with a body of its own over its lower right, as it does to the clock."""
-    add(name, 'square', *open_frame(PAPER, 11, *room), BAND, PEGS, *mark, pivots=[(8, 8), pivot], solid=(*plates(0, HEAD, sheet), PEGS, *mark),
+    add(name, 'square', *open_frame(PAPER, 11, *room), BAND, PEGS, *mark, pivots=[(8, 8), pivot], solid=(*plates(0, HEAD, sheet), PEGS, *(filled or mark)),
         body=clear_of(poly(PAPER, 2.75), *room))
 
 
-def dial(add, name, mark, spot, r, face=(8, 8, 7), quick=3.5, slow=2.25, hub=None, bells=()):
+def dial(add, name, mark, spot, r, face=(8, 8, 7), quick=3.5, slow=2.25, hub=None, bells=(), filled=None):
     """The clock of `clock-check` with a mark over its lower right, for which its ring is open. `r` is the disc the mark takes up. The hour
     hand points away from it, or the two would part the solid between them. In a small face the hands turn about a `hub` a little further off."""
     x, y, wide = face
@@ -68,7 +68,7 @@ def dial(add, name, mark, spot, r, face=(8, 8, 7), quick=3.5, slow=2.25, hub=Non
     hands = [polar(u, v, slow, 150), (u, v), (u, v-quick)]
     add(name, 'square' if bells else 'disc', ('E', 0, 0, [(x, y), (wide, wide), (radians(way+half), radians(360-2*half))]), ('G', 0, 0, hands),
         *bells, *mark, pivots=[(8, 8), spot],
-        solid=(*plates(0, cut(ease(cut(disc(x, y, wide), grow(disc(*spot, r))), .5), ribbon(fillet_chain(hands, 1), PEN))), *bells, *mark))
+        solid=(*plates(0, cut(ease(cut(disc(x, y, wide), grow(disc(*spot, r))), .5), ribbon(fillet_chain(hands, 1), PEN))), *bells, *(filled or mark)))
 
 
 def clocks(add):

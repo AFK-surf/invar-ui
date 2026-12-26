@@ -60,7 +60,8 @@ def ends(op, run):
 def nubs(drawing, solid=False):
     found, hidden = [], drawing.get("hidden") or ()
     runs = [r for r in (drawing["solid"] if solid and drawing["solid"] else drawing["parts"]) if r[1] not in hidden]
-    areas = [drawn({**drawing, "parts": [r], "solid": []}, solid) for r in runs]
+    # (each line as it is drawn among the others, not alone: what stops at a strike or grows with its sign does so here too)
+    areas = [drawn(drawing, solid, only=i) for i, r in enumerate(drawing["solid"] if solid and drawing["solid"] else drawing["parts"]) if r[1] not in hidden]
     for i, (op, _, _, run) in enumerate(runs):
         for end in ends(op, run):
             if areas[i].is_empty:  # a line on a solid is a gap

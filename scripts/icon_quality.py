@@ -146,7 +146,7 @@ def continuity(name, rails):
 
 # Only meridians and perspective faces may be axis-aligned ellipses.
 ELLIPSES = {"database", "globe", "cylinder", "cone", "oval", "torus", "rotate-360", "gyroscope",
-            *("database-"+mark for mark in ("plus", "check", "up", "down", "search", "lock", "zap", "sparkle"))}
+            *("database-"+mark for mark in ("plus", "check", "up", "down", "search", "lock", "zap", "sparkle", "alert", "x", "minus", "pen", "refresh", "shield", "heart", "star", "settings"))}
 
 
 def _sub(p, q):
@@ -273,6 +273,8 @@ DOT = .75           # smallest solid dot, in the 16-unit em
 CORNER = .30        # least softness: corner reach as a part of a frame's short edge
 # Objects that are a set of equal things, or a letter form built from strokes.
 MANY = {
+    "cpu-alert": "pins", "cpu-zap": "pins", "binary-tree": "nodes", "face-id-x": "face", "raspberry": "berries", "care-wash-95": "dots",
+    "brightness-high": "rays", "brightness-auto": "rays", "sun-off": "rays", "smile-hearts": "hearts", "tears-of-joy": "tears",
     "keyboard-light-low": "keys and dots", "keyboard-light-high": "keys and rays", "keyboard-off": "keys and cross", "number-pad": "keys",
     "double-decker-bus": "decks", "bus-stop": "sign", "baseball": "stitches", "soccer": "seams", "laurel": "leaves", "crab": "limbs",
     "fire-hydrant": "caps", "status-waiting": "dashes", "status-stalled": "dashes", "backlog": "dashes", "sun": "rays", "bug": "legs",

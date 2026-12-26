@@ -13,11 +13,11 @@ from dataclasses import dataclass
 from math import atan2, degrees, dist, radians, sin, sqrt
 
 from icon_cut import (
-    HALO, PEN, apart, bar, box, cut, disc, ease, first, grow, join, last, pen, plates, poly, rail, rails, round_, segments, shell, shift, solid, trim)
+    AIR, HALO, PEN, apart, bar, box, cut, disc, ease, first, grow, join, last, pen, plates, poly, rail, rails, round_, segments, shell, shift, solid, trim)
 from icon_geom import (
     arrowhead, belt, chain, circle_arc, circle_circle_intersect, clockwise_shell, fillet_chain, fit_box, gear_from_circles, line, polar, reaching,
-    rising, valley)
-from icon_parts import bend, cloud, curve, spark, steady, yielding
+    rising, round_arrow, valley)
+from icon_parts import bend, cloud, curve, sickle, spark, steady, yielding
 from icon_quality import HEAVIEST
 
 # ---------------------------------------------------------------- bodies
@@ -269,12 +269,14 @@ def loupe(x, y, r=2.5, hold=(14.25, 14.25), part=1):
     return [curve(part, circle_arc(x, y, r, 45, 404)), ('L', part, 0, [polar(x, y, r, 45), hold])]
 
 
-def note(x, foot, high=5.5, fall=2.5, part=1):
+def note(x, foot, high=5.5, fall=2.5, part=1, k=1):
     """One note: `x` is its stem, `foot` the middle of its head, `fall` how far its flag hangs down. The stem runs on round the
-    head, so that the two are one line at every pen: a stem that only ends in a disc looks out beside it under the bold one."""
-    head = x-1.25, foot
-    return [curve(part, fillet_chain([(x+2.5, foot-high+fall), (x, foot-high), (x, foot)], [0, .5, 0]), circle_arc(*head, 1.25, 0, 359)),
-            *dot(*head, 1.25, part)]
+    head, so that the two are one line at every pen: a stem that only ends in a disc looks out beside it under the bold one.
+    `k` makes the whole of it smaller, its head too: with a head that kept its size the stem was gone and the note a blot."""
+    high, fall, r = high*k, fall*k, round(5*k)/4
+    head = x-r, foot
+    return [curve(part, fillet_chain([(x+2.5*k, foot-high+fall), (x, foot-high), (x, foot)], [0, .5, 0]), circle_arc(*head, r, 0, 359)),
+            *dot(*head, r, part)]
 
 
 def play_mark(x, y, wide=4.25, high=5):
@@ -331,6 +333,29 @@ def little_heart(x, y, r=2, side=9, tip=.75):
     return solid(belt(left, (*valley(left[:2], r, right[:2], r, .5, -1), -.5), right, (*flank, side), foot, (2*x-flank[0], flank[1], side)))
 
 
+def ban(x, y, r=3.75, part=1):
+    """`ban` as a mark, and its solid: the disc, parted by the strike. The strike ends in the ring and not on it, or it looks out."""
+    k = (r-1)*sqrt(.5)
+    return [('C', part, 0, [(x, y), (r, 0)]), ('S', part, 0, [(x-k, y-k), (x+k, y+k)])], plates(
+        part, *apart(ease(cut(disc(x, y, r), bar((x-9, y-9), (x+9, y+9), 1.25)), .25)))
+
+
+def small_refresh(x, y, r=3, part=1):
+    """The one arrow that goes round, as a mark: `r` is that of its line."""
+    ring, head = round_arrow(r=r, start=52, tip=8.75+r, arm=3.45)
+    return [(kind, part, 0, [(a+x-8, b+y-8) for a, b in run]) for kind, run in (('U', ring), ('S', head))]
+
+
+def small_swap(x, y, w=2.25, dy=1.25, part=1):
+    """Two arrows past each other, one there and one back: each is one line with half a head."""
+    return [bend([(x+s*w, y+s*dy), (x-s*w, y+s*dy), (x-s*(w-1.5), y+s*(dy+1.5))], [0, .5, 0], part) for s in (-1, 1)]
+
+
+def small_cloud(x, y, part=1):
+    """`cloud` as a mark, 6.5 x 4.5, solid."""
+    return plates(part, cloud((x-1.75, y+.75, 1.5), (x+.25, y-.5, 2), (x+1.75, y+.75, 1.5)))
+
+
 def crest(x=11.75, top=7.5, foot=15, half=3.25, R=6, tip=.75):
     """A small shield, built as the large one is: slopes to round shoulders, two equal circles, a round point."""
     side = foot-tip-sqrt((R-tip)**2-(R-half)**2)
@@ -341,6 +366,88 @@ def little_bell(x, y, part=1):
     """`bell` as a mark, 6 x 8, solid: its shoulders, its lip, and the clapper as a dot under it. `y` is a unit under the middle of its dome."""
     dome = ease(join(round_((x, y-1, 2.25), (x+2, y+1.25, .75), (x-2, y+1.25, .75)), box(x-3, y+.75, x+3, y+2.25, .75)), .25)
     return [*plates(part, dome), *dot(x, y+4, .75, part)]
+
+
+def small_moon(x, y, r=3, part=1):
+    """`moon` as a mark, solid, opening to the upper right as that does. It is the one of `cloud-moon`."""
+    return plates(part, sickle(x, y, r, r-.25, r-.5))
+
+
+def small_pin(x, y, r=2.75, eye=1.25, part=1):
+    """`map-pin` as a mark, solid, with its eye: `x`, `y` is the middle of its head. It is the one of `store-pin`."""
+    return plates(part, cut(solid(belt((x, y, r), (x, y+r+.25, .75))), disc(x, y, eye)))
+
+
+def small_camera(x, y, wide=6.25, high=3.5, part=1):
+    """`video` as a mark, solid: its box and, clear of it, the wedge of its lens."""
+    left, top, lens = x-wide/2, y-high/2, x+wide/2-1.75
+    return plates(part, box(left, top, lens-.75, top+high, .75), poly(
+        [(lens, y-.75), (lens+1.75, top), (lens+1.75, top+high), (lens, y+.75)], .5))
+
+
+def small_thumb(x, y, down=False, part=1):
+    """`thumbs-up` as a mark, 7 x 5: the cuff is a line, the hand solid. Down, it is `thumbs-down`."""
+    s = -1 if down else 1
+    cuff = pen((x-2.75, y-(1.75 if down else .25)), (x-2.75, y+(.25 if down else 1.75)), part=part)
+    hand = poly([(x-1, y-.5*s), (x+.5, y-2.5*s), (x+1.5, y-2.25*s), (x+1.25, y-.75*s), (x+2.75, y-.75*s), (x+2.25, y+2*s), (x-1, y+2*s)],
+                [.25, .75, .5, .25, .75, .75, .5])
+    return [cuff, *plates(part, ease(hand, .25))]
+
+
+def small_bulb(x, y, part=1):
+    """`light-bulb` as a mark, 4 x 6.5, solid: the glass, and its foot, a line of the pen clear of it."""
+    return plates(part, round_((x, y-1.25, 2), (x+.75, y+.5, .5), (x-.75, y+.5, .5)), box(x-1.25, y+1.75, x+1.25, y+3.25, .75))
+
+
+def small_trash(x, lid, foot, half=2.75, part=1):
+    """`trash` as a mark, its lid at `lid`, `half` its width without the ends of that: the pail is solid and stands clear of the lid. That of `trash` made smaller had walls that met."""
+    return [*plates(part, poly([(x-half, lid+1.75), (x+half, lid+1.75), (x+half-.5, foot), (x-half+.5, foot)], [.25, .25, 1, 1])),
+            pen((x-half, lid), (x+half, lid), part=part), *plates(part, box(x-1.25, lid-1.75, x+1.25, lid+.25, [.75, .75, .25, .25]))]
+
+
+def small_leaf(x, y, part=1):
+    """`leaf` as a mark, solid: a blade with two points, and its stalk."""
+    return plates(part, ease(join(box(x-1.75, y-2.75, x+2.75, y+1.75, [3.25, .25, 3.25, .25]), bar((x, y), (x-2.75, y+2.75), 1.5)), .25))
+
+
+def small_flame(x, y, k=.42, part=1):
+    """`flame` as a mark, solid: the tall tongue, the short one at its left, and the round they stand on. `k` is its share of the large one."""
+    at = lambda a, b, r: (x+(a-8)*k, y+(b-8.25)*k, r)
+    return plates(part, round_(at(8.75, 2.25, .5), at(8, 9.5, round(22*k)/4), at(4, 5.75, .5), at(6.25, 5.5, -.25)))
+
+
+def small_plug(x, y, lying=False):
+    """`plug` as a mark: two pins, the body and an end of its cord, which stays within what holds it. The middle is (x, y);
+    `lying`, its pins point to the right."""
+    at = lambda u, v: (x - v, y + u) if lying else (x + u, y + v)
+    lines = [pen(at(u, up), at(u, down), part=1) for u, up, down in ((-1.25, -2.5, -1), (1.25, -2.5, -1), (0, 1, 2.5))]
+    body = poly([at(-2.5, -1.25), at(2.5, -1.25), at(2.5, 1.5), at(-2.5, 1.5)], [.5, .5, 2, 2])
+    return *plates(1, body), *carved(lines, whole=True)
+
+
+def small_pushpin(x, y, reach=3.75, part=1):
+    """`pin` as a mark, solid: head, waist and guard on the diagonal, and its needle, `reach` long. `x`, `y` is
+    the middle of its waist."""
+    at = lambda u, v: (x+(u-v)*sqrt(.5), y-(u+v)*sqrt(.5))
+    bar_ = lambda u, v, side, r: poly([at(*p) for p in ((v, side), (u, side), (u, -side), (v, -side))], r)
+    body = ease(join(bar_(1.5, 2.75, 2, .5), bar_(-.75, 2, 1, .25), bar_(-1.25, 0, 2.5, .5)), .25)
+    return [*plates(part, body), pen(at(-1, 0), at(-reach, 0), part=part)]
+
+
+def small_package(x, y, part=1):
+    """`package` as a mark, 6.5 x 6.5, solid: its lid, and its box with the tape."""
+    lid = poly([(x-2.25, y-3.25), (x+2.25, y-3.25), (x+3.25, y-1.25), (x-3.25, y-1.25)], [.5, .5, .25, .25])
+    return plates(part, lid, ease(cut(box(x-3.25, y-.5, x+3.25, y+3.25, [.25, .25, 1, 1]), bar((x, y-3), (x, y+1.25), AIR)), .25))
+
+
+def small_home(x, y, part=1):
+    """`home` as a mark, 6.5 x 6.5, solid, with its door."""
+    return plates(part, ease(cut(poly([(x-3.25, y), (x, y-3.25), (x+3.25, y), (x+3.25, y+3), (x-3.25, y+3)], [.75, .75, .75, 1, 1]), bar((x, y+1.25), (x, y+6), 1.5)), .25))
+
+
+def medical_cross(x, y, arm=2.5, part=1):
+    """The cross of a chemist, solid: its arms are twice the pen, where a plus is a line."""
+    return plates(part, ease(join(box(x-arm, y-1, x+arm, y+1, .5), box(x-1, y-arm, x+1, y+arm, .5)), .25))
 
 
 def cursor_mark(x, y, k=.5, part=1):
@@ -472,13 +579,13 @@ PARCEL = poly([(4, 1), (12, 1), (15, 5.5), (15, 14.5), (1, 14.5), (1, 5.5)], [1,
 LID = apart(ease(cut(poly([(4, 1), (12, 1), (15, 5), (1, 5)], [1, 1, .5, .5]), bar((8, 0), (8, 9)))))
 
 
-def parcel(add, name, mark, notch, *room):
+def parcel(add, name, mark, notch, *room, at=CORNER, filled=None):
     """The parcel of `package` with a mark, that takes its `room` of the lower right corner. Its tape runs over the seam as there,
     as far as the mark leaves room. Solid, the lid is lower and the front has one round `notch`, or what is left of it over the mark is a thin arm."""
     front = cut(box(1, 6, 15, 14.5, [.5, .5, 2, 2]), notch)
     add(name, 'square', *rails(0, yielding(PARCEL, *room)), ('G', 0, 0, [(2, 6.25), (14, 6.25)]),
-        ('G', 0, 0, [(8, 2), (8, 8)]), *mark, pivots=[(8, 8), CORNER],
-        solid=(*plates(0, *LID, ease(front, .5)), *mark))
+        ('G', 0, 0, [(8, 2), (8, 8)]), *mark, pivots=[(8, 8), at],
+        solid=(*plates(0, *LID, ease(front, .5)), *(filled or mark)))
 
 
 FILE = Body('upright', PAGE, (8, 8.25), 10)
