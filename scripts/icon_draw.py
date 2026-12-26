@@ -250,8 +250,8 @@ def slimmed(area, side, pen, solid):
     return area.buffer(-min(thin, SLIM*4*area.area/area.length), join_style="mitre")
 
 
-def drawn(drawing, solid=False, pen=PEN):
-    """The ink of one icon as an area."""
+def drawn(drawing, solid=False, pen=PEN, only=None):
+    """The ink of one icon as an area, or that of its run of this number alone, where the others put it."""
     from shapely import LineString, Point, Polygon
     from shapely.ops import unary_union
 
@@ -271,9 +271,9 @@ def drawn(drawing, solid=False, pen=PEN):
         if cuts:
             plates = plates.difference(unary_union(cuts))
             cuts.clear()
-    for run in runs:
+    for index, run in enumerate(runs):
         op, part, side, pts = run
-        if part in hidden:
+        if part in hidden or only not in (None, index):
             continue
         free = interior_run(run, runs)
         inner = free or getattr(side, "crown", 1) == 0

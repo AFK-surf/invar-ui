@@ -13,6 +13,10 @@ arrow-down            below decrease south descend
 arrow-left            back previous west return
 arrow-left-to-line    start first dock collapse home
 arrow-left-right      swap exchange switch
+arrow-double-left     implies logic reverse back
+arrow-double-right    implies logic forward therefore
+arrow-double-left-right equivalent biconditional logic iff
+equilibrium           chemistry reversible balance reaction
 arrow-right           next forward east continue
 arrow-right-to-line   end tab last
 arrow-up-from-line    upload eject raise publish share
@@ -54,10 +58,18 @@ chevron-up-circle     collapse top less hide
 chevron-down-circle   expand dropdown more
 chevron-left-circle   back previous return button
 chevron-right-circle  next more forward disclosure button
+chevrons-up-circle    collapse top double hide
+chevrons-down-circle  expand bottom double more
+chevrons-left-circle  rewind first double back
+chevrons-right-circle fast forward last double
 square-chevron-up     collapse top less hide
 square-chevron-down   expand dropdown select
 square-chevron-left   back previous return button
 square-chevron-right  next forward disclosure button
+square-chevrons-up    collapse top double hide
+square-chevrons-down  expand bottom double more
+square-chevrons-left  rewind first double back
+square-chevrons-right fast forward last double
 corner-down-left      enter return newline submit confirm
 corner-down-right     subitem nested indent child reply
 corner-left-up        parent back outdent level
@@ -65,6 +77,13 @@ corner-left-down      branch child step level
 corner-right-up       parent level outdent step
 corner-right-down     branch child step level into
 move                  drag pan arrows reposition arrange
+arrows-in             converge inward gather collapse
+arrows-up             batch parallel rise upward
+arrows-down           batch parallel drop downward
+arrows-left           batch parallel previous back
+arrows-right          batch parallel next forward
+arrows-fan-up         spread diverge branch upward
+arrows-fan-right      spread diverge branch forward
 move-horizontal       resize width drag
 move-vertical         resize height drag
 move-diagonal         resize drag scale stretch corner
@@ -76,6 +95,7 @@ unfold-horizontal     expand columns open wider between resize
 maximize              fullscreen expand enlarge corners
 minimize              shrink collapse reduce smaller exit
 expand                fullscreen enlarge grow resize arrows
+shrink                reduce collapse smaller contract
 expand-corners        fullscreen enlarge player maximize resize
 square-arrow-back     return into place dock restore inside
 window-dock           return attach restore inside panel
@@ -85,6 +105,7 @@ undo                  revert back previous restore mistake
 refresh               reload sync update retry restart
 refresh-off           sync stopped reload disabled
 refresh-sparkle       regenerate ai retry magic again
+refresh-alert         warning retry sync error failed
 rotate-ccw            turn left counterclockwise reset
 rotate-cw             turn right clockwise redo refresh
 reply                 answer respond message mail back
@@ -101,6 +122,8 @@ download              save import arrow get receive
 upload                export send publish arrow
 log-in                signin enter account access session
 log-out               signout exit leave quit session door
+door-enter            doorway open arrive inside room
+door-exit             doorway open leave outside room
 send*                 submit message plane paper airplane mail
 share                 export publish forward social
 share-up              export send phone box arrow
@@ -109,10 +132,18 @@ arrow-down-right      diagonal southeast decrease outgoing
 arrow-down-to-line    bottom end download
 arrow-up-left         diagonal northwest back return
 arrow-up-to-line      top start upload
+arrow-up-dashed       planned temporary draft upward
+arrow-down-dashed     planned temporary draft downward
+arrow-left-dashed     planned temporary draft back
+arrow-right-dashed    planned temporary draft next
 arrow-keys            keyboard direction move
 arrow-block-right     next forward fat big direction
 arrow-block-down      below fat big lower direction
 arrow-block-left      back previous fat big direction
+arrow-block-up-left   northwest diagonal fat big
+arrow-block-up-right  northeast diagonal fat big
+arrow-block-down-left southwest diagonal fat big
+arrow-block-down-right southeast diagonal fat big
 arrow-bounce-right    ricochet deflect spring forward rebound
 jump                  bounce hop skip arc forward
 arrow-block-up-dash   shift caps lock insert row above
@@ -126,11 +157,14 @@ corner-up-left        reply back return turn
 corner-up-right       forward share redirect turn
 shift                 keyboard key capital uppercase modifier block
 option                alt keyboard key modifier mac opt
+option-key            alt mac modifier keycap
 caret-down            triangle dropdown select open arrow
 caret-right           triangle disclosure open play arrow
 caret-up              triangle collapse less close arrow
 caret-left            triangle back previous collapse arrow
 u-turn                return back reverse turnaround road
+u-turn-right          return reverse turnaround mirror
+arrow-zigzag          winding switchback detour path
 arrow-loop            curl around detour rollercoaster retry
 redirect              route forward loop detour arrow
 split                 fork branch divide diverge route lane road
@@ -149,13 +183,26 @@ more                  ellipsis dots overflow menu actions options
 more-horizontal       ellipsis dots menu options actions
 more-vertical         ellipsis dots kebab menu options actions
 menu                  hamburger navigation lines list
+menu-collapse         sidebar hide fold close
+menu-expand           sidebar show unfold open
 search*               find magnifier lens look query magnifying
 search-sparkle        ai smart find
 search-x              clear none find
 search-check          found results match verified query
 search-alert          no results failed
 search-zap            quick fast instant find bolt
+search-heart          favorite saved love match find
+search-lock           private secure encrypted query find
+search-dollar         price finance cost invoice find
+search-question       help lookup faq unknown find
+search-refresh        reload retry update query find
+search-cloud          remote storage online query find
+search-settings       preferences options configure query find
+search-pulse          activity health monitor trace find
+search-filter         refine narrow sort query find
+search-pen            edit compose refine query find
 search-scan           deep radar find sweep detect
+search-bar            input box query field toolbar
 list-search           find rows query filter results
 zoom-in               enlarge magnify bigger closer plus
 zoom-out              shrink reduce smaller magnifier
@@ -163,6 +210,7 @@ filter                narrow refine sort options
 filter-x              clear remove reset none drop
 filter-plus           add condition new rule query
 filter-check          applied active set on query
+filter-sparkle        smart query ai sort refine
 sliders*              adjust controls tune settings preferences
 sliders-reset         undo adjustments restore defaults revert
 controls              settings toggle switch slider ui
@@ -188,11 +236,15 @@ save                  disk floppy store keep write disc
 save-all              copies disks everything files store
 save-off              unsaved autosave disabled
 trash*                delete remove bin garbage rubbish discard
+wastebasket           bin paper basket office trash
 trash-restore         undelete recover bin
 trash-x               delete forever bin
 edit                  write modify change pencil compose
 pencil                write draw edit modify note
 pencil-line           draw write edit stroke underline
+pencil-minus          remove delete subtract edit draw
+pencil-plus           add create new edit draw
+pencil-cup            holder desk stationery jar office
 form-pen              field input fill edit write
 pencil-sparkle        ai write edit
 pencil-off            readonly locked edit
@@ -200,6 +252,7 @@ pencil-ruler          design draw drafting tools sketch
 pencil-scribble       draw doodle sketch
 pen                   write ink draw sign edit
 pen-nib               fountain ink vector calligraphy writer
+pen-nib-sparkle       smart draw ai vector ink
 compose               new write draft message edit note
 text-edit             modify lines write draft pencil
 rewrite               rephrase revise edit pencil loop
@@ -214,9 +267,11 @@ paperclip             attach attachment file clip upload
 pin*                  stick keep thumbtack fix important tack
 tag*                  label category price topic
 tag-plus              add label new category create
+tag-search            find label filter category lookup
 tags                  labels categories keywords topics
 bookmark*             save keep read later favorite
 bookmark-plus         add save new keep later
+bookmark-search       find saved lookup filter reading
 bookmark-minus        remove unsave less drop delete
 bookmark-check        saved kept read later done
 bookmark-x            remove delete clear unsave
@@ -226,6 +281,9 @@ heart-plus            add favourite like save love
 heart-minus           remove favourite unlike love drop
 heart-check           favourite saved liked done love
 heart-lock            private health medical records confidential
+hearts                couple romance double love pair
+heart-keyhole         secret private unlock love access
+heart-smile           happy joy love grin feeling
 heart-broken          breakup unlike divorce sad dislike
 heart-arrow           cupid valentine love crush
 heart-dollar          donate charity tip fund give
@@ -249,6 +307,7 @@ highlighter           marker mark text pen
 marker                felt tip whiteboard draw colour text
 crop                  trim cut image resize
 crop-rotate           straighten photo turn
+straighten            level horizon align tilt photo
 crop-sparkle          auto frame ai
 frame                 artboard canvas board tool layout
 slice                 cut piece corner divide export region
@@ -277,6 +336,8 @@ pipette-sparkle       ai eyedropper color match colour
 funnel                filter narrow conversion pour
 funnel-plus           add filter new condition refine
 funnel-x              clear filter reset remove none
+funnel-check          applied filter active query done
+funnel-off            disabled filter clear reset none
 bring-to-front        layer order above
 send-to-back          layer order below
 group                 combine objects merge together layers
@@ -300,6 +361,7 @@ hatch                 diagonal stripe pattern fill texture
 halftone              dots screen print pattern radial gradient
 shader                wave flow material surface effect
 paintbrush            draw art colour artist tool
+paintbrush-sparkle    smart paint ai brush art
 clone-stamp           duplicate retouch heal photo tool
 swatches              colors palette samples
 rename                edit label title name text input field caret
@@ -342,6 +404,7 @@ vector-minus          remove path point node bezier
 vector-x              delete path point node bezier
 vector-cursor         edit path point node select
 vector-circle         anchor path curve handle node
+vector-triangle       anchor path polygon node shape
 vector-bend           curve bezier drag arch path
 vector-cut            split slice break path segment
 vector-sparkle        vectorize trace convert svg ai
@@ -371,7 +434,7 @@ x-circle              error fail close cancel remove
 x-square              close clear cancel dismiss reset
 octagon-x             stop error blocked
 plus-circle           add new create insert
-plus-circle-dashed    add pending draft tentative create
+plus-circle-dashed    add pending draft tentative create story
 minus-circle          remove subtract less delete
 check-square*         todo checkbox task done selected
 circle*               round shape ring dot
@@ -391,6 +454,8 @@ shield-half           partial balanced privacy security
 shield-swap           proxy switch exchange traffic firewall
 shield-user           identity account privacy protection security
 shield-heart          insurance health care protection safe
+shield-wifi           wireless network hotspot protect security
+shield-cross          medical health aid clinic protect
 shield-zap            lightning bolt power energy security
 shield-code           security developer safe secure
 shield-clock          session timeout pending security
@@ -406,6 +471,9 @@ lock-minus            remove password restriction access less
 lock-dashed           unenforced draft pending optional security
 lock-clock            scheduled temporary expiring padlock
 lock-off              disabled unencrypted unrestricted padlock none
+lock-network          vpn cluster nodes secure access
+lock-sparkle          ai smart encryption magic security
+lock-refresh          rotate cycle renew password security
 unlock                open unsecured access release unlocked
 unlock-alert          warning unsecured padlock risk open
 key                   password access unlock secret credential
@@ -413,6 +481,7 @@ key-wireless          remote fob keyless radio door entry
 key-plus              add new credential password secret
 key-question          forgot password unknown lost credential
 key-off               revoked expired password disabled
+key-sparkle           ai smart credential magic secret
 shield-key            encryption credentials security password secret
 security-key          hardware token two factor
 eye                   view show visible watch look preview
@@ -422,6 +491,9 @@ zap*                  bolt lightning fast power flash electric
 bolt                  lightning flash electric power charge energy
 bolt-horizontal       surge power current line electric
 square-zap            shortcut action quick bolt badge
+square-lock           secure private closed badge boxed
+square-key            access password secret badge boxed
+square-wifi           wireless badge hotspot connection network
 zap-off               flash disabled power lightning none
 zap-auto              flash automatic camera power lightning
 zap-sparkle           ai instant quick magic energy
@@ -437,10 +509,25 @@ calendar-days         month view schedule dates agenda
 calendars             schedules several agenda dates multiple
 clock*                time hour watch schedule
 clock-square          time hour schedule app
-time-flies            clock wings late hurry deadline
+time-flies            clock wings late hurry deadline fast urgent
 clock-check           ontime done punctual finished hour
 clock-alert           overdue late deadline
 clock-plus            add time extend later hour
+clock-down            earlier reduce lower decrease time
+clock-up              later increase raise higher time
+clock-bell            reminder alert notification ring schedule
+clock-block           disabled unavailable banned restrict time
+clock-cloud           sync backup remote schedule time
+clock-pen             edit update modify schedule time
+clock-zap             quick instant fast energy power
+clock-moon            night sleep dark quiet hours
+clock-percent         discount ratio progress time share
+clock-pin             pinned fixed locked location time
+clock-share           send export invite schedule link
+clock-sleep           snooze nap rest idle bed
+clock-video           meeting call recording stream schedule
+clock-flame           hot streak deadline urgent burn
+clock-forward         future ahead next redo clockwise
 clock-minus           less time reduce earlier hour
 clock-x               missed expired late cancelled deadline
 clock-settings        time preferences schedule configure hour
@@ -451,6 +538,14 @@ clock-dot             unread notification badge alert time
 clock-dashed          scheduled delay later timer send
 timer                 stopwatch countdown duration alarm time
 timer-reset           restart stopwatch again clear countdown
+timer-pause           hold stop break freeze stopwatch
+timer-play            start resume begin run stopwatch
+timer-zap             quick sprint burst energy stopwatch
+timer-flame           workout burn streak intense stopwatch
+timer-sleep           snooze nap rest bedtime stopwatch
+timer-check           done finished complete goal stopwatch
+timer-plus            add extend extra time stopwatch
+timer-fast            urgent rush hurry speed stopwatch
 timer-off             stopwatch disabled countdown none stop
 history               recent time past undo clock
 alert-octagon         stop error danger warning sign
@@ -475,9 +570,16 @@ x-circle-dashed       skipped cancelled draft tentative
 square-dot            indeterminate marker commit selected
 square-slash          disabled empty none blocked void
 fingerprint           biometric touch identity unlock security
+fingerprint-check     verified matched auth biometric ok
+fingerprint-x         failed denied rejected biometric error
+fingerprint-lock      secure frozen private biometric protected
+fingerprint-search    lookup scan match trace biometric
 scan                  reader capture frame focus corners center
 face-id               biometric unlock recognition security
+face-id-x             failed error denied unrecognized biometric
 password              code pin secret security asterisks
+password-pen          edit change reset update secret
+password-x            invalid wrong denied error secret
 seed-phrase           mnemonic recovery backup wallet words
 calendar-plus         add event schedule date
 calendar-check        done event booked date
@@ -486,6 +588,27 @@ calendar-x            cancel event date block delete
 calendar-range        dates period event
 calendar-clock        schedule event time
 calendar-heart        anniversary favourite date love valentine
+calendar-megaphone    announcement launch campaign event news
+calendar-bell         reminder alert notify schedule ring
+calendar-block        unavailable busy banned restrict date
+calendar-chat         meeting discussion message event talk
+calendar-smile        happy fun social outing event
+calendar-info         details summary about event note
+calendar-moon         night lunar sleep evening date
+calendar-music        concert festival recital show event
+calendar-pin          pinned venue location fixed date
+calendar-question     unknown tentative tbd ask date
+calendar-share        invite send export sync schedule
+calendar-snow         winter cold holiday ski season
+calendar-video        webinar call meeting stream event
+calendar-percent      sale discount promo rate date
+calendar-flame        streak hot deadline launch event
+calendar-like         approved favourite thumbs event vote
+calendar-cloud        sync online backup weather date
+calendar-bulb         idea workshop brainstorm session date
+calendar-leaf         nature spring autumn eco season
+calendar-crown        vip special launch premiere event
+desk-calendar         stand easel table flip office
 calendar-star         special event holiday
 calendar-alert        deadline overdue due late warning
 calendar-up           export move earlier
@@ -512,25 +635,39 @@ badge-alert           warning unverified problem attention seal
 badge-question        unknown unverified help pending verification
 badge-percent         discount sale promotion deal offer coupon
 badge-star            award featured quality premium
+return-7              days week exchange refund policy
+police-badge          officer law security emblem shield
 square-star           rating favorite badge boxed mark
+square-play           video media start boxed button
+square-fx             effects formula function filter badge
 seal                  official certified badge stamp approval
 app-badge             notification dot unread
 app-badge-top-left    notification unread corner icon dot
 app-badge-bottom-right presence online corner icon dot
 app-badge-bottom-left presence online corner icon dot
 star-off              unfavorite unfavourite unrate remove none
-heart-off             unlike dislike remove love none
+star-fast             speed quick motion rating
+stars-three           rating trio score quality
+heart-off             unlike dislike remove love none x
 bookmark-off          unsave remove delete drop none
-flag-off              unflag unmark unreport clear
+bookmark-sparkle      magic saved favorite shine
+flag-off              unflag unmark unreport clear remove cancel
+flag-check            completed milestone done report mark
+flag-plus             add report mark milestone bookmark
 tag-off               untag label remove
 
 [Communication] chat
 user*                 person account profile human member contact
 user-hollow           person account outline ring head someone
 user-plus             invite add person new member friend
+user-into             join enter arrive person group
+user-out              leave exit depart person group
 user-sparkle          assistant persona ai
 users*                people group team members contacts
 users-plus            add team invite
+users-check           approved verified team members done
+users-x               remove cancel team members delete
+users-heart           favorite loved team members community
 users-minus           remove team kick people group
 users-link            connect relation team
 at-sign               mention email handle address username
@@ -552,6 +689,10 @@ phone-missed          unanswered call telephone rejected cross
 phone-sparkle         call assistant ai
 phone-plus            add new call contact telephone dial
 phone-check           verified answered completed call telephone
+phone-heart           favorite care helpline love call
+phone-question        support helpdesk inquiry call faq
+phone-off             disabled muted blocked hangup call
+phone-medical         emergency hotline ambulance health call
 phone-clock           scheduled callback recent call telephone
 phone-pause           hold waiting call telephone paused
 phone-voice           waveform talk speech audio call
@@ -568,8 +709,37 @@ bell-check            subscribed notification alert enabled read done
 bell-x                unsubscribe notification dismiss clear remove
 bell-sleep            snooze quiet mute later disturb dnd pause
 bell-settings         notification preferences gear options alert
+bell-sparkle          smart notification ai alert ring
 mail-open             read email envelope letter
 chat-up               outgoing send message conversation upload
+chat-back             previous reply return message bubble
+chat-forward          share pass send message bubble
+chat-home             house room lobby welcome message
+chat-chart            analytics stats report bars message
+chat-trend            growth rising metric graph message
+chat-dollar           payment price billing money message
+chat-play             media stream watch video message
+chat-search           lookup find query history message
+chat-refresh          reload retry sync update message
+chat-music            song audio track playlist message
+chat-zap              fast quick bolt energy message
+chat-video            camera call meeting record message
+chat-like             approve thumbs up react message
+chat-dislike          reject thumbs down react message
+chat-trash            delete remove bin clear message
+chat-filter           narrow sort refine query message
+chat-flame            hot trending streak fire message
+chat-hash             channel topic pound tag message
+chat-settings         preferences config options gear message
+chat-shield           security privacy protected safe message
+chat-pin              sticky attach tack highlight message
+chat-send             deliver transmit post plane message
+chat-sleep            snooze mute quiet idle message
+chat-percent          discount offer promo rate message
+chat-medical          health clinic doctor care message
+chat-smile            happy emoji friendly react message
+chat-block            ban mute restrict reject message
+chat-wifi             online wireless connected signal message
 chat-down             incoming receive message conversation download
 chat-plus             new conversation message start
 chat-minus            remove message delete less conversation
@@ -620,11 +790,15 @@ mail-user             sender recipient contact email person
 mail-block            reject spam ban sender bounce
 mail-megaphone        broadcast blast announce newsletter campaign
 mail-search           find lookup query email envelope letter
+mail-heart            favorite saved love starred email
+mail-percent          promo discount coupon sale email
+mail-reply            respond answer return message email
+mail-pen              compose write draft edit email
 invitation            invite card event party rsvp
 circle-user           account avatar profile person member
 square-user           profile person account avatar
 user-unassigned       nobody empty person anonymous
-user-check            approved person verified member accepted
+user-check            approved person verified member accepted badge
 user-minus            remove person delete unfriend member
 user-x                block remove person cross
 user-switch           account change swap profile login
@@ -637,6 +811,8 @@ user-clock            pending waiting person
 user-key              access permission role
 user-pen              edit profile rename account details
 user-star             favourite vip featured member important
+user-gem              premium pro diamond member vip
+user-block            ban restrict mute person member
 user-heart            favourite friend follow like loved
 user-lock             locked account private
 user-card             profile identity contact
@@ -647,12 +823,14 @@ user-stack            accounts people layers
 smile-plus            react emoji reaction add face
 antenna               signal broadcast tower radio
 antenna-off           signal muted offline broadcast disconnected
+radio-tower           broadcast transmitter mast signal wireless
 satellite             space orbit signal communication
 satellite-dish        signal broadcast receiver antenna
 voicemail             message phone recording tape
 inboxes               accounts mail multiple email trays
 chats                 conversations messages talk threads discussion
 chats-alert           conversations warning messages moderation report
+chats-check           resolved answered verified conversations
 thread                conversation replies comments discussion chain
 sticker               emoji peel label reaction
 dial-pad              keypad numbers call phone digits
@@ -672,14 +850,23 @@ hand-point-down       index finger below direction scroll
 hand-point-left       index finger back direction this way
 hand-point-right      index finger next direction this way
 hand-tap              touch gesture press
-hand-swipe            gesture slide touch
+hand-double-tap       touch gesture twice press
+hand-swipe            gesture slide touch right
+hand-swipe-left       gesture slide back previous
+hand-swipe-up         gesture slide scroll top
+hand-swipe-down       gesture slide scroll bottom
 hand-pinch            zoom gesture touch fingers pick small
 hand-wave             hello hi bye greeting
 hand-wash             soap hygiene clean
+hand-droplets         water wet rinse clean
+hand-flame            fire heat burn hold
 hand-ok               okay perfect gesture
 hand-peace            victory two fingers gesture sign
 hand-heart            care donate charity
-hand-sparkle          ai offer magic give generous
+hand-medical          care health cross aid help
+hands-heart           care love charity hold
+hand-package          deliver parcel give box receive
+hand-sparkle          ai offer magic give generous sparkles stars
 hand-shaka            hang loose surf aloha call
 handshake             deal agree partner
 calendar-user         appointment meeting person
@@ -716,6 +903,7 @@ camera-switch         flip selfie rotate front change
 action-camera         sports waterproof helmet dashcam vlog
 camera-flash          strobe speedlight bright photography lightning
 camera-plus           add photo new picture capture
+camera-pen            edit retouch photo draw capture
 camera-heart          favorite photo love memories
 camera-auto           automatic mode photo exposure
 camera-sparkle        photo ai smart enhance picture
@@ -745,6 +933,9 @@ storyboard            shots breakdown scenes panels sequence
 director-chair        film movie cinema set seat
 video-off             camera disabled call private
 video-plus            add record new camera clip
+video-x               remove delete cancel clip camera
+video-check           done verified approved clip camera
+video-lock            private secure restricted clip camera
 video-sparkle         generate film ai
 videos                clips library recordings films
 video-extend          duration timeline longer continue append
@@ -758,6 +949,10 @@ video-player          movie watch film screen stream
 videotape             vhs vcr cassette recorder retro rental
 music                 note song audio melody sound
 music-sparkle         generate song ai
+music-plus            add song playlist audio track
+music-search          find lookup song audio track
+music-down            download save song audio track
+music-up              upload share song audio track
 music-off             mute silent audio song disabled
 music-library         albums playlist stack songs collection
 music-notes           melody treble songs trio sound
@@ -772,6 +967,7 @@ speaker-sleep         quiet mute volume off silent night
 rewind                back backward previous seek
 fast-forward          skip speed next seek
 shuffle               random mix order playlist
+shuffle-sparkle       smart mix ai random playlist
 repeat                loop again cycle playlist
 repeat-one            loop single song again track
 repeat-off            loop disabled once none again
@@ -791,10 +987,13 @@ waveform-sparkle      audio enhance ai
 waveform-record       dictate memo capture audio mic
 waveform-settings     equalizer tune audio options gear
 waveform-share        export clip send audio voice
+waveform-check        valid verified done audio voice
+waveform-x            error remove cancel audio voice
 voice-isolation       speech focus noise filter studio
 subtitles             captions cc text video closed
 subtitles-off         hide erase remove captions cc
 subtitles-sparkle     auto generate captions cc ai
+subtitles-search      find lookup captions transcript cc
 captions              cc closed subtitles text video
 teleprompter          autocue script speech prompter lines
 hd                    high definition 720p 1080p quality resolution
@@ -825,13 +1024,17 @@ back-10               seconds skip rewind ten player
 back-5                seconds skip rewind five player
 back-15               seconds skip rewind fifteen player
 back-30               seconds skip rewind thirty player
+back-45               seconds skip rewind fortyfive player
+back-60               seconds skip rewind sixty player
 forward-10            seconds skip ahead ten player
 forward-5             seconds skip ahead five player
 forward-15            seconds skip ahead fifteen player
 forward-30            seconds skip ahead thirty player
+forward-45            seconds skip ahead fortyfive player
+forward-60            seconds skip ahead sixty player
 playlist              songs queue list
 list-video            queue watch later
-replay                again restart play loop watch
+replay                again restart play loop watch refresh
 slow-motion           speed slomo video half playback
 trim                  cut clip shorten edit video
 read-aloud            speech listen voice narrate speaker
@@ -850,6 +1053,7 @@ vignette              dark corners edges photo lens
 film-grain            noise texture analog photo
 stereo-glasses        3d cinema anaglyph movie vr
 film-roll             negative analog canister 35mm darkroom
+film-reel             cinema spool movie projector strip
 film-stack            collection library reels movies series
 sharpness             clarity detail focus blur photo sharpen
 histogram             levels tones distribution photo chart
@@ -908,10 +1112,14 @@ file-pen              edit write document
 file-clock            history recent version
 file-pulse            health record medical
 file-star             favorite favourite document
+file-pin              attached tacked pinned document
+file-dollar           invoice receipt finance price document
+file-dashed           draft template outline
 file-heart            favourite like love saved
 file-badge            certificate award license diploma official
 file-sparkle          generate draft ai
 contract              agreement sign signature
+smart-contract        blockchain web3 code agreement ledger
 files                 documents copies multiple pages stack
 folder*               directory files organize project
 folder-front          directory files drive organize documents
@@ -925,6 +1133,18 @@ home-plus             add house property new address
 home-check            house verified safe address confirmed
 home-heart            house favourite care love family stay
 home-lock             house security alarm private safe
+home-celsius          indoor room temperature metric degree
+home-fahrenheit       indoor room temperature imperial degree
+home-plug             house power outlet electricity charge
+home-star             favorite residence bookmark house rating
+home-settings         preferences automation smart house config
+home-chart            stats energy analytics house report
+home-smile            welcome happy friendly cozy house
+home-key              access entrance rental house mortgage
+home-medical          clinic hospital care health house
+home-trending-up      growth value market rising house
+home-trending-down    drop value market falling house
+home-sparkle          smart ai automated magic house
 home-search           find house rent property estate
 home-user             resident tenant owner host
 home-alert            warning problem security house alarm
@@ -938,6 +1158,7 @@ package-minus         remove item delete parcel less
 package-x             cancelled failed delivery
 package-out-of-stock  unavailable inventory sold empty parcel
 package-up            ship send out
+this-side-up          fragile shipping upright box arrows
 package-down          receive arrive delivery parcel download
 package-search        track find tracking lookup parcel
 package-lock          secured sealed secure parcel protected
@@ -946,13 +1167,26 @@ package-sparkle       ai new parcel surprise release
 package-clock         pending delivery scheduled waiting parcel
 package-alert         delayed damaged delivery problem parcel
 package-heart         donate gift favorite charity parcel
+package-parachute     airdrop drop chute supply delivery parcel
+package-pen           edit update modify note parcel
+package-pin           locate destination address marker parcel
+package-star          favorite rated priority featured parcel
 package-return        refund shipping send parcel back
 package-fast          express rush urgent ship speed
 package-block         embargo ban restricted forbid cargo
 packages              boxes stock modules
 database              storage sql data table records
 database-plus         add storage new table create
+database-minus        remove drop storage delete table
 database-check        verified backup healthy ready saved
+database-alert        warning error incident problem storage
+database-x            delete failed remove error storage
+database-pen          edit modify update sql schema
+database-refresh      reload sync update retry storage
+database-shield       protected secure safe firewall storage
+database-heart        healthy favorite favourite saved care
+database-star         favorite favourite bookmark important rated
+database-settings     configure preferences options admin storage
 database-up           restore upload import push data
 database-down         dump download export pull data
 database-search       query find sql lookup data
@@ -961,11 +1195,17 @@ database-zap          fast cache quick performance query
 database-sparkle      query ai smart generate data
 cloud*                weather sync online storage sky
 cloud-upload          sync backup save send
+cloud-plus            add new storage create upload
+cloud-minus           remove delete storage drop less
+cloud-bookmark        saved favorite favourite pinned storage
+cloud-heart           favorite favourite love care saved
+cloud-wifi            wireless network hotspot internet online
 cloud-check           synced saved uploaded online done
 cloud-alert           error warning problem outage attention
 cloud-download        fetch get save pull
 cloud-sync            refresh update synchronize backup
 cloud-lock            private secure protected secured storage
+cloud-shield          protect backup firewall defense storage
 cloud-settings        preferences service configure options storage
 cloud-code            developer deploy hosting serverless
 cloud-x               failed disconnected error offline removed
@@ -975,12 +1215,18 @@ cloud-dashed          pending draft unassigned offline storage
 cloud-key             credential access secret backup storage
 cloud-link            share url sync connect storage
 cloud-node            api endpoint server network mesh
+cloud-server          hosting rack backend compute
+cloud-network         mesh nodes cluster topology distributed
 cloud-cursor          desktop vm remote workstation pointer
 cloud-right           migrate transfer move sync deploy
 globe                 web world internet earth language planet
 globe-check           online published live domain verified
 globe-x               offline unreachable blocked website down
 globe-search          web find internet browse lookup
+globe-pen             edit translate localize world content
+globe-star            featured favorite global world rating
+globe-pin             location region country map world
+globe-refresh         reload sync update web world
 globe-cursor          browse web internet click visit
 globe-sparkle         translate browse ai
 globe-off             offline no network
@@ -998,6 +1244,7 @@ map-pin-heart         favourite place love saved location
 map-pin-star          rated place favourite saved location
 map-pin-user          meet location share
 map-pin-house         address delivery home location residence
+map-pin-wifi          hotspot signal wireless internet location
 circle-pin            tack anchor marker fixed place
 map-pin-sparkle       ai place recommend discover location
 map-pins              places locations multiple stops markers
@@ -1010,6 +1257,17 @@ credit-card-lock      frozen secure payment
 credit-card-chip      emv bank payment debit
 credit-card-tap       contactless nfc pay wireless
 credit-card-rewards   points star cashback bonus payment
+credit-card-off       disabled frozen blocked inactive payment
+credit-card-up        pay send charge outgoing payment
+credit-card-down      refund receive deposit incoming payment
+credit-card-swap      exchange transfer switch change payment
+credit-card-pen       edit update modify details payment
+credit-card-search    find lookup inspect audit payment
+credit-card-clock     pending scheduled recurring history payment
+credit-card-sparkle   ai smart rewards cashback magic payment
+credit-card-shield    secure protect fraud guard payment
+credit-card-key       pin cvv token authorize security payment
+smartphone-card       mobile pay nfc tap wallet phone
 credit-cards          bank payment wallet methods
 briefcase             work job business office portfolio case
 library               books shelf reading collection archive
@@ -1036,6 +1294,7 @@ folder-star           favorite favourite directory
 folder-heart          favourite like love saved
 folder-bookmark       saved favorite directory keep
 folder-text           documents directory notes lines
+folder-type           fonts typography text directory style
 folder-cloud          drive remote directory sync online
 folder-search         find browse lookup inside directory
 folder-pen            rename edit write change title
@@ -1049,10 +1308,12 @@ map                   location travel navigation directions
 map-pinned            location place marker address here
 map-search            explore find lookup browse place
 map-plus              add area new region create
-map-off               offline hidden gps none disabled
+map-off               offline hidden gps none disabled remove delete
 map-pen               annotate edit route draw area
 route                 path directions journey navigation waypoint
-route-off             no way cancelled
+route-off             no way cancelled x clear stopped
+route-pin             waypoint destination marker stop path
+route-check           arrived complete verified path journey
 pennant               flag banner team
 mailbox               post letter mail inbox delivery
 newspaper             news article press read media
@@ -1062,11 +1323,15 @@ presentation-play     tutorial demo video deck watch
 sticky-note           memo reminder paper write
 note-plus             add memo new sticky write
 note-check            done memo complete sticky tick
+note-x                delete cancel clear memo sticky
+note-pin              attached stuck tack memo sticky
+note-heart            favorite saved love memo sticky
 note-sparkle          summary memo ai
 notepad               writing memo pad
 certificate           award diploma achievement seal qualification
 backup                history restore copy cloud save
 network-drive         nas server share
+folder-network        shared directory lan drive group
 archive-restore       unarchive recover back box
 archive-check         stored done saved box filed
 archive-x             delete stored remove box drop
@@ -1080,6 +1345,7 @@ geofence-enter        arrive area trigger
 geofence-leave        exit area trigger
 clipboard-pen         write form fill
 clipboard-check       done task survey
+clipboard-pin         attached tacked pinned board task
 clipboard-pulse       medical record chart
 clipboard-clock       history recent recently time pending
 clipboard-chart       report statistics analytics graph results
@@ -1101,6 +1367,21 @@ panel-right           sidebar inspector layout details
 sidebar               panel navigation layout drawer
 window                application browser frame app
 window-plus           new open browser create app
+window-chart          analytics graph report dashboard app
+window-block          disabled restrict ban popup app
+window-bookmark       saved favourite page tab app
+window-check          verified done ready valid app
+window-down           download export minimize lower app
+window-up             upload import maximize raise app
+window-pen            edit write compose editor app
+window-heart          favourite like saved love app
+window-refresh        reload sync update reset app
+window-search         find lookup filter browse app
+window-star           featured favourite pinned bookmark app
+window-grid           tiles layout gallery dashboard app
+window-code           source html dev editor app
+window-terminal       console shell cli command app
+window-password       secret login hidden dots app
 window-sparkle        generate page ai
 window-x              close browser error app
 window-lock           secure browser private app
@@ -1127,13 +1408,14 @@ mouse-pointer         cursor arrow click select
 pointer-off           cursor hidden disabled
 command               cmd keyboard key shortcut modifier mac
 palette               color theme colour paint design
-sun*                  light day brightness weather bright sunny
+sun*                  light day bright weather sunny medium
 moon*                 dark night sleep crescent theme
 sun-moon              theme day night appearance
 settings*             gear cog preferences options configure tools
 settings-check        configured saved ready preferences done
 settings-alert        misconfigured warning problem error attention
 settings-sparkle      automatic tune ai
+settings-wrench       configure repair tool gear spanner
 square-plus           add new create insert
 sidebar-right         panel inspector layout details
 split-view            columns side panes compare
@@ -1161,7 +1443,11 @@ align-right           edge objects layout end
 align-top             edge objects layout
 align-bottom          edge objects layout
 plug                  power electricity socket connect
+plug-connected        mated joined linked electricity socket
 plug-charging         power electric cable socket energy
+plug-x                disconnect broken failed removed socket
+power-adapter         charger brick ac wall usb
+wireless-charger      induction pad charging coil energy
 power                 on off shutdown energy
 toggle                switch on off setting
 toggle-off            switch disabled inactive setting false
@@ -1186,6 +1472,7 @@ picture-in-picture-enter shrink minimize floating window video
 picture-in-picture-x  close remove dismiss floating window video
 headset               support call headphones customer
 radar                 scan detect signal sweep
+radar-sparkle         smart scan ai detect signal
 drone                 quadcopter fly aerial camera
 graphics-card         gpu video hardware computer
 windows               stack multiple browser apps cascade
@@ -1194,9 +1481,9 @@ screenshot            capture snip screen picture region
 screen-record         capture video screencast film display
 rectangle-record      capture region area dashed
 screen-share          present cast monitor
-screen-share-off      stop cast monitor
+screen-share-off      stop cast monitor close failed disconnected error
 screen-connected      display monitor network linked online
-screen-rotate         orientation landscape turn device tablet
+screen-rotate         orientation landscape turn device tablet phone
 screen-reader         accessibility voiceover speech
 rotation-lock         orientation screen portrait fixed
 rotation-unlock       orientation screen portrait auto free
@@ -1206,7 +1493,12 @@ fit-screen            zoom whole window page
 zoom-actual           original size hundred percent reset
 sliders-vertical      equalizer controls mixer audio levels
 apps                  launcher grid menu tiles all
+apps-sparkle          smart launcher ai tools grid
+apps-plus             add launcher grid tile menu
+apps-x                remove close launcher grid tile
+apps-check            done selected launcher grid tile
 carousel              gallery slider slides images swipe
+video-slides          reels stories deck swipe preview
 cards-angled          tilt photos overlap deck
 rectangle-swap        switch exchange windows cards reorder
 tabs                  browser window pages documents
@@ -1236,12 +1528,14 @@ template              layout blueprint wireframe page
 section               region group canvas tab container
 presenter-view        slides speaker talk notes audience
 brightness-low        dim dark screen light sun
+brightness-high       bright max screen light sun
+brightness-auto       automatic adaptive screen light display
 view-in-ar            augmented 3d reality cube object scan
 minimap               overview viewport navigator canvas map
 signal                reception cellular bars
 signal-low            weak reception cellular bars poor
 signal-medium         fair reception cellular bars network
-signal-off            no reception cellular bars service offline
+signal-off            no reception cellular bars service offline lost
 push-button           press start knob switch
 circle-more           options overflow menu ellipsis dots
 child-lock            parental safety control
@@ -1265,7 +1559,14 @@ scan-heart            favorite health pulse love
 scan-cursor           select region pointer capture
 scan-plus             add capture frame target region absolute position
 scan-key              credential access lock frame capture
+scan-fingerprint      biometric touch reader frame capture
+scan-image            photo picture detect frame capture
+scan-music            audio song recognize detect frame
+scan-video            clip media record detect frame
+scan-user             person face identity detect frame
 scan-card             payment checkout reader frame credit
+scan-car              license recognize detect vehicle plate
+scan-package          parcel barcode reader box capture
 scan-location         locate arrow region frame capture
 scan-pin              locate finder geotag marker camera
 grid-circle           dots round apps layout styles tokens picker
@@ -1280,6 +1581,8 @@ scroll-horizontal     overflow bar thumb track pane
 scroll-sticky         pinned header top fixed overflow pane
 scroll-fixed          anchored footer bottom locked overflow pane
 knob                  dial turn volume
+bottom-sheet-open     drawer modal raise panel
+bottom-sheet-close    drawer modal lower panel
 pin-ellipse           location area place
 slideshow             presentation pictures play
 slide-plus            add new presentation deck page
@@ -1288,15 +1591,30 @@ hazard-lights         warning blinkers car
 [Devices] laptop
 headphones            audio listen music headset sound listening
 headphones-off        audio disconnected mute music none
+headphones-waveform   audio sound equalizer frequency listening
+headphones-sparkle    audio ai smart assistant music
 earphones             wired music earbuds listen headset
 earbuds               headphones audio earphones music wireless
 earbuds-case          charging audio wireless headphones pods
+earbuds-charging      power battery wireless headphones pods
+earbuds-music         audio sound note wireless headphones
 server                host rack data backend hosting
 servers               cluster rack hosting datacenter machines
 server-check          healthy running online up ok
 server-alert          warning incident problem error down
 server-settings       configure admin options maintenance host
 server-off            down stopped offline shutdown host
+server-refresh        reload sync restart update host
+server-transfer       migrate move sync copy host
+server-shield         protected secure safe firewall host
+server-cloud          hosting remote online hybrid rack
+server-zap            fast performance boost energy host
+server-block          denied ban reject firewall host
+server-search         find lookup inspect query host
+server-plus           add new create provision host
+server-sparkle        ai smart model compute host
+server-lock           encrypted private secured access host
+server-tree           hierarchy nodes cluster topology rack
 printer               print paper document output copy
 printer-check         ready printed done paper success
 printer-off           jam offline error none disabled
@@ -1311,11 +1629,18 @@ monitor-user          remote login profile
 monitor-settings      display preferences screen resolution
 monitor-wrench        repair service diagnose screen fix
 monitor-chart         analytics report screen dashboard graph
+laptop-chart          analytics report notebook dashboard graph
 monitor-pulse         health performance uptime
 monitor-phone         responsive screens devices handoff mobile
 monitor-off           display asleep screen sleep blank
 monitor-play          watch video screen stream movie
 monitor-cloud         remote desktop screen virtual
+monitor-search        find inspect lookup screen query
+monitor-code          developer programming terminal screen editor
+monitor-sparkle       ai smart assistant display screen
+monitor-curved        ultrawide widescreen display gaming arc
+monitor-gamepad       gaming console screen play controller
+monitor-4k            uhd resolution ultra display crisp
 laptop                computer macbook notebook device
 laptop-check          verified computer notebook ready done
 laptop-alert          warning computer notebook error problem
@@ -1331,6 +1656,8 @@ laptop-tablet         devices sync multi screen computer
 laptop-cast           remote mirror screen share wireless
 laptop-down           download transfer update computer notebook
 laptop-clean          wipe screen dust
+laptop-x              close failed error disconnected computer
+laptop-wifi           wireless network internet connection computer
 apple-logo            mac macos ios os system platform
 windows-logo          microsoft pc os system platform
 linux-logo            tux penguin ubuntu os system platform
@@ -1347,6 +1674,11 @@ smartphone-island     phone notch dynamic mobile
 smartphone-landscape  horizontal rotate phone orientation sideways
 smartphone-off        disabled mobile phone sleep blank
 smartphone-transfer   migrate mobile phone data sync
+smartphone-search     find inspect lookup phone query
+smartphone-refresh    reload sync update phone restart
+smartphone-heart      favorite favourite love care phone
+smartphone-shield     protected secure safe phone privacy
+smartphone-gamepad    gaming controller play mobile phone
 keyboard              type keys input shortcut
 keycap                key keyboard shortcut button press
 keyboard-hide         dismiss close down typing
@@ -1363,6 +1695,9 @@ battery-alert         warning power low critical error
 battery-plus          add energy saver
 battery-high          power charge level
 battery-empty         dead power low flat charge
+battery-off           disabled dead unavailable power none
+battery-search        find inspect check status power
+battery-plug          adapter wired charge energy power
 mouse                 device click scroll computer
 mouse-left            click primary button press pointer
 mouse-right           click secondary context
@@ -1377,7 +1712,9 @@ tablet-unlock         open ipad device access released
 tablet-check          verified device ready done screen
 tablet-alert          warning error problem device screen
 tablet-landscape      horizontal rotate sideways device screen
+tablet-sparkle        ai smart assistant ipad screen
 webcam                camera video call streaming
+webcam-off            camera disabled privacy muted video
 router                network wifi internet modem
 hard-drive            disk storage ssd hdd backup external internal
 hard-drive-check      healthy disk storage ok verified
@@ -1399,20 +1736,42 @@ hologram              projection augmented display 3d future
 sim-card              phone mobile cellular esim chip contacts
 sim-card-plus         add phone mobile esim
 sim-card-x            remove phone mobile none
+sim-card-off          disabled unavailable cellular mobile none
+sim-card-swap         exchange replace switch esim cellular
 ethernet              network cable internet port lan
 cctv                  security camera surveillance monitor watch
 cctv-off              camera disabled privacy
 memory                ram chip module computer hardware
 cpu                   processor chip hardware computer core
 cpu-sparkle           neural chip ai
+cpu-alert             overheat warning throttle error chip
+cpu-zap               overclock turbo boost power chip
 circuit-board         pcb electronics motherboard hardware chip
 gamepad               game controller play console joystick bumper
+gamepad-wired         cord cable controller play
+gamepad-wireless      radio remote controller play
+gamepad-charging      battery power bolt play
+gamepad-alert         warning error issue play
+gamepad-check         connected ready paired play
+gamepad-x             disconnected error close play
+gamepad-plus          add pair new play
+gamepad-settings      options gear config play
+gamepad-lock          parental secure private play
+gamepad-cloud         online sync save play
+gamepad-sparkle       magic ai smart play
+gamepad-clock         timer schedule playtime session
+gamepad-heart         favorite liked care play
+gamepad-user          player profile account play
+gamepad-retro         classic nes arcade play
 console               game video living room
 handheld-console      game portable gaming play device
+handheld-classic      retro pocket portable console
 tv                    television screen monitor watch channel
 tv-play               watch stream television movie video
+tv-stand              television flat screen display mount
 tv-alert              screen problem television error signal
 tv-off                television disabled screen blank sleep
+tv-sparkle            smart television ai screen stream
 radio                 music broadcast fm receiver
 radio-off             tuner muted silent station none
 calculator            math numbers accounting sum
@@ -1421,6 +1780,12 @@ computer-tower        desktop pc machine case workstation
 smartwatch            wearable wrist time fitness
 smartwatch-off        wearable disabled wrist none blank
 smartwatch-lock       secure wearable wrist private protected
+smartwatch-check      done verified goal complete wrist
+smartwatch-x          cancel error missed failed wrist
+smartwatch-charging   power battery bolt energy wrist
+smartwatch-heart      pulse health fitness rate wrist
+smartwatch-list       tasks agenda notifications menu wrist
+smartwatch-vibrate    haptic buzz alert silent wrist
 smartwatch-unlock     open wearable wrist access released
 hotspot               tethering wifi share internet wireless
 hotspot-off           tethering disabled wifi none share
@@ -1468,10 +1833,15 @@ power-bank            battery portable charger charge travel
 power-strip           outlets sockets extension plugs electric
 tracker               find item tag
 name-badge            conference identity lanyard tag visitor
+id-card-lanyard       pass badge strap visitor conference
 wifi-lock             secure network password private wireless
+wifi-search           scan find discover wireless network
+wifi-refresh          reconnect reload sync wireless network
+wifi-x                error disconnect failed wireless network
 iris-scan             biometric eye unlock security retina
 mount                 attach drive disk
 tripod                camera stand photo support film
+video-stand           camcorder tripod mount shoot film
 foldable-phone        fold device mobile
 foldable-phone-open   fold device tablet
 foldable-phone-stand  fold device tent
@@ -1498,9 +1868,18 @@ chart-waterfall       bridge profit steps finance
 chart-step            line stairs graph levels
 chart-sankey          flow graph energy streams
 chart-sunburst        rings hierarchy graph pie
+chart-rings           activity concentric progress goals graph
+chart-lollipop        stem dot ranking graph data
+chart-bell-curve      normal distribution gaussian stats plot
+chart-polar           area radial rose sectors graph
 chart-search          analyse explore find analytics data
+chart-plus            add new metric report analytics
+chart-check           verified target goal complete analytics
+chart-line-dots       nodes markers series trend data
 chart-sparkle         insights ai smart analytics graph
 square-chart          statistics poll bars analytics graph
+square-trending-up    growth boxed increase rise analytics
+square-trending-down  decline boxed decrease fall analytics
 square-activity       pulse monitor health
 pyramid-levels        hierarchy tiers triangle priority layers
 ranking               leaderboard podium first winners order
@@ -1509,6 +1888,8 @@ code                  developer programming source html
 code-search           find symbol lookup source grep
 code-sparkle          generate copilot ai
 code-plus             add new snippet developer
+code-check            valid pass verify snippet syntax
+code-x                error fail invalid snippet syntax
 dev-mode              handoff inspect badge ready engineering code
 condition             if branch logic decision rule
 terminal              console shell command prompt cli
@@ -1516,6 +1897,8 @@ terminal-sparkle      shell agent ai
 step-into             debug enter debugger breakpoint function
 step-over             debug next debugger breakpoint skip
 step-out              debug return debugger breakpoint leave
+arrow-left-from-dot   depart origin start back
+arrow-right-from-dot  depart origin start forward
 bug                   error issue insect defect debug
 bug-off               fixed debug disabled
 git-branch            version fork source development
@@ -1528,15 +1911,23 @@ workflow              automation process steps pipeline
 flow-start            play entry screen begin origin
 connector-elbow       diagram right angle wire path prototype flow
 network               nodes graph connection topology share
+network-ring          topology mesh cycle loop peers
+circle-nodes          hub cluster star graph connections
 network-shield        protected globe internet security badge
 bot                   robot assistant ai chatbot machine agent
 bot-off               agent disabled ai
 brain                 ai mind think intelligence memory
 brain-circuit         machine learning model ai
 brain-cog             reasoning thinking ai
+brain-zap             energy idea flash spark mind
+brain-search          lookup investigate discover think mind
+brain-bulb            insight creative idea light mind
 neural-network        deep learning layers ai
 wrench                tool fix repair spanner settings
+wrench-circle         repair fix tool spanner round
 puzzle                plugin extension piece jigsaw addon
+puzzle-off            disabled plugin extension addon remove
+puzzle-plus           install add plugin extension addon
 puzzle-square         plugin extension piece jigsaw addon
 sparkles*             ai magic stars generate new
 sparkle               star ai magic shine new
@@ -1556,8 +1947,12 @@ git-graph             history commits tree branches
 git-conflict          merge error clash resolve warning
 diff                  compare changes code plus minus difference
 sparkle-wand          magic ai generate enhance wizard
+retouch-wand          heal fix blemish brush edit photo
 square-sparkle        prompt ai smart box generate
 square-ai             generated badge smart model
+square-3d             cube depth model badge
+square-ar             augmented reality spatial badge
+square-vr             virtual reality headset badge
 wifi-off              offline disconnected wireless internet
 wifi-alert            warning network problem error wireless
 wifi-settings         configure wireless network router preferences
@@ -1597,6 +1992,9 @@ doc-heading           title header format h1
 doc-heading-1         title h1 biggest headline
 doc-heading-2         subtitle h2 section headline
 doc-heading-3         subtitle h3 section headline
+doc-heading-4         subtitle h4 subsection headline
+doc-heading-5         subtitle h5 minor headline
+doc-heading-6         subtitle h6 smallest headline
 doc-quote             citation blockquote reference text close end
 doc-checklist         todo tasks list checkbox
 doc-checklist-rtl     todo right to left arabic hebrew
@@ -1617,8 +2015,14 @@ text-align-middle     vertical cell centre paragraph
 text-align-bottom     vertical cell down paragraph
 doc-type              text font typography letter format glyph
 pilcrow               paragraph text mark format
+text-direction-ltr    left right paragraph reading
+text-direction-rtl    right left paragraph reading
+line-move-up          reorder raise shift row
+line-move-down        reorder lower shift row
 markdown              md format readme syntax
-copyright             legal rights license reserved
+copyright             legal rights license reserved public domain no
+trademark             brand symbol legal mark
+ampersand             and join symbol typography
 superscript           exponent power text above
 footnote              reference citation note asterisk source
 subscript             index text below chemistry
@@ -1636,6 +2040,7 @@ text-append           add end continue
 text-magnify          enlarge zoom read
 text-sparkle          rewrite improve ai
 font-sparkle          typeface generate create ai display
+font-question         missing unknown typeface glyph fallback
 text-smaller          decrease font size
 text-larger           increase font size
 text-width            condensed expanded font
@@ -1717,9 +2122,67 @@ square-digit-7        number seven step numeral
 square-digit-8        number eight step numeral
 square-digit-9        number nine step numeral
 letter-a-circle       alphabet capital grade automatic
+letter-b-circle       alphabet capital grade badge
+letter-c-circle       alphabet capital grade badge
+letter-d-circle       alphabet capital grade badge
+letter-e-circle       alphabet capital grade badge
+letter-f-circle       alphabet capital grade badge dry clean solvent
+letter-g-circle       alphabet capital grade badge
+letter-h-circle       alphabet capital grade badge
+letter-i-circle       alphabet capital grade badge
+letter-j-circle       alphabet capital grade badge
+letter-k-circle       alphabet capital grade badge
+letter-l-circle       alphabet capital grade badge
+letter-m-circle       alphabet capital grade badge
+letter-n-circle       alphabet capital grade badge
+letter-o-circle       alphabet capital grade badge
+letter-p-circle       alphabet capital grade badge dry clean solvent
+letter-q-circle       alphabet capital grade badge
+letter-r-circle       alphabet capital registered trademark
+letter-s-circle       alphabet capital grade badge
+letter-t-circle       alphabet capital grade badge
+letter-u-circle       alphabet capital grade badge
+letter-v-circle       alphabet capital grade badge
+letter-w-circle       alphabet capital grade badge
+letter-x-circle       alphabet capital grade badge
+letter-y-circle       alphabet capital grade badge
 letter-z-circle       alphabet capital last sleep
 square-letter-a       alphabet capital grade key
+square-letter-b       alphabet capital grade key
+square-letter-c       alphabet capital grade key
+square-letter-d       alphabet capital grade key
+square-letter-e       alphabet capital grade key
+square-letter-f       alphabet capital grade key
+square-letter-g       alphabet capital grade key
+square-letter-h       alphabet capital grade key
+square-letter-i       alphabet capital grade key
+square-letter-j       alphabet capital grade key
+square-letter-k       alphabet capital grade key
+square-letter-l       alphabet capital grade key
+square-letter-m       alphabet capital grade key
+square-letter-n       alphabet capital grade key
+square-letter-o       alphabet capital grade key
+square-letter-p       alphabet capital grade key
+square-letter-q       alphabet capital grade key
+square-letter-r       alphabet capital grade key
+square-letter-s       alphabet capital grade key
+square-letter-t       alphabet capital grade key
+square-letter-u       alphabet capital grade key
+square-letter-v       alphabet capital grade key
+square-letter-w       alphabet capital grade key
+square-letter-x       alphabet capital grade key
+square-letter-y       alphabet capital grade key
 square-letter-z       alphabet capital last key
+letters-abc           alphabet english sequence characters
+script-arabic         writing language ain middle
+script-chinese        writing language hanzi cjk
+script-japanese       writing language hiragana cjk
+script-korean         writing language hangul cjk
+script-devanagari     writing language hindi sanskrit
+script-hebrew         writing language aleph semitic
+script-thai           writing language alphabet southeast
+script-bengali        writing language bangla indic
+om                    sacred syllable devanagari chant
 
 [Agent] status-busy
 status-wait           pending queued paused hold attention
@@ -1758,6 +2221,7 @@ timeline              schedule history gantt events
 diamond               shape rhombus decision keyframe instance
 list-tree             outline hierarchy nested branches children
 org-chart             company team hierarchy
+binary-tree           nodes branches structure hierarchy graph
 flowchart             process decision diagram
 summary               brief tldr abstract short overview
 annotation            callout note spec pin handoff
@@ -1773,6 +2237,7 @@ shopping-bag-heart    wishlist favourite like saved love
 shopping-bag-bookmark saved wishlist later order
 shopping-bag-clock    pending order later history
 shopping-bag-sparkle  new ai deal shop
+shopping-bag-star     favorite featured wishlist deal shop
 shopping-bag-pen      edit order change shop
 shopping-bag-question unknown order help query support
 shopping-cart         buy checkout shop store purchase
@@ -1783,6 +2248,8 @@ shopping-cart-x       cancel empty remove delete basket
 shopping-cart-off     unavailable sold out
 shopping-cart-clock   pending scheduled order later basket
 shopping-cart-question unknown help support order basket
+shopping-cart-return  refund send back cancel order
+shopping-cart-sparkle ai smart deal suggestions basket
 basket                shopping buy store groceries
 basket-plus           add buy new cart
 basket-minus          remove less delete cart
@@ -1794,6 +2261,12 @@ receipt-check         paid billed settled invoice done
 receipt-x             unpaid void cancelled refused invoice
 receipt-return        refund invoice money back
 receipt-plus          add expense bill invoice new
+receipt-up            send upload export expense invoice
+receipt-down          download save import invoice bill
+receipt-search        find lookup audit inspect invoice
+receipt-clock         pending scheduled overdue history invoice
+receipt-dollar        amount price total payment invoice
+receipt-sparkle       ai smart scan summary invoice
 wallet                money payment cash pay
 wallet-plus           add funds top deposit money
 wallet-minus          withdraw spend less money
@@ -1801,14 +2274,29 @@ wallet-check          connected paid verified done money
 wallet-x              disconnect failed remove error money
 wallet-cards          payment methods bank credit money
 wallet-pass           ticket badge boarding digital card
+wallet-clock          pending scheduled history transaction money
+wallet-pen            edit update manage account money
+wallet-star           favorite featured rewards balance money
+wallet-up             send pay transfer outgoing money
+wallet-down           receive deposit incoming funds money
+wallet-lock           frozen secure protect private money
+wallet-heart          favorite saved donation care money
+wallet-swap           exchange transfer convert switch money
+wallet-sparkle        ai smart rewards cashback magic money
 banknote              money cash bill payment currency
 banknote-up           send withdraw cash
 banknote-down         receive deposit cash
 banknote-x            declined cash refused
+banknote-lock         secure frozen protected vault cash
+banknote-plus         add deposit topup earn cash
+banknote-check        verified paid approved settled cash
+banknotes             cash bills bundle stack currency
 coin                  money currency payment token
 coins                 money currency change savings
 coins-plus            add topup credits money earn
 coin-dollar           usd money cash price
+coin-dollar-up        rise gain growth profit usd
+coin-dollar-down      drop fall loss decline usd
 coin-euro             eur money cash price
 coin-pound            gbp sterling money cash
 coin-yen              jpy yuan cny money
@@ -1830,11 +2318,26 @@ money-bag             funds wealth loan
 savings-jar           deposit tips save tip
 percent               percentage discount rate ratio
 percent-circle        rate discount sale interest offer
+percent-up            markup increase rise rate tax
+percent-down          markdown decrease drop discount sale
 ticket-percent        coupon voucher discount
 ticket-check          booked valid confirmed admitted event
 ticket-x              cancelled invalid refused expired event
 ticket-plus           book add buy new event
+ticket-music          concert festival show pass
+ticket-play           movie cinema stream pass
+ticket-heart          charity event love pass
+ticket-star           vip pass reward special
+ticket-search         lookup find verify pass
+ticket-sparkle        magic bonus vip pass
+ticket-plane          travel trip flight pass
+ticket-torn           ripped used redeemed pass
+tickets               pair stack passes events
 gift                  present box birthday reward
+gift-check            claimed redeemed present reward done
+gift-x                declined expired present reward cancel
+gift-lock             locked secret present reward private
+gift-sparkle          magic bonus reward shine
 gift-card             voucher present balance store
 loyalty-card          rewards points member
 scratch-card          lottery win prize coin
@@ -1845,6 +2348,7 @@ store-x               closed shop shut unavailable
 store-pin             shop location nearby
 warehouse             storage stock logistics
 barcode               scan product price code
+barcode-search        lookup sku inventory scan product
 qr-code               scan link mobile square
 crown                 king premium royal queen pro
 discount              sale percent offer coupon deal price reduced
@@ -1854,6 +2358,7 @@ gavel                 law court auction judge legal hammer
 chart-candles         candlestick trading stocks market
 chart-scatter         plot points graph data
 trending-up           growth increase chart rise arrow zigzag stepped
+trending-up-sparkle   ai smart growth forecast insights
 trending-down         decline decrease chart fall
 trending-flat         stable steady unchanged arrow
 gold-bar              bullion ingot wealth investment
@@ -1909,6 +2414,7 @@ cloud-rain            weather rainy shower wet
 cloud-snow            weather winter snowy cold
 cloud-lightning       storm thunder weather bolt thunderstorm
 cloud-fog             weather mist foggy haze
+fog                   mist haze overcast lines weather
 cloud-sun             weather partly cloudy day
 cloud-sun-rain        showers weather forecast sunshower mixed
 cloud-sun-lightning   thunder scattered forecast storm weather
@@ -1921,12 +2427,24 @@ wind-snow             blizzard drift storm weather blowing
 droplet               water liquid drop rain
 droplet-half          moisture humidity partial fill water
 umbrella              rain weather protection insurance
+umbrella-rain         shower wet weather protection storm
+umbrella-snow         winter flake weather protection cold
+umbrella-zap          lightning thunder storm weather warning
 thermometer           temperature weather heat fever low cold cool
 thermometer-medium    moderate mild warm normal temperature
 thermometer-high      hot warm fever heat temperature
 thermometer-water     liquid sea pool bath temperature
 thermometer-sun       hot heat warm summer weather
 thermometer-snowflake cold frost freezing winter weather
+thermometer-celsius   temperature degree metric weather heat
+thermometer-fahrenheit temperature degree imperial weather heat
+thermometer-down      falling cold cooler temperature drop
+thermometer-up        rising hot warmer temperature fever
+thermometer-minus     cooler lower decrease temperature cold
+thermometer-plus      warmer higher increase temperature hot
+thermometer-droplet   humidity moisture liquid temperature water
+celsius-fahrenheit    convert temperature unit swap degree
+kelvin                temperature degree absolute science unit
 celsius               temperature degree centigrade metric unit
 fahrenheit            temperature degree imperial unit
 snowflake             cold winter snow ice freeze
@@ -1939,17 +2457,26 @@ cloud-moon-rain       night shower weather forecast wet
 cloud-moon-snow       night flurries winter forecast weather
 cloud-moon-lightning  night thunder storm forecast weather
 cloud-drizzle         rain light weather sprinkle wet
+cloud-drop            weather moisture humid single shower
+cloud-celsius         temperature degree weather metric cold
+cloud-snowflake       winter cold frost weather ice
+rain                  shower wet drizzle downpour weather
 cloud-heavy-rain      storm pour shower
 cloud-hail            ice storm weather hailstones frozen
+icicles               frost winter hanging ice cold
 cloud-sleet           rain snow mixed
 cloud-thunderstorm    lightning rain weather bolt thunder
 cloud-rainbow         rain sun colour color
 tornado               storm hurricane weather twister
 droplets              water humidity rain liquid
+water-ripple          drop circles pond wave ring
 sunset                evening dusk sundown horizon weather
 air-quality           pollution aqi breathe smog index
 haze                  dust fog smog mist hazy
 sun-haze              fog mist morning warm weather
+sun-off               disable dark night shade eclipse
+sun-zap               solar energy power electricity bright
+uv-index              ultraviolet rays sunny skin alert
 sun-dust              sand haze particles air weather
 heat                  hot temperature warm waves summer
 hurricane             storm cyclone weather typhoon spiral
@@ -1962,6 +2489,8 @@ moon-waxing-crescent  phase night lunar new sky
 moon-waxing-gibbous   phase night lunar growing sky
 moon-first-quarter    phase half night
 moon-full             phase night lunar round sky
+moon-flag             landing space astronaut lunar pole
+moon-off              disable night quiet dark sleep
 moon-waning-gibbous   phase night lunar shrinking sky
 moon-waning-crescent  phase night lunar old sky
 moon-last-quarter     phase half night
@@ -1995,6 +2524,11 @@ flame                 fire hot burn trending heat
 mountain              peak hill landscape hiking
 waves                 sea water ocean swim wave
 paw                   pet animal dog cat print
+paw-heart             love care animal rescue pet
+paw-shield            protection safety animal vet pet
+paw-pin               location map vet park pet
+paw-search            find lookup adopt animal pet
+paw-off               forbidden banned restricted animal pet
 cat                   pet animal kitten feline meow face
 fish                  animal sea seafood fishing
 fishbowl              aquarium pet glass tank
@@ -2002,9 +2536,12 @@ fish-bone             skeleton spine leftovers food
 tulip                 flower spring plant garden
 dog                   pet animal puppy canine woof face
 bone                  dog skeleton treat pet
+joint                 knee elbow bone articulation skeleton
 mushroom              fungus toadstool food forest
 cactus                desert plant succulent spiky
 planet                space saturn orbit astronomy ring
+jupiter               gas giant red spot astronomy
+planets               astronomy cosmos space spheres orbit
 volcano               eruption lava mountain magma
 waterfall             cascade river cliff water nature
 iceberg               ice arctic glacier hidden sea
@@ -2025,6 +2562,7 @@ wheat                 grain gluten crop farm bread
 seashell              beach sea ocean clam
 starfish              beach sea ocean animal
 bird                  animal fly wings tweet
+bird-flying           gull wings sky soar silhouette
 bird-nest             animal home tree chick twigs
 duck                  bird animal rubber pond
 flamingo              bird animal pink tropical wading zoo
@@ -2042,7 +2580,7 @@ dolphin               animal sea ocean mammal swim
 seahorse              animal sea ocean reef
 shark                 animal sea fish fin danger
 jellyfish             animal sea ocean medusa
-wave                  sea ocean surf water tide
+wave                  sea ocean surf water tide big crest
 bee                   insect honey bumblebee pollinate
 beehive               honey apiary insect colony
 honeycomb             wax cells hexagon nectar
@@ -2052,11 +2590,13 @@ spider                insect web arachnid halloween
 spider-web            cobweb net trap halloween
 log                   wood timber tree firewood
 eclipse               moon sun space solar astronomy
+solar-eclipse         corona totality moon sun astronomy
 comet                 space meteor star tail astronomy
 meteor                space shooting star fireball falling
 galaxy                space spiral milky way universe stars
 solar-system          space planets orbit sun astronomy
 constellation         space stars night zodiac astronomy
+north-star            polaris compass eight point sky
 black-hole            space gravity singularity event horizon
 astronaut-helmet      space cosmonaut spacesuit visor
 space-rover           mars vehicle robot exploration moon
@@ -2090,6 +2630,7 @@ chick                 animal bird hatch egg newborn
 feather               bird quill light plume write
 pet-carrier           cat dog transport box
 pet-bowl              dog cat food feed water dish
+pet-food-bag          kibble treat sack animal feed
 pet-collar            dog cat leash tag buckle strap
 lizard                gecko reptile salamander wild animal
 claw                  scratch marks beast monster
@@ -2105,16 +2646,21 @@ teacup                saucer bag hot drink herbal
 drink                 juice glass beverage cup straw
 bubble-tea            boba milk pearls tapioca straw
 water-glass           tumbler cup drink hydration thirst
+drinking-water        cup beverage hydration safe potable
+drinking-water-off    unsafe forbidden potable dry banned
 wine                  glass alcohol drink red bar
 champagne             toast sparkling flute celebrate party
 wine-bottle           alcohol red cellar drink bar
 burger                hamburger food sandwich fast
+fast-food             meal combo soda drink snack
 sandwich              lunch bread food snack toast
 pizza                 food slice italian cheese
 apple                 fruit food healthy teacher
 orange                fruit citrus slice lemon vitamin
 peach                 fruit sweet juicy summer
 pear                  fruit sweet healthy juicy
+fig                   fruit sweet seed teardrop orchard
+lychee                tropical fruit sweet shell berry
 kiwi                  kiwifruit fruit green tropical slice
 pomegranate           fruit seeds juice autumn
 ice-cream             dessert cone cold sweet
@@ -2139,6 +2685,7 @@ cocktail              martini bar drink alcohol glass
 beer                  alcohol bar drink mug pint
 donut                 dessert doughnut sweet snack
 bread                 loaf bakery food toast
+baguette              french bread loaf bakery crust
 toast                 breakfast slice bakery jam
 cheese                dairy food slice milk
 butter                dairy spread bread block fat
@@ -2155,9 +2702,14 @@ water-bottle          sport gym hydration squeeze drink
 thermos               flask vacuum hot drink insulated
 jug                   pitcher carafe pour drink lemonade
 watermelon            fruit slice summer food
+melon                 fruit cantaloupe summer sweet vine
+papaya                tropical fruit seeds melon sweet
 strawberry            fruit berry food sweet
+raspberry             fruit berry red drupelet sweet
+durian                tropical fruit spiky thorny exotic
 grapes                fruit bunch wine food
 avocado               fruit food guacamole healthy
+starfruit             carambola tropical fruit slice yellow
 hot-dog               sausage food fast bun
 fries                 chips french potato food
 taco                  mexican food tortilla fast
@@ -2179,8 +2731,12 @@ banana                fruit food yellow peel
 lemon                 fruit citrus sour lime
 corn                  maize vegetable cob food
 pea-pod               peas vegetable beans legume green
+beet                  root vegetable red earthy garden
+potato                vegetable tuber spud starch farm
 pepper                chili spicy vegetable hot
+bell-pepper           sweet capsicum vegetable crisp kitchen
 broccoli              vegetable food healthy green
+cauliflower           vegetable floret cruciferous head food
 pumpkin               halloween vegetable autumn squash
 jack-o-lantern        halloween pumpkin carved face
 onion                 vegetable food bulb cooking
@@ -2210,6 +2766,7 @@ cooler                cool box ice picnic camping cold
 pineapple             fruit tropical food ananas
 coconut               fruit tropical palm nut milk drink straw
 fried-egg             breakfast food sunny pan
+egg-cracked           shell broken hatch baking breakfast
 onigiri               rice japanese food ball
 peanut                nut allergy snack legume food
 spoon                 cutlery soup eat utensil stir
@@ -2217,6 +2774,15 @@ fork                  cutlery eat utensil tines
 
 [Travel] plane
 plane                 flight airport travel airplane trip fly
+plane-up              airplane mode vertical flight jet
+plane-plus            add flight new booking trip
+plane-check           confirmed flight boarded arrived ready
+plane-x               cancelled flight removed delay abort
+plane-lock            private charter secure restricted flight
+plane-off             disabled flight mode no air
+plane-search          find flight lookup track booking
+plane-shield          insured safe protected flight travel
+plane-star            favorite flight mileage reward vip
 plane-takeoff         departure flight airport leave airplane
 plane-cloud           weather flight air travel sky
 flight-path           route dotted air travel journey
@@ -2231,6 +2797,8 @@ train-track           railway railroad rail line crossing
 train-car             carriage coach rail transit
 truck                 delivery shipping vehicle lorry cargo
 truck-check           delivered arrived shipped delivery done
+truck-plus            add shipment new delivery order
+truck-x               cancelled failed delivery removed order
 truck-clock           delivery pending scheduled
 truck-fast            express delivery shipping
 truck-return          send back delivery
@@ -2243,21 +2811,27 @@ cement-mixer          concrete lorry construction building
 shipping-container    freight cargo port export box
 bike                  bicycle cycling ride transport sport
 sailboat              boat sail sailing ship yacht
+paper-boat            origami fold craft toy
 rocket                launch space startup ship spaceship
 rocket-launch         liftoff boost startup space ship deploy
 space-shuttle         orbiter rocket launch spacecraft astronaut
 compass               direction navigation explore safari
 compass-square        navigate direction browser explore
+compass-sparkle       smart guide ai navigate explore
 signpost              directions navigation way guide
 direction-left        sign turn way
 direction-right       sign turn way
 luggage               suitcase travel baggage trip bag
+suitcase              hard case travel baggage trip
 luggage-cart          trolley porter hotel baggage
 latch-case            hard shell equipment trunk luggage
 anchor                ship marine harbor nautical
 traffic-light         signal road stop stoplight
 bed                   sleep hotel bedroom rest
+bed-side              bedroom sleep mattress pillow profile
+bed-sleep             bedroom nap rest zzz night
 tent                  camping camp outdoor shelter
+teepee                tipi conical camp tribe tent outdoor
 tent-camp             tents campground outdoor shelter
 igloo                 ice snow arctic winter shelter
 bank                  finance money building government
@@ -2316,6 +2890,14 @@ axle                  drivetrain chassis 4wd wheel drive
 car-lock              vehicle secure security keys
 car-unlock            vehicle open security keys access
 car-alert             vehicle warning problem caution check
+car-check             vehicle ok verified ready inspected
+car-wifi              vehicle connected hotspot online wireless
+car-search            vehicle find locate lookup inspect
+car-shield            vehicle safe insurance protection security
+car-settings          vehicle service tune maintenance options
+car-sparkle           vehicle ai smart clean new
+car-clock             vehicle schedule eta time waiting
+car-star              vehicle favorite rated saved best
 cars                  traffic fleet multiple vehicles auto
 brake-warning         dashboard signal stop pedal indicator
 parking-brake         handbrake dashboard indicator car stop
@@ -2327,11 +2909,12 @@ hill-descent          slope down vehicle offroad drive
 hill-ascent           slope up vehicle offroad drive
 air-fresh             hvac climate intake outside vehicle
 traction-control      skid slip stability tire road
-car-electric          ev vehicle charge plug battery
+car-electric          ev vehicle charge plug battery zap
 car-crash             accident collision damage insurance hit
 car-trunk             boot vehicle luggage load back
 car-key               remote fob unlock start vehicle
 car-side              vehicle auto profile
+van                   minivan camper cargo utility vehicle
 suv                   crossover vehicle auto profile
 convertible           car open roof cabriolet roadster
 car-lane              highway keep driving road centered
@@ -2362,8 +2945,12 @@ ambulance             emergency hospital vehicle medical
 police-car            cop patrol emergency law vehicle
 caravan               camper trailer camping vehicle
 motorbike             motorcycle vehicle ride biker
+dirt-bike             offroad motocross enduro trail motorbike
 ufo                   alien space saucer spaceship
 steering-wheel        car drive vehicle control paddle shifter
+steering-wheel-check  verified control ready drive ok
+steering-wheel-x      disabled locked control fault error
+steering-wheel-lock   immobilizer anti theft secure car
 fire-hydrant          water firefighter street emergency
 siren                 emergency alarm police light warning
 windmill              farm mill wind energy
@@ -2371,6 +2958,7 @@ bench                 park seat sit outdoor
 road                  street highway path lane
 road-curve            bend street winding
 road-alert            hazard warning danger traffic caution
+road-fork             junction split diverge intersection lane
 street-lamp           light lamppost city lantern
 birdhouse             bird nest box garden
 hand-truck            dolly trolley delivery cart
@@ -2381,6 +2969,7 @@ gazebo                pavilion garden park bandstand pergola
 pickup-truck          vehicle car load cargo
 defrost               windshield heat window car hot
 engine                motor vehicle car check power combustion
+engine-oil            lubricant motor jug bottle fluid drip
 exhaust-warning       emission fumes alert car smog
 glow-plug             diesel preheat coil engine car
 fuel-filter-water     drain diesel sediment car engine
@@ -2399,6 +2988,8 @@ headlight-daytime     drl running lamp car light
 parking-light         side lamp car beacon marker
 tire-pressure         wheel warning car flat air
 tire                  wheel pressure tyre
+brake-disc            rotor caliper stop pad wheel
+timing-belt           pulley engine drive strap gear
 tire-snow             winter chain tread wheel frost
 seat                  car chair passenger sit carseat
 airplane-window       plane cabin flight porthole
@@ -2425,6 +3016,7 @@ beach-umbrella        vacation parasol sun summer shade
 canoe                 kayak paddle boat river water
 seatbelt              safety car fasten
 windshield-wiper      rain car glass
+windshield            glass window front car glare
 side-mirror           car rear view
 side-mirror-heat      defog warm glass car view
 building              office house block
@@ -2433,6 +3025,8 @@ skyscraper            highrise office tower downtown city
 double-decker-bus     london transit city tour public
 lounge-chair          beach sun deck
 earth-americas        globe world map
+earth-search          lookup find world globe map
+earth-rotate          orbit spin cycle globe turn
 earth-africa          globe world europe map
 earth-asia            globe world australia map
 
@@ -2440,8 +3034,10 @@ earth-asia            globe world australia map
 heart-pulse           health heartbeat cardio rate
 heart-zap             defibrillator aed shock energy health
 pill                  medicine drug medication capsule
+pills                 capsule tablet medicine dose health
 tablets               pills medicine drug painkiller
 bandage               injury plaster patch heal
+bandages-crossed      plasters heal injury first aid
 broken-bone           fracture injury orthopedic skeleton
 first-aid             medical kit health emergency cross
 tooth                 dentist dental teeth mouth
@@ -2454,6 +3050,8 @@ walking-cane          stick elderly support senior
 ear                   hearing listen sound body
 ear-off               deaf hearing mute silent listen
 hospital              medical building clinic health
+square-hospital       clinic health sign emergency badge
+star-of-life          ems emergency ambulance paramedic badge
 hospital-bed          patient ward stretcher gurney
 skull                 death danger dead poison halloween
 footprints            steps walk tracks feet
@@ -2471,6 +3069,7 @@ lungs                 breathe respiratory organ chest
 kidneys               renal organ dialysis urology
 stomach               digestion belly gut organ
 weight-scale          fitness body measure bathroom
+kitchen-scale         weighing food cooking measure dial
 biceps                muscle strong arm flex gym
 blood-bag             donation transfusion medical iv
 blood-pressure        cuff heart doctor monitor
@@ -2478,6 +3077,13 @@ eyes                  look watch see peek stare
 mind                  thinking mental head psychology brain
 head                  profile person side human
 head-sparkle          imagine think reason ai mind
+head-bulb             idea insight brainstorm thought light
+head-question         wonder doubt confused ask curious
+head-zap              shock energy brainstorm spark flash
+head-heart            empathy emotion love care kindness
+head-lock             private secret mind secure focus
+head-code             developer programming engineer logic mind
+head-network          neural graph connect thoughts mind
 aura                  energy glow halo spiritual
 hearing-aid           ear deaf sound accessibility
 hearing               ear sound accessibility
@@ -2494,22 +3100,29 @@ bacteria              germ microbe infection
 
 [Faces] smile
 smile                 happy face emoji glad joy smiley
+smile-hearts          love affection emoji happy adore
+upside-down           silly inverted emoji face grin
 face                  profile persona person account identity
 frown                 sad face emoji unhappy disappointed upset
 cry                   tears sob sad face emoji weep upset
+tears-of-joy          laughing happy cry emoji lol
 meh                   neutral face emoji indifferent bored okay
 confused              unsure puzzled face emoji doubt skeptical
 laugh                 happy face emoji funny joy lol
 wink                  face emoji flirt joke eye
 kissing               kiss love face emoji flirt smooch heart
 surprised             shocked face emoji wow astonished gasp
+anguished             worried shocked anxious face emoji
 speechless            silent mute quiet blank
 smirk                 sly smug flirt grin
 wink-tongue           silly playful joke crazy
 dizzy                 woozy giddy face emoji stunned unsteady drunk
+confounded            scrunched frustrated annoyed face emoji
+squint-laugh          grinning happy x eyes emoji
 sleepy                tired face emoji bored yawn drowsy
 relieved              calm face emoji peaceful content sigh rest
 angry                 mad face emoji annoyed upset furious
+imp                   devil horns mischievous smile emoji
 grimace               awkward face emoji teeth nervous cringe oops
 heart-eyes            love face emoji adore crush romance
 star-eyes             excited face emoji amazed wow starstruck
@@ -2517,6 +3130,7 @@ cool                  sunglasses face emoji confident shades awesome
 nerd                  glasses face emoji geek smart study
 tongue                silly playful face emoji
 masked                mask sick face covid
+face-mask             medical shield surgical cover breathe
 sick                  ill face emoji fever flu cold unwell mask
 ghost                 halloween spooky boo spirit
 poop                  pile emoji funny stink
@@ -2527,11 +3141,14 @@ nose                  smell sense breathe scent face
 [Play] trophy
 trophy                award win cup winner prize
 medal                 award win winner prize ribbon
+pet-medal             award collar animal prize winner
 medal-1               gold first winner rank prize
 medal-2               silver second runner rank prize
 medal-3               bronze third place rank prize
 rosette               award ribbon badge prize
 dice                  random game chance gamble roll five
+dice-pair             two random gamble tabletop
+dice-roll             throw motion random gamble
 dice-1                game random roll one
 dice-2                game random roll two
 dice-3                game random roll three
@@ -2544,6 +3161,8 @@ tennis                sport ball racket game
 tennis-racket         sport racquet court
 football              american sport ball rugby
 dumbbell              gym fitness weight workout exercise
+dumbbells             gym weights crossed workout
+barbell               gym lift weights bench
 treadmill             gym running cardio machine fitness workout
 exercise-bike         gym cycling spinning cardio stationary fitness
 jump-rope             skipping gym cardio fitness workout
@@ -2560,6 +3179,14 @@ bowling               sport ball pins strike
 table-tennis          ping pong paddle sport
 jersey                shirt sport uniform team
 cards                 playing poker game deck
+card-spade            suit poker playing deck
+card-heart            suit poker playing deck
+card-diamond          suit poker playing deck
+card-club             suit poker playing deck
+card-ace              rank poker playing deck
+card-king             rank poker playing deck
+card-queen            rank poker playing deck
+card-jack             rank poker playing deck
 casino-chip           poker gamble bet stake
 roulette              casino wheel gamble bet spin luck
 slot-machine          casino jackpot gamble bandit seven luck
@@ -2599,6 +3226,11 @@ penalty-card          referee foul red yellow booking warning
 spade                 cards suit poker game
 club                  cards suit poker clover
 balloon               party birthday celebrate float balloons
+party-hat             cone birthday celebration cap
+bunting               flags banner party garland
+christmas-stocking    sock fireplace holiday xmas
+sleigh                santa christmas winter snow
+awareness-ribbon      charity cause support loop
 piggy-bank            savings money coin finance
 boxing-glove          sport fight punch training
 baseball              sport ball game stitches
@@ -2617,7 +3249,9 @@ potion                magic elixir alchemy mana health bottle
 treasure-chest        loot gold pirate reward trunk
 treasure-map          quest pirate hunt adventure loot
 skull-crossbones      pirate poison danger toxic death
+coffin                grave halloween funeral vampire
 domino                game tile dots play
+dominoes-falling      topple chain reaction tiles
 spinning-top          toy spin play gyroscope
 fidget-spinner        toy hand bearing twirl
 playground-slide      kids chute toy play
@@ -2671,6 +3305,10 @@ hourglass-lock        locked private limit timer sand
 hourglass-eye         watch monitor wait preview timer
 alarm-clock           wake time morning ring
 alarm-clock-plus      add new wake time
+alarm-clock-zap       urgent energy wake power morning
+alarm-clock-flame     hot streak intense wake alert
+alarm-clock-smile     happy gentle morning wake cheer
+alarm-clock-sleep     snooze nap rest bedtime quiet
 alarm-clock-minus     remove delete wake time
 alarm-clock-check     set done wake time
 alarm-clock-off       disabled silent mute wake none
@@ -2679,6 +3317,8 @@ watch                 time clock wrist wearable
 glasses               read spectacles eyewear vision eyeglasses
 magnet                attract magnetic pull snap
 flask                 science lab chemistry experiment beaker
+flask-round           boiling science chemistry lab glass
+petri-dish            biology culture lab agar science
 flask-sparkle         experiment labs ai
 hammer                build tool construction repair
 ruler                 measure length size tool caliper scale redline
@@ -2689,6 +3329,7 @@ lamp                  light desk bright furniture
 megaphone             announce marketing loudspeaker campaign horn
 megaphone-off         muted announcements silence none broadcast
 graduation-cap        education school student university learn
+graduation-cap-sparkle smart learn ai tutor education
 shirt                 clothes tshirt tee wear apparel mockup
 backpack              bag school travel rucksack student
 lifebuoy              help support rescue ring safety lifepreserver
@@ -2718,7 +3359,7 @@ garage                car parking house door
 crystal-ball          future predict magic fortune prophecy
 magic-hat             wizard trick rabbit wand bunny illusion
 magic-lamp            genie wish oil arabian
-ornament              christmas bauble decoration xmas
+ornament              christmas bauble decoration xmas bulb
 snow-globe            christmas souvenir winter glass
 brush                 paint art color painting
 paintbrush-round      theme appearance color artist draw
@@ -2737,16 +3378,24 @@ toy-brick             lego block build play
 candle                light flame wax birthday
 cauldron              witch potion brew halloween
 tombstone             grave death cemetery rip
-matches               fire light flame match strike
+matches               fire light flame match strike burning lit
 cigarette             smoke tobacco smoker nicotine
 no-smoking            forbidden prohibited cigarette tobacco rule
+ashtray               cigarette tobacco ash smoke dish
+smoking-pipe          tobacco smoke bowl curved stem
+vape                  ecigarette vapor device electronic smoke
+e-liquid              juice dropper bottle vapor nicotine
+smoke                 plume vapor fumes air haze
+smoke-off             forbidden clear clean banned air
 door                  exit entrance open room
 door-hanger           disturb hotel sign knob
 open-sign             shop business hours welcome closed hanging
+closed-sign           shut unavailable store hanging board
 locker                school gym changing room storage cabinet
 key-ring              keychain fob house access keys
 vending-machine       snacks drinks automat coin buy
 service-bell          concierge hotel reception ring cloche
+cloche                platter dome dining cover dish
 service-bell-sparkle  concierge ai hotel reception
 hand-bell             ring school class butler
 stamp                 approve seal official certify
@@ -2805,8 +3454,21 @@ infinity              endless forever loop unlimited watching
 yin-yang              balance harmony tao duality
 female                woman venus gender sex
 male                  man mars gender sex
+gender-both           intersex bigender combined symbol sex
+gender-couple         pair partners male female symbol
 alpha                 greek letter first angle
 beta                  greek letter preview test
+gamma                 greek letter third math
+delta                 greek letter change difference
+epsilon               greek letter small math
+theta                 greek letter angle math
+lambda                greek letter wavelength function
+mu                    greek letter micro average
+rho                   greek letter density math
+phi                   greek letter golden phase
+chi                   greek letter squared math
+psi                   greek letter wave function
+upsilon               greek letter math alphabet
 versus                vs against battle compare
 peace                 love hippie calm sign
 zodiac-aries          horoscope astrology ram star sign
@@ -2861,7 +3523,11 @@ shapes                geometry square circle triangle freeform layout
 diamonds-overlap      integrate connect combine link rhombus
 circle-heart          like favourite love button round
 circle-star           rated featured rating button round
+circle-zap            power bolt energy quick round
+circle-music          audio song note melody round
 square-dashed         marquee selection area drop outline group
+triangle-dashed       outline draft dotted polygon
+circle-dashed         outline draft dotted ring
 corner-radius         rounded round border curve independent each
 corner-smoothing      squircle continuous curvature smooth
 radius                circle measure round geometry distance
@@ -2880,11 +3546,15 @@ cylinder              3d database can
 sphere                ball globe 3d
 torus                 donut ring 3d
 prism                 wedge 3d triangle shape solid
+hexagonal-prism       solid 3d geometry column
+hemisphere            half dome 3d geometry
+tetrahedron           solid 3d triangular pyramid
 cone                  3d solid shape geometry round
 right-triangle        3d geometry angle
 right-triangle-split  diagonal altitude geometry half
 square-split-diagonal divide corner triangle half geometry
 octagon               stop eight shape polygon sign
+heptagon              seven shape polygon geometry
 starburst             badge sticker sale burst
 quatrefoil            clover four gothic ornament
 capsule               pill rounded shape stadium medicine
@@ -2923,6 +3593,11 @@ telescope             astronomy space stars observe
 lantern               light lamp camping night
 fan                   cool air ventilation wind floor stand
 film                  movie video cinema strip
+film-sparkle          smart movie ai video cinema
+film-check            done verified approved movie cinema
+film-star             favorite rated featured movie cinema
+film-clock            duration scheduled recent movie cinema
+film-heart            liked saved love movie cinema
 fence                 garden barrier wood yard
 drafting-compass      geometry circle draw architecture
 blueprint             plan drawing draft schematic roll
@@ -2963,6 +3638,8 @@ dustpan               clean sweep crumbs dirt tidy
 spray-bottle          clean cleaning cleaner disinfect
 bug-spray             insect pest repel aerosol mist
 detergent             laundry washing liquid soap powder
+stain                 spill blotch spot dirt mess
+lint-roller           sticky brush fur hair clean
 spool                 thread sewing yarn bobbin
 yarn                  wool knitting crochet ball craft
 sewing-needle         thread stitch embroidery tailor
@@ -2973,6 +3650,8 @@ sofa                  couch furniture living seat room
 mirror                reflection vanity bathroom look
 sink                  water bathroom tap wash
 toilet                bathroom restroom wc lavatory
+squat-toilet          bathroom restroom pan floor wc
+wc-sign               restroom toilet door bathroom label
 plunger               clogged drain unclog plumber toilet
 kettle                water boil tea kitchen
 french-press          coffee brew plunger cafetiere
@@ -2991,11 +3670,38 @@ grater                cheese shred zest kitchen
 pizza-cutter          slice wheel kitchen pastry
 corkscrew             wine opener cork bottle
 iron                  clothes laundry press appliance
+iron-low              care label cool heat gentle laundry
+iron-medium           care label warm heat regular laundry
+iron-high             care label hot heat max laundry
+iron-off              care label forbid press laundry symbol
+iron-steam            care label vapor mist press laundry
+care-wash             laundry tub basin symbol tag
+care-wash-30          laundry tub thirty cold dot
+care-wash-40          laundry tub forty warm dots
+care-wash-60          laundry tub sixty hot dots
+care-wash-95          laundry tub ninety boil dots
+care-wash-gentle      laundry tub mild cycle bar
+care-wash-delicate    laundry tub fragile cycle bars
+care-wash-off         laundry tub forbid symbol tag
+care-bleach-oxygen    laundry triangle safe stripes tag
+care-bleach-off       laundry triangle forbid symbol tag
+care-tumble-dry       laundry machine drum square tag
+care-tumble-dry-low   laundry machine drum cool dot
+care-tumble-dry-medium laundry machine drum warm dots
+care-tumble-dry-high  laundry machine drum hot dots
+care-tumble-dry-off   laundry machine drum forbid tag
+care-line-dry         laundry hang air arc tag
+care-drip-dry         laundry vertical lines hang tag
+care-flat-dry         laundry horizontal lay level tag
+care-shade-dry        laundry shadow corner sun tag
+care-dry-clean-off    laundry solvent circle forbid tag
 ironing-board         clothes laundry press household
 clothespin            laundry peg clip clothesline washing
+clothesline           drying rope peg tee laundry
 hair-dryer            blow beauty salon dry
 comb                  hair beauty groom salon
 soap                  wash clean hygiene bar
+hand-sanitizer        pump gel bottle hygiene clean
 towel                 bath bathroom dry linen rail
 pillow                cushion sleep bed soft
 sponge                wash clean dishes scrub foam
@@ -3055,6 +3761,9 @@ nightstand            bedside table lamp bedroom furniture
 coat-rack             hook hat hanger wall hallway entry
 desk-clock            alarm bedside time
 wall-clock            pendulum time hour home hands
+cuckoo-clock          chalet bird weights cabin home
+hanging-clock         station bracket mount wall round
+newtons-cradle        physics momentum swing balls desk
 dishwasher            kitchen appliance clean
 dryer                 laundry appliance clothes
 cooktop               stove hob kitchen
@@ -3080,19 +3789,27 @@ dehumidifier          air dry moisture
 bow-tie               formal suit clothes accessory
 tie                   formal suit clothes business
 suit                  formal blazer tuxedo business clothes
+shirt-tie             collar formal office neckwear business
 cap                   hat baseball clothes wear
 beret                 french hat artist clothes wear
 top-hat               formal magician gentleman clothes
 santa-hat             christmas xmas cap winter
+beanie                knit wool winter cap
 witch-hat             halloween wizard magic costume
 dress                 clothes gown fashion wear
 skirt                 clothes pleated fashion wear
 swimsuit              bathing costume beach pool swimwear
+bikini                swimwear beach summer two piece
+bra                   lingerie underwear top garment intimate
+briefs                underwear bottom garment cotton intimate
+boxers                underwear shorts loose garment cotton
+tank-top              sleeveless singlet vest summer cotton
 pants                 trousers clothes jeans wear
 overalls              dungarees bib denim workwear clothes
 sock                  clothes foot wear laundry
 sneaker               shoe trainer sport footwear
 mitten                glove winter warm clothes
+oven-mitt             kitchen glove bake hot potholder
 lipstick              makeup beauty cosmetics lips
 nail-polish           manicure varnish beauty cosmetics
 makeup-brush          powder blush beauty cosmetics
@@ -3102,6 +3819,7 @@ diamond-ring          jewelry wedding engagement marriage gem
 earrings              jewelry drops pair accessory
 wedding-rings         marriage engagement couple bands
 gem                   diamond jewel ruby treasure crystal
+gem-sparkle           magic jewel shine crystal
 shorts                pants clothes summer wear
 belt                  buckle clothes waist accessory
 high-heel             shoe fashion stiletto footwear
@@ -3111,6 +3829,7 @@ flip-flop             thong slipper beach summer footwear
 sunglasses            shades sun eyewear summer
 cowboy-hat            western clothes rodeo wear
 sun-hat               wide brim beach summer clothes
+fedora                hat brim trilby formal fashion
 necklace              jewelry pendant chain accessory
 bracelet              jewelry beads bangle wrist accessory
 hair-clip             barrette hairpin slide accessory
@@ -3123,6 +3842,10 @@ jacket                coat clothes outerwear zip
 coat                  jacket winter clothes outerwear warm
 hoodie                sweatshirt pullover clothes fleece wear
 sweater               jumper pullover knitwear clothes warm
+dress-shirt           collar formal button office garment
+polo-shirt            collar casual knit short sleeve
+long-sleeve-shirt     casual tee cotton crew garment
+shirt-sparkle         clean fresh laundry shiny garment
 
 
 

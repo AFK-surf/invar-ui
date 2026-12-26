@@ -277,8 +277,8 @@ fn shots_icons_overview(dir : String) -> Int {
 }
 
 ///| How many icons stand in one row of the grid, as `scripts/check_icon_motion.py` counts them. A picture is no taller than
-///| 16,384 pixels, so the grid holds 3,072 icons.
-let shots_icons_columns : Int = 24
+///| 16,384 pixels, so the grid holds 4,096 icons.
+let shots_icons_columns : Int = 32
 
 ///| One grid per 240 Hz sample. Use the public view so clipping, compositing
 ///| and detached subpaths contribute to measured ink, including at rest.

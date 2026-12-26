@@ -10,7 +10,7 @@ from itertools import combinations
 
 from icon_cut import _at, _length, _split, first, last, rail, segments
 from icon_draw import Wall, depth
-from icon_quality import PEN, cubic, outline, within
+from icon_quality import PEN, cubic, dots_along, outline, segment, within
 
 STEP = .5  # a whole pixel at 2x, so an edge that was sharp stays sharp
 MARGIN = 1.
@@ -138,6 +138,53 @@ def held(rows, hidden=()):
                     run = rail(path) if op in "UQT" else [first(path[0])]+[last(x) for x in path]
                 pts = run[::-1] if turned else run
         out.append((op,part,side,pts))
+    return joined(out,hidden)
+
+
+NEAR = .95  # an end no further past the line it meets than this was meant to stop there
+OPEN = "LSUT"
+
+
+def path_of(op, pts):
+    """The axis of an open line, as points close together."""
+    return dots_along(pts,12) if op in "UT" else list(pts)
+
+
+def joined(rows, hidden=()):
+    """An open line that ends on another open line ends on its axis.
+
+    The two are as wide as each other at every pen, so there the round end is covered. A little further on it looks out on
+    the other side: the frame that gave a corner away to a mark is no closed wall any more, and `held` did not see it.
+    Where the other one ends there itself, this is its foot or its lid, and what is over is a ledge that was meant."""
+    lines = [(i,part,path_of(op,pts)) for i,(op,part,_,pts) in enumerate(rows) if op in OPEN and part not in hidden and len(pts) > 1]
+    out = []
+    for i,(op,part,side,pts) in enumerate(rows):
+        if op in OPEN and pts[0] != pts[-1] and part not in hidden:
+            for turned in (False,True):
+                run = pts[::-1] if turned else pts
+                path = segments(run) if op in "UT" else [("L",a,b) for a,b in zip(run,run[1:])]
+                s = path[-1]
+                if s[0] != "L":
+                    continue
+                (ax,ay),(bx,by) = s[1:3]
+                long,best = math.dist(s[1],s[2]),None
+                for j,_,other in lines:
+                    for (cx,cy),(dx,dy) in zip(other,other[1:]) if j != i else ():
+                        u,v,w,z = bx-ax,by-ay,dx-cx,dy-cy
+                        way = u*z-v*w
+                        if abs(way) < .34*long*math.hypot(w,z):  # they run along each other
+                            continue
+                        t,k = ((cx-ax)*z-(cy-ay)*w)/way,((cx-ax)*v-(cy-ay)*u)/way
+                        past = (1-t)*long
+                        if min(math.dist(end,(ax+t*u,ay+t*v)) for end in (other[0],other[-1])) < .3:
+                            continue
+                        if -.001 <= k <= 1.001 and .01 < past < min(NEAR,long-.5) and (best is None or t < best):
+                            best = t
+                if best is not None:
+                    path[-1] = ("L",s[1],(ax+best*(bx-ax),ay+best*(by-ay)))
+                    run = rail(path) if op in "UT" else [first(path[0])]+[last(x) for x in path]
+                    pts = run[::-1] if turned else run
+        out.append((op,part,side,pts))
     return out
 
 
@@ -156,7 +203,13 @@ def standing(rows):
     def runs_on(pts):
         k = level(pts)
         return k is not None and any(abs(pts[0][k]-edge) < .02 for box in edges for edge in (box[k]+PEN/2,box[k+2]-PEN/2))
-    return [("S" if op == "L" and part in signs and not runs_on(pts) else "U" if op == "T" else op,part,side,pts) for op,part,side,pts in rows]
+    # A bent line stays where it is at every pen. A straight one that meets it stays with it, or its end comes out on the other side.
+    bends = [path_of(op,pts) for op,_,_,pts in rows if op in "UT"]
+    near = lambda p,line: any(segment(p,a,b) < .3 for a,b in zip(line,line[1:]))
+
+    def meets_bend(pts):
+        return any(near(p,line) for line in bends for p in (pts[0],pts[-1])) or any(near(p,pts) for line in bends for p in (line[0],line[-1]))
+    return [("S" if op == "L" and (part in signs and not runs_on(pts) or meets_bend(pts)) else "U" if op == "T" else op,part,side,pts) for op,part,side,pts in rows]
 
 
 def placed(drawing):

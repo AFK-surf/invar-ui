@@ -81,7 +81,7 @@ def stack(*rooms, slit=10.5):
     return steady(0, *[ease(cut(layer, *room), .5) for layer, room in zip(layers, rooms)])
 
 
-def database(add, name, mark, x, ends, turn=CORNER):
+def database(add, name, mark, x, ends, turn=CORNER, filled=None):
     """The drum with a mark over its lower right, as `hard-drive-plus` has it: the lid is the part it is known by and stays whole, and of what is
     under it only the left half is there. A right wall would be a stump over an arrow or a glass and has no room over a lock, so none of them
     has one. `x` is where the ink of the mark begins; the seam and the foot end at the two `ends`."""
@@ -89,7 +89,7 @@ def database(add, name, mark, x, ends, turn=CORNER):
     lines = [curve(0, edge(CROWN, 180, -180), line((left, CROWN), (left, FOOT)), edge(FOOT, 180, down_to(ends[1]))),
              curve(0, edge(SEAM, 180, down_to(ends[0])))]
     side = [box(x-1, -2, 18, 18, 0)]
-    add('database-'+name, 'square', *lines, *mark, pivots=[(8, 8), turn], solid=(*stack([], side, side), *mark))
+    add('database-'+name, 'square', *lines, *mark, pivots=[(8, 8), turn], solid=(*stack([], side, side), *(filled or mark)))
 
 
 def databases(add):

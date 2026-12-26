@@ -10,7 +10,7 @@ import numpy as np
 
 from gen_invar_icons import names
 
-COLUMNS = 24    # `shots_icons_columns`
+COLUMNS = 32    # `shots_icons_columns`
 SCALE = 4
 SIDE = 32 * SCALE
 # A stroke that is written anew keeps 0.3 of its length and a wave as much of its ink, so nothing is ever gone.

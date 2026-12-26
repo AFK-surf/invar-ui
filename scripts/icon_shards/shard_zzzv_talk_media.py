@@ -1,9 +1,6 @@
 """Communication, media, clouds, ratios and shapes."""
-from icon_bodies import RING, arrow, carved, cursor_mark, open_frame, play_mark, small_cog
-from icon_cut import (
-    AIR, PEN, apart, bar, box, cut, disc, ease, grow, join, pen, plates, poly,
-    rails, ribbon, round_, shell, shift, turn,
-)
+from icon_bodies import RING, arrow, carved, cursor_mark, open_frame, play_mark, small_cog, small_pushpin
+from icon_cut import AIR, PEN, apart, bar, box, cut, disc, ease, grow, join, pen, plates, poly, rails, ribbon, round_, shell, shift
 from icon_geom import arrowhead, chain, circle_arc, fillet_chain, line, polar
 from icon_parts import CORNER_MARKS, bead, bend, curve, gust, ring_, spark, yielding
 from icon_shards.shard_c_files_ui_media_type import _speaker
@@ -108,12 +105,8 @@ def draw(add):
     add('scan-pin', 'square', *CORNER_MARKS, *plates(1, cut(p_shape, eye_1)),
         pivots=[(8, 8), (8, 8)])
 
-    # circle-pin: circle ring with pushpin inside
-    pp_head = turn(box(7, 4.5, 10, 8, [.75, .75, 1, 1]), 45, (8.5, 6.25))
-    pp_needle = pen((7.5, 7.5), (5.75, 9.25), part=1)
-    add('circle-pin', 'disc', RING, *plates(1, pp_head), pp_needle,
-        pivots=[(8, 8), (8, 8)],
-        solid=(RING, *carved([*plates(1, pp_head), pp_needle], True)))
+    # circle-pin: `pin` in a ring
+    add('circle-pin', 'disc', RING, *small_pushpin(8.75, 7.25), pivots=[(8, 8), (8, 8)], solid=(RING, *carved(small_pushpin(8.75, 7.25), True)))
 
     # map-pen: reuse map-search's exact folded map/short clearance and pencil shifted clear of fold
     mark_p, _, _ = pencil_at(7.75, 15, 7.25)

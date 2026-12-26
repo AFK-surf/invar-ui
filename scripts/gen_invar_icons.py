@@ -8,6 +8,7 @@ from functools import cache
 from math import dist, pi
 from pathlib import Path
 import json
+import re
 import icon_catalog
 from gen_desktop_icons import read_map
 from icon_corners import corners
@@ -132,6 +133,46 @@ from icon_shards import (
     shard_zzzv_talk_media,
     shard_zzzw_systems,
     shard_zzzx_app_places,
+    shard_zzzy_a_letters,
+    shard_zzzy_a_scripts,
+    shard_zzzy_a_arrows,
+    shard_zzzy_a_shapes,
+    shard_zzzy_b1_chat,
+    shard_zzzy_b1_home_doc,
+    shard_zzzy_b1_mail_phone,
+    shard_zzzy_b1_net_world,
+    shard_zzzy_b1_search,
+    shard_zzzy_b2_windows,
+    shard_zzzy_b2_calendars,
+    shard_zzzy_b2_clocks,
+    shard_zzzy_b2_timers,
+    shard_zzzy_c_cars,
+    shard_zzzy_c_vehicles,
+    shard_zzzy_c_travel_routes,
+    shard_zzzy_c_packages,
+    shard_zzzy_d1_money,
+    shard_zzzy_d1_charts_shop,
+    shard_zzzy_d1_security,
+    shard_zzzy_d2_infra,
+    shard_zzzy_d2_devices,
+    shard_zzzy_e_games,
+    shard_zzzy_e_rewards,
+    shard_zzzy_e_festivals,
+    shard_zzzy_e_hands,
+    shard_zzzy_f_food,
+    shard_zzzy_f_clothes,
+    shard_zzzy_f_care,
+    shard_zzzy_f_home,
+    shard_zzzy_f_medical,
+    shard_zzzy_g_space,
+    shard_zzzy_g_weather,
+    shard_zzzy_g_faces,
+    shard_zzzy_g_pets,
+    shard_zzzy_g_smoking,
+    shard_zzzy_h_minds,
+    shard_zzzy_h_media,
+    shard_zzzy_h_people,
+    shard_zzzy_h_marks,
 )
 
 SHARDS = (
@@ -249,6 +290,46 @@ SHARDS = (
     shard_zzzv_talk_media,
     shard_zzzw_systems,
     shard_zzzx_app_places,
+    shard_zzzy_a_letters,
+    shard_zzzy_a_scripts,
+    shard_zzzy_a_arrows,
+    shard_zzzy_a_shapes,
+    shard_zzzy_b1_chat,
+    shard_zzzy_b1_home_doc,
+    shard_zzzy_b1_mail_phone,
+    shard_zzzy_b1_net_world,
+    shard_zzzy_b1_search,
+    shard_zzzy_b2_windows,
+    shard_zzzy_b2_calendars,
+    shard_zzzy_b2_clocks,
+    shard_zzzy_b2_timers,
+    shard_zzzy_c_cars,
+    shard_zzzy_c_vehicles,
+    shard_zzzy_c_travel_routes,
+    shard_zzzy_c_packages,
+    shard_zzzy_d1_money,
+    shard_zzzy_d1_charts_shop,
+    shard_zzzy_d1_security,
+    shard_zzzy_d2_infra,
+    shard_zzzy_d2_devices,
+    shard_zzzy_e_games,
+    shard_zzzy_e_rewards,
+    shard_zzzy_e_festivals,
+    shard_zzzy_e_hands,
+    shard_zzzy_f_food,
+    shard_zzzy_f_clothes,
+    shard_zzzy_f_care,
+    shard_zzzy_f_home,
+    shard_zzzy_f_medical,
+    shard_zzzy_g_space,
+    shard_zzzy_g_weather,
+    shard_zzzy_g_faces,
+    shard_zzzy_g_pets,
+    shard_zzzy_g_smoking,
+    shard_zzzy_h_minds,
+    shard_zzzy_h_media,
+    shard_zzzy_h_people,
+    shard_zzzy_h_marks,
 )
 
 # Objects stand where the eye finds their middle; the generator seats them. The signs
@@ -274,6 +355,9 @@ SIGNS = {
     shard_zzzq_currencies_signs,
     shard_zzzs_layout,
     shard_zzzs_craft,
+    shard_zzzy_a_letters,
+    shard_zzzy_a_scripts,
+    shard_zzzy_a_arrows,
 }
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -565,6 +649,10 @@ def compile_library():
     return {name: record(name,g,*tones[name],off=drawings.get(name+'-off')) for name,g in drawings.items()}
 
 
+# As `email` in `check_hygiene.py` finds one, in either case of letters.
+MAIL_LIKE=re.compile(r"(?<=[\w.+%-])@(?=[\w.-]+\.[A-Za-z]{2,})", re.A)
+
+
 @cache
 def source():
     """The drawings: one function for each, so an app has those it calls for. Worked out once: a check asks for it with each rule."""
@@ -582,8 +670,8 @@ def source():
         if n in PAIRS and n+'-filled' not in place:
             raise ValueError(f'{n}: solid pair `{n}-filled` missing from icon catalog')
         # An encoded character sequence can look like a mail address in source.
-        # Escape the delimiter without changing any decoded byte.
-        rail=json.dumps(records[n]).replace('@', r'\u{40}')
+        # Escape the delimiter there, and there alone: no decoded byte changes, and an escape is six bytes for one.
+        rail=MAIL_LIKE.sub(lambda _: r'\u{40}', json.dumps(records[n]))
         mass=f', mass={place[n+"-filled"]}' if n+"-filled" in place else ''
         lines.append(f'pub fn {call[n]}() -> Icon {{ icon_drawn({i}, "{n}", {rail}{mass}) }}')
     return '\n'.join(lines)+'\n'
