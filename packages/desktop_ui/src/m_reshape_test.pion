@@ -1573,3 +1573,208 @@ test "reshape: disposing a window clears its act and nodes without resurrecting 
   debug_assert(act.sent.length() == 0, "sent leaked on dispose: \{act.sent.length()}")
   debug_assert(m_reshape_act_peek(c2) is None, "peek must return None after dispose")
 }
+
+///|
+test "reshape: viewport-tracking scroll content keeps bottom alignment during sibling reshape" {
+  // Covers direct & nested scrollers, top & bottom sibling cards, padded viewports, and non-100% shares (0.8 / 1.0 / 1.25).
+  for cfg in [(false, false, false, 1.0, 0.0), (false, false, false, 1.0, 12.0), (false, false, false, 0.8, 0.0), (false, false, false, 1.25, 0.0), (false, true, false, 1.0, 12.0), (true, false, false, 1.0, 12.0), (true, true, false, 1.0, 0.0), (false, false, true, 1.0, 12.0), (false, false, true, 1.25, 0.0), (true, true, true, 0.8, 0.0)] {
+    let (nested, bottom, across, ratio, pad) = cfg
+    let outside = signals::signal(false)
+    let mark : signals::Ref[Option[view::View]] = signals::ref_new(None)
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let _ = p.box(fn(col) {
+        let _ = col.fill().row(view::Live::Is(across))
+        let make_card = fn(card : view::View) {
+          let _ = card.shrink(view::Live::Is(0.0)).clips(view::Live::Is(true))
+          let dim = fn() { Some(if outside.get() { 160.0 } else { 40.0 }) }
+          if across { let _ = card.width(view::Live::By(dim)) } else { let _ = card.height(view::Live::By(dim)) }
+          reshape_follows(card, fn() { outside.get() }, fn(_a : Bool, _b : Bool) { desktop_tokens::Motion::Small.enter() })
+        }
+        if !bottom { let _ = col.box(make_card) }
+        let make_scroll = fn(q : view::View) {
+          let _ = q.fill().min_width(view::Live::Is(Some(0.0))).min_height(view::Live::Is(Some(0.0)))
+          if pad > 0.0 { let _ = q.pad(view::Live::Is(pad)) }
+          let scroll = if across { view::Scroll::across() } else { view::Scroll::new() }
+          let _ = q.scrolls(scroll, fn(c) {
+            let _ = c.row(view::Live::Is(across)).shrink(view::Live::Is(0.0))
+            if across {
+              let _ = c.width_share(view::Live::Is(ratio))
+            } else {
+              let _ = c.min_height_share(view::Live::Is(Some(ratio)))
+            }
+            let _ = c.box(fn(blank) { let _ = blank.grow(view::Live::Is(1.0)) })
+            mark.v = Some(Button(c, label=fn() { "Marker" }, on_press=fn() { () }))
+          })
+        }
+        if nested {
+          let _ = col.box(fn(outer) {
+            let _ = outer.fill()
+            let _ = outer.scrolls(if across { view::Scroll::new() } else { view::Scroll::across() }, fn(h) {
+              if across { let _ = h.height(view::Live::Is(Some(1080.0))) } else { let _ = h.width(view::Live::Is(Some(1080.0))) }
+              let _ = h.box(make_scroll)
+            })
+          })
+        } else {
+          let _ = col.box(make_scroll)
+        }
+        if bottom { let _ = col.box(make_card) }
+      })
+    }, w=720.0)
+    let who = test_support_node(mark)
+    let _ = t.frames(2)
+    let pos = fn() {
+      let d = test_support_drawn(t, who)
+      if across { d.x } else { d.y }
+    }
+    let p0 = pos()
+    let (_, ps_fwd) = m_reshape_test_frames(t, fn() { view::transition(fn() { outside.set(true) }) }, pos)
+    if !bottom && ratio == 1.0 {
+      for v in ps_fwd {
+        debug_assert((v - p0).abs() <= 1.0, "nested=\{nested} across=\{across} pad=\{pad} fwd jumped: v=\{v} p0=\{p0}")
+      }
+    } else {
+      debug_assert(m_reshape_test_went(ps_fwd, p0), "nested=\{nested} bottom=\{bottom} across=\{across} ratio=\{ratio} pad=\{pad} fwd snapped: p0=\{p0} mid=\{ps_fwd[1]}")
+    }
+    let p1 = pos()
+    let (_, ps_rev) = m_reshape_test_frames(t, fn() { view::transition(fn() { outside.set(false) }) }, pos)
+    if !bottom && ratio == 1.0 {
+      for v in ps_rev {
+        debug_assert((v - p0).abs() <= 1.0, "nested=\{nested} across=\{across} pad=\{pad} rev jumped: v=\{v} p0=\{p0}")
+      }
+    } else {
+      debug_assert(m_reshape_test_went(ps_rev, p1), "nested=\{nested} bottom=\{bottom} across=\{across} ratio=\{ratio} pad=\{pad} rev snapped: p1=\{p1} mid=\{ps_rev[1]}")
+    }
+    assert_eq(test_support_idle(t), 0)
+    t.dispose()
+  }
+}
+
+///|
+test "reshape: scrollers isolate unrelated internal changes along scroll axis for both opposite-sign and same-sign mutations" {
+  // Covers Scroll::new() (vertical), Scroll::plain() (vertical), and Scroll::across() (horizontal), direct and nested,
+  // overflowing (tie=false) and min_height_share(1) (tie=true, including threshold crossing), in both growth and shrink directions.
+  for growth in [true, false] {
+    for spec in [(1, false, false, 1000.0, false), (1, false, true, 1000.0, false), (2, false, false, 1000.0, false), (2, false, true, 1000.0, false), (1, true, false, 1000.0, false), (1, true, true, 1000.0, false), (1, false, false, 310.0, true), (1, false, false, 450.0, true), (1, false, true, 310.0, true), (2, false, false, 450.0, true)] {
+      let (which, across, nested, tail, tie) = spec
+      let outside = signals::signal(false)
+      let changed = signals::signal(false)
+      let port : signals::Ref[Option[view::View]] = signals::ref_new(None)
+      let mark : signals::Ref[Option[view::View]] = signals::ref_new(None)
+      let t = test_support_tester(test_support_preset(), fn(p) {
+        let _ = p.box(fn(row) {
+          let _ = row.fill().row(view::Live::Is(across))
+          let _ = row.box(fn(card) {
+            let _ = card.shrink(view::Live::Is(0.0)).clips(view::Live::Is(true))
+            let dim = fn() { Some(if outside.get() { 160.0 } else { 40.0 }) }
+            if across { let _ = card.width(view::Live::By(dim)) } else { let _ = card.height(view::Live::By(dim)) }
+            reshape_follows(card, fn() { outside.get() }, fn(_a : Bool, _b : Bool) { desktop_tokens::Motion::Small.enter() })
+          })
+          let make = fn(q : view::View) {
+            port.v = Some(q)
+            let _ = q.fill().min_width(view::Live::Is(Some(0.0))).min_height(view::Live::Is(Some(0.0)))
+            let scroll = if across { view::Scroll::across() } else if which == 2 { view::Scroll::plain() } else { view::Scroll::new() }
+            let _ = q.scrolls(scroll, fn(c) {
+              if tie { let _ = c.min_height_share(view::Live::Is(Some(1.0))) }
+              let _ = c.row(view::Live::Is(across)).shrink(view::Live::Is(0.0))
+              let _ = c.box(fn(blank) {
+                let _ = blank.shrink(view::Live::Is(0.0))
+                let size = fn() { Some(if changed.get() == growth { 180.0 } else { 100.0 }) }
+                if across { let _ = blank.width(view::Live::By(size)) } else { let _ = blank.height(view::Live::By(size)) }
+              })
+              mark.v = Some(Button(c, label=fn() { "Marker" }, on_press=fn() { () }))
+              let _ = c.box(fn(last) {
+                let _ = last.shrink(view::Live::Is(0.0))
+                if across { let _ = last.fixed(tail, 52.0) } else { let _ = last.fixed(52.0, tail) }
+              })
+            })
+          }
+          if nested {
+            let _ = row.box(fn(outer) {
+              let _ = outer.fill()
+              let _ = outer.scrolls(if across { view::Scroll::new() } else { view::Scroll::across() }, fn(h) {
+                if across { let _ = h.height(view::Live::Is(Some(1080.0))) } else { let _ = h.width(view::Live::Is(Some(1080.0))) }
+                let _ = h.box(make)
+              })
+            })
+          } else {
+            let _ = row.box(make)
+          }
+        })
+      }, w=720.0)
+      let q = test_support_node(port)
+      let who = test_support_node(mark)
+      let _ = t.frames(2)
+      view::transition(fn() { outside.set(true) })
+      changed.set(true)
+      let _ = t.frame_as_host()
+      let d = test_support_drawn(t, who)
+      let host = test_support_drawn(t, q)
+      let rel = if across { d.x - host.x } else { d.y - host.y }
+      let want = if growth { 180.0 } else { 100.0 }
+      debug_assert((rel - want).abs() <= 1.0, "growth=\{growth} which=\{which} across=\{across} nested=\{nested} tail=\{tail} tie=\{tie} leaked internal spacer into reshape: rel=\{rel} want=\{want}")
+      for _ in 0..<64 { let _ = t.frame_as_host() }
+      assert_eq(test_support_idle(t), 0)
+      t.dispose()
+    }
+  }
+}
+
+///|
+test "reshape: bottom-anchored control in min_height_share scroller stays steady alongside folding components and rigid spacer mutations" {
+  // Verifies linear flex superposition across Accordion, Collapsible, DisclosureGroup, and ReasoningSummary with both
+  // Scroll::new() and Scroll::plain() and padded/unpadded scrollers while an internal rigid spacer mutates simultaneously.
+  for which in [0, 1, 2, 3] {
+    for plain in [false, true] {
+      for pad in [0.0, 12.0] {
+        let open = signals::signal(false)
+        let mark : signals::Ref[Option[view::View]] = signals::ref_new(None)
+        let t = test_support_tester(test_support_preset(), fn(p) {
+          let _ = p.box(fn(col) {
+            let _ = col.fill()
+            let body = fn(c : view::View) {
+              let _ = Body(c, text=fn() { "First line of text" })
+              let _ = Body(c, text=fn() { "Second line of text" })
+              let _ = Body(c, text=fn() { "Third line of text" })
+            }
+            let title = fn() { "Details" }
+            let opened = fn() { open.get() }
+            let toggle = fn(next : Bool) { open.set(next) }
+            if which == 0 {
+              let _ = Accordion(col, items=fn() { [AccordionItem::new("a", "Details")] }, open=fn() { if open.get() { ["a"] } else { [] } }, on_change=fn(ids) { open.set(!ids.is_empty()) }, content=fn(c, _id) { body(c) })
+            } else if which == 1 {
+              let _ = Collapsible(col, title~, open=opened, on_toggle=toggle, children=body)
+            } else if which == 2 {
+              let _ = DisclosureGroup(col, title~, open=opened, on_toggle=toggle, children=body)
+            } else {
+              let _ = ReasoningSummary(col, title~, steps=fn() { ["First line", "Second step", "Third step"] }, open=opened, on_toggle=fn() { open.set(!open.untracked()) })
+            }
+            let _ = col.box(fn(q) {
+              let _ = q.fill().min_height(view::Live::Is(Some(0.0))).pad(view::Live::Is(pad))
+              let _ = q.scrolls(if plain { view::Scroll::plain() } else { view::Scroll::new() }, fn(c) {
+                let _ = c.min_height_share(view::Live::Is(Some(1.0))).shrink(view::Live::Is(0.0))
+                let _ = c.box(fn(spacer) {
+                  let _ = spacer.shrink(view::Live::Is(0.0)).height(view::Live::By(fn() { Some(if open.get() { 180.0 } else { 100.0 }) }))
+                })
+                let _ = c.box(fn(blank) { let _ = blank.grow(view::Live::Is(1.0)) })
+                mark.v = Some(Button(c, label=fn() { "Marker" }, on_press=fn() { () }))
+              })
+            })
+          })
+        }, w=720.0)
+        let who = test_support_node(mark)
+        let y0 = test_support_drawn(t, who).y
+        for _ in 0..<2 {
+          accordion_test_click(t, "Details")
+          for i in 0..<90 {
+            if t.frame_as_host() {
+              let y = test_support_drawn(t, who).y
+              debug_assert((y - y0).abs() <= 1.0, "which=\{which} plain=\{plain} pad=\{pad} frame=\{i}: marker jumped from \{y0} to \{y}")
+            }
+          }
+        }
+        assert_eq(test_support_idle(t), 0)
+        t.dispose()
+      }
+    }
+  }
+}

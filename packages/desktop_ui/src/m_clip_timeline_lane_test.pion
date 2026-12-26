@@ -921,3 +921,383 @@ test "clip timeline lane: TimelineBar label separates screen-reader name from di
   assert_eq(clip_timeline_test_focus(t), "End of 马赛克")
   t.dispose()
 }
+
+///|
+test "clip timeline lane: narrow wave and picture bars keep symmetric tag padding at 320px" {
+  let s = clip_lane_test_of()
+  s.film.clips.set([TimelineClip::new("a", "Clip", from=0.0, to=12.0, whole=12.0)])
+  s.music.set([TimelineBar::new("m", "ambient.wav", at=1.0, from=0.0, to=4.0, whole=12.0)])
+  s.words.set([])
+  let pics = signals::signal([TimelineBar::new("p", "bridge.mp4", at=2.0, from=0.0, to=4.0, whole=12.0)])
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let f = s.film
+    let _ = ClipTimeline(
+      p,
+      clips=fn() { f.clips.get() },
+      at=fn() { f.at.get() },
+      on_seek=fn(x) { f.at.set(x) },
+      chosen=fn() { "" },
+      on_choose=fn(_id) { () },
+      on_trim=fn(_id, _from, _to) { () },
+      on_move=fn(_id, _to) { () },
+      zoom=fn() { f.zoom.get() },
+      on_zoom=fn(z) { f.zoom.set(z) },
+      picture=fn(_id, _moment) { "" },
+      lanes=[
+        clip_lane_test_lane(s, s.music, "Music", true),
+        TimelineLane::new(
+          icon=invar_icons::film(),
+          name=fn() { "Pics" },
+          bars=fn() { pics.get() },
+          chosen=fn() { s.on.get() },
+          on_choose=fn(id) { s.on.set(id) },
+          on_put=fn(_bar) { () },
+          picture=fn(_id, _moment) { "" },
+        ),
+      ],
+      disabled=fn() { f.off.get() },
+    )
+  })
+  t.resize(320.0, 600.0)
+  let _ = t.frames(3)
+  let faults = desktop_audit::desktop_native_faults(t)
+  debug_assert(faults.is_empty(), "w=320 wave/picture narrow bar faults: \{faults.join(" | ")}")
+  guard t.drawn_by_name("ambient.wav", role=view::Role::Button) is Some(m_btn) else { abort("missing ambient.wav") }
+  guard t.drawn_by_name("bridge.mp4", role=view::Role::Button) is Some(p_btn) else { abort("missing bridge.mp4") }
+  debug_assert(m_btn.w >= 24.0 && !clip_timeline_bar_roomy(m_btn.w), "expected tight wave bar width: \{m_btn.w}")
+  debug_assert(p_btn.w >= 24.0 && !clip_timeline_bar_roomy(p_btn.w), "expected tight picture bar width: \{p_btn.w}")
+  t.dispose()
+}
+
+///|
+test "clip timeline lane: bottom-anchored timeline glides smoothly when lanes come and go" {
+  let s = clip_lane_test_of()
+  s.music.set([])
+  s.words.set([])
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let f = s.film
+    let _ = p.box(fn(board : view::View) -> Unit {
+      let _ = board.fill()
+      let _ = board.box(fn(stage : view::View) -> Unit {
+        let _ = stage.fill()
+        let _ = Button(stage, label=fn() { "Toggle lane" }, on_press=fn() {
+          view::transition(fn() {
+            if s.words.untracked().is_empty() {
+              s.words.set([TimelineBar::new("t", "Title", at=2.0, to=8.0)])
+            } else {
+              s.words.set([])
+            }
+          })
+        })
+      })
+      let _ = board.box(fn(dock : view::View) -> Unit {
+        let _ = dock.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+        let _ = ClipTimeline(
+          dock,
+          clips=fn() { f.clips.get() },
+          at=fn() { f.at.get() },
+          on_seek=fn(x) { f.at.set(x) },
+          chosen=fn() { "" },
+          on_choose=fn(_id) { () },
+          on_trim=fn(_id, _from, _to) { () },
+          on_move=fn(_id, _to) { () },
+          zoom=fn() { f.zoom.get() },
+          on_zoom=fn(z) { f.zoom.set(z) },
+          picture=fn(_id, _moment) { "" },
+          lanes=[clip_lane_test_lane(s, s.words, "Words", false)],
+          disabled=fn() { f.off.get() },
+        )
+      })
+    })
+  })
+  let _ = t.frames(3)
+  let step = desktop_tokens::clip_timeline_lane_h + desktop_tokens::clip_timeline_lane_gap
+  let clip_y = fn() -> Double {
+    match t.drawn_by_name("Fjord", role=view::Role::Button) {
+      Some(d) => d.y
+      None => abort("no Fjord clip")
+    }
+  }
+  let y0 = clip_y()
+  let btn = match t.drawn_by_name("Toggle lane", role=view::Role::Button) {
+    Some(d) => d
+    None => abort("no Toggle lane button")
+  }
+  // Add a lane: bottom-anchored timeline grows upward smoothly with zero mid-motion relayout.
+  let (laid_grow, xs_grow) = m_reshape_test_frames(t, fn() { t.tap(btn.x + btn.w / 2.0, btn.y + btn.h / 2.0) }, clip_y)
+  debug_assert(m_reshape_test_went(xs_grow, y0), "expected smooth glide up: y0=\{y0}, mid=\{xs_grow[1]}, end=\{xs_grow[xs_grow.length() - 1]}")
+  for i = 1; i < laid_grow.length(); i = i + 1 {
+    assert_eq(laid_grow[i], 0)
+  }
+  clip_timeline_test_near(clip_y(), y0 - step, tol=0.5)
+  assert_eq(test_support_idle(t), 0)
+  assert_eq(desktop_audit::desktop_native_faults(t), [])
+  // Remove the lane: bottom-anchored timeline shrinks back down smoothly with zero mid-motion relayout.
+  let y1 = clip_y()
+  let (laid_shrink, xs_shrink) = m_reshape_test_frames(t, fn() { t.tap(btn.x + btn.w / 2.0, btn.y + btn.h / 2.0) }, clip_y)
+  debug_assert(m_reshape_test_went(xs_shrink, y1), "expected smooth glide down: y1=\{y1}, mid=\{xs_shrink[1]}, end=\{xs_shrink[xs_shrink.length() - 1]}")
+  for i = 1; i < laid_shrink.length(); i = i + 1 {
+    assert_eq(laid_shrink[i], 0)
+  }
+  clip_timeline_test_near(clip_y(), y0, tol=0.5)
+  assert_eq(test_support_idle(t), 0)
+  assert_eq(desktop_audit::desktop_native_faults(t), [])
+  t.dispose()
+}
+
+///|
+test "clip timeline lane: bottom-anchored timeline glides when a lane appears while a clip is settling" {
+  let s = clip_lane_test_of()
+  s.music.set([])
+  s.words.set([])
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let f = s.film
+    let _ = p.box(fn(board : view::View) -> Unit {
+      let _ = board.fill()
+      let _ = board.box(fn(stage : view::View) -> Unit {
+        let _ = stage.fill()
+        let _ = Button(stage, label=fn() { "Drop first" }, on_press=fn() {
+          let cur = f.clips.untracked()
+          if cur.length() > 1 { f.clips.set([cur[1]]) }
+        })
+        let _ = Button(stage, label=fn() { "Add lane" }, on_press=fn() {
+          s.words.set([TimelineBar::new("t", "Title", at=1.0, to=4.0)])
+        })
+      })
+      let _ = board.box(fn(dock : view::View) -> Unit {
+        let _ = dock.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+        let _ = ClipTimeline(
+          dock,
+          clips=fn() { f.clips.get() },
+          at=fn() { f.at.get() },
+          on_seek=fn(x) { f.at.set(x) },
+          chosen=fn() { "" },
+          on_choose=fn(_id) { () },
+          on_trim=fn(_id, _from, _to) { () },
+          on_move=fn(_id, _to) { () },
+          zoom=fn() { f.zoom.get() },
+          on_zoom=fn(z) { f.zoom.set(z) },
+          picture=fn(_id, _moment) { "" },
+          lanes=[clip_lane_test_lane(s, s.words, "Words", false)],
+          disabled=fn() { f.off.get() },
+        )
+      })
+    })
+  })
+  let _ = t.frames(3)
+  let step = desktop_tokens::clip_timeline_lane_h + desktop_tokens::clip_timeline_lane_gap
+  let second_y = fn() -> Double {
+    match t.drawn_by_name("Coast", role=view::Role::Button) {
+      Some(d) => d.y
+      None => abort("no Coast clip")
+    }
+  }
+  let y0 = second_y()
+  guard t.drawn_by_name("Drop first", role=view::Role::Button) is Some(drop_btn) else { abort("no Drop first button") }
+  guard t.drawn_by_name("Add lane", role=view::Role::Button) is Some(add_btn) else { abort("no Add lane button") }
+  // Delete the first clip so the second clip begins settling horizontally, then add a lane mid-flight without view::transition.
+  t.tap(drop_btn.x + drop_btn.w / 2.0, drop_btn.y + drop_btn.h / 2.0)
+  let _ = t.frames(2)
+  let (laid_grow, xs_grow) = m_reshape_test_frames(t, fn() { t.tap(add_btn.x + add_btn.w / 2.0, add_btn.y + add_btn.h / 2.0) }, second_y)
+  debug_assert(m_reshape_test_went(xs_grow, y0), "expected smooth glide up while clip settles: y0=\{y0}, mid=\{xs_grow[1]}, end=\{xs_grow[xs_grow.length() - 1]}")
+  for i = 1; i < laid_grow.length(); i = i + 1 {
+    assert_eq(laid_grow[i], 0)
+  }
+  clip_timeline_test_near(second_y(), y0 - step, tol=0.5)
+  assert_eq(test_support_idle(t), 0)
+  assert_eq(desktop_audit::desktop_native_faults(t), [])
+  t.dispose()
+}
+
+///|
+test "clip timeline lane: mid-flight lane reversals and non-transition removals glide steadily" {
+  let s = clip_lane_test_of()
+  s.music.set([])
+  s.words.set([])
+  let root : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let f = s.film
+    let _ = p.box(fn(board : view::View) -> Unit {
+      let _ = board.fill()
+      let _ = board.box(fn(stage : view::View) -> Unit {
+        let _ = stage.fill()
+        let _ = Button(stage, label=fn() { "Toggle lane" }, on_press=fn() {
+          view::transition(fn() {
+            if s.words.untracked().is_empty() {
+              s.words.set([TimelineBar::new("t", "Title", at=2.0, to=8.0)])
+            } else {
+              s.words.set([])
+            }
+          })
+        })
+      })
+      let _ = board.box(fn(dock : view::View) -> Unit {
+        let _ = dock.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+        root.v = Some(ClipTimeline(
+          dock,
+          clips=fn() { f.clips.get() },
+          at=fn() { f.at.get() },
+          on_seek=fn(x) { f.at.set(x) },
+          chosen=fn() { "" },
+          on_choose=fn(_id) { () },
+          on_trim=fn(_id, _from, _to) { () },
+          on_move=fn(_id, _to) { () },
+          zoom=fn() { f.zoom.get() },
+          on_zoom=fn(z) { f.zoom.set(z) },
+          picture=fn(_id, _moment) { "" },
+          lanes=[clip_lane_test_lane(s, s.words, "Words", false)],
+          disabled=fn() { f.off.get() },
+        ))
+      })
+    })
+  })
+  let r = test_support_node(root)
+  let _ = t.frames(3)
+  let y0 = test_support_grounded(test_support_drawn(t, r)).y
+  guard t.drawn_by_name("Toggle lane", role=view::Role::Button) is Some(btn) else { abort("no Toggle lane button") }
+  let click = fn() { t.tap(btn.x + btn.w / 2.0, btn.y + btn.h / 2.0) }
+  // 1. Mid-flight reversal at 1 and 6 frames, plus 1-frame triple-click reversal at 3/4/8 frames (60Hz), passes sizes_steady cleanly.
+  let step = desktop_tokens::clip_timeline_lane_h + desktop_tokens::clip_timeline_lane_gap
+  for gap in [1, 6] {
+    click()
+    for _ in 0..<gap { let _ = t.frame_as_host() }
+    click()
+    for _ in 0..<90 { let _ = t.frame_as_host() }
+    clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0, tol=0.5)
+    assert_eq(test_support_idle(t), 0)
+  }
+  for gap in [3, 4, 8] {
+    click()
+    for _ in 0..<gap { let _ = t.frame_as_host() }
+    click()
+    let _ = t.frame_as_host()
+    click()
+    for _ in 0..<120 { let _ = t.frame_as_host() }
+    clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0 - step, tol=0.5)
+    assert_eq(test_support_idle(t), 0)
+    click()
+    for _ in 0..<90 { let _ = t.frame_as_host() }
+    clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0, tol=0.5)
+    assert_eq(test_support_idle(t), 0)
+  }
+  // 2. Programmatic double-reversals via view::transition (1-row, multi-row, and rapid repeated toggles) coalesce cleanly without double-turn faults.
+  for gaps in [(3, 2), (3, 3), (6, 4), (10, 7)] {
+    let (g1, g2) = gaps
+    view::transition(fn() { s.words.set([TimelineBar::new("t", "Title", at=2.0, to=8.0)]) })
+    for _ in 0..<g1 { let _ = t.frame_as_host() }
+    view::transition(fn() { s.words.set([]) })
+    for _ in 0..<g2 { let _ = t.frame_as_host() }
+    view::transition(fn() { s.words.set([TimelineBar::new("t", "Title", at=2.0, to=8.0)]) })
+    for _ in 0..<90 { let _ = t.frame_as_host() }
+    clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0 - step, tol=0.5)
+    assert_eq(test_support_idle(t), 0)
+    view::transition(fn() { s.words.set([]) })
+    for _ in 0..<90 { let _ = t.frame_as_host() }
+    clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0, tol=0.5)
+    assert_eq(test_support_idle(t), 0)
+  }
+  // Multi-row programmatic double-reversal (3 -> 0 -> 2) and 8x rapid toggle oscillation.
+  let two_bars = [TimelineBar::new("t", "Title", at=2.0, to=8.0), TimelineBar::new("u", "More", at=3.0, to=6.0)]
+  let three_bars = [TimelineBar::new("t", "Title", at=2.0, to=8.0), TimelineBar::new("u", "More", at=3.0, to=6.0), TimelineBar::new("v", "Last", at=2.0, to=6.0)]
+  view::transition(fn() { s.words.set(three_bars) })
+  for _ in 0..<3 { let _ = t.frame_as_host() }
+  view::transition(fn() { s.words.set([]) })
+  for _ in 0..<3 { let _ = t.frame_as_host() }
+  view::transition(fn() { s.words.set(two_bars) })
+  for _ in 0..<90 { let _ = t.frame_as_host() }
+  clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0 - 2.0 * step, tol=0.5)
+  assert_eq(test_support_idle(t), 0)
+  view::transition(fn() { s.words.set([]) })
+  for _ in 0..<90 { let _ = t.frame_as_host() }
+  clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0, tol=0.5)
+  assert_eq(test_support_idle(t), 0)
+  for i in 0..<8 {
+    view::transition(fn() { if i % 2 == 0 { s.words.set([TimelineBar::new("t", "Title", at=2.0, to=8.0)]) } else { s.words.set([]) } })
+    for _ in 0..<3 { let _ = t.frame_as_host() }
+  }
+  for _ in 0..<90 { let _ = t.frame_as_host() }
+  clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0, tol=0.5)
+  assert_eq(test_support_idle(t), 0)
+  // 3. Plain non-transition removal while the lane transition is in flight retargets smoothly without overshooting y0.
+  click()
+  for _ in 0..<3 { let _ = t.frame_as_host() }
+  s.words.set([])
+  for _ in 0..<90 {
+    if t.frame_as_host() {
+      let y = test_support_grounded(test_support_drawn(t, r)).y
+      debug_assert(y <= y0 + 0.5, "non-transition mid-flight removal overshot resting y0: y=\{y} y0=\{y0}")
+    }
+  }
+  clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0, tol=0.5)
+  assert_eq(test_support_idle(t), 0)
+  // 4. Plain non-transition assignment at rest still lands in 1 frame.
+  s.words.set([TimelineBar::new("t", "Title", at=2.0, to=8.0)])
+  let _ = t.frame_as_host()
+  clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0 - step, tol=0.5)
+  s.words.set([])
+  let _ = t.frame_as_host()
+  clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0, tol=0.5)
+  assert_eq(test_support_idle(t), 0)
+  assert_eq(desktop_audit::desktop_native_faults(t), [])
+  t.dispose()
+}
+
+///|
+test "clip timeline: live bar updates and deletes stay authoritative during coalesced lane height reversals" {
+  // Reproduces dragging or tapping at the old coordinates immediately after a 2nd+ programmatic height reversal that
+  // updates a bar in place (same ID, new name/trim/position) or deletes it: bar data and interaction must stay live
+  // immediately without stale overwrites, stale callbacks, or horizontal sizes_across faults.
+  for spec in [(false, 2.0, 9.0), (false, 12.0, 9.0), (false, 12.0, 10.0), (true, 12.0, 9.0)] {
+    let (deleted, fresh_at, fresh_to) = spec
+    let s = clip_lane_test_of()
+    s.music.set([])
+    s.words.set([])
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let f = s.film
+      let _ = p.box(fn(board : view::View) -> Unit {
+        let _ = board.fill()
+        let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+        let _ = board.box(fn(dock : view::View) -> Unit {
+          let _ = dock.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+          let _ = ClipTimeline(
+            dock,
+            clips=fn() { f.clips.get() },
+            at=fn() { f.at.get() },
+            on_seek=fn(x) { f.at.set(x) },
+            chosen=fn() { "" },
+            on_choose=fn(_id) { () },
+            on_trim=fn(_id, _from, _to) { () },
+            on_move=fn(_id, _to) { () },
+            zoom=fn() { f.zoom.get() },
+            on_zoom=fn(z) { f.zoom.set(z) },
+            picture=fn(_id, _moment) { "" },
+            lanes=[clip_lane_test_lane(s, s.words, "Words", false)],
+            disabled=fn() { f.off.get() },
+          )
+        })
+      })
+    })
+    let _ = t.frames(3)
+    s.film.takes.v = true
+    let first = TimelineBar::new("t", "Old", at=2.0, to=8.0)
+    let more = TimelineBar::new("u", "More", at=3.0, to=8.0)
+    view::transition(fn() { s.words.set([first, more]) })
+    for _ in 0..<3 { let _ = t.frame_as_host() }
+    view::transition(fn() { s.words.set([first]) })
+    for _ in 0..<3 { let _ = t.frame_as_host() }
+    let now = TimelineBar::new(if deleted { "n" } else { "t" }, "New", at=fresh_at, from=1.0, to=fresh_to)
+    let last = TimelineBar::new("v", "Last", at=fresh_at + 1.0, to=8.0)
+    view::transition(fn() { s.words.set([now, last]) })
+    let _ = t.frame_as_host()
+    t.drag(291.0, 738.0, 371.0, 738.0, steps=2)
+    for _ in 0..<90 { let _ = t.frame_as_host() }
+    assert_eq(test_support_idle(t), 0)
+    let got = s.words.untracked()[0]
+    debug_assert(got.name == "New" && got.from == 1.0 && got.to == fresh_to, "stale overwrite: got=\{got.name} \{clip_lane_test_said(got)} calls=\{s.told.v.join(",")}")
+    debug_assert(!deleted || s.told.v.is_empty(), "deleted bar still fired callbacks: \{s.told.v.join(",")}")
+    assert_true(t.drawn_by_name("New", role=view::Role::Button) is Some(_))
+    assert_true(t.drawn_by_name("Old", role=view::Role::Button) is None)
+    assert_eq(desktop_audit::desktop_native_faults(t), [])
+    t.dispose()
+  }
+}
