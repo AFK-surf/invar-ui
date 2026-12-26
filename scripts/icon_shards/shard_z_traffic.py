@@ -10,14 +10,14 @@ from icon_parts import bead, bend, curve, lean, leaned, moored, ring_, spokes, s
 BELT, LAMP = 5.75, disc(4.75, 8.875, .75)
 
 
-def car_with(add, name, mark, end, room, pivots=((8, 8), (12, 11.5))):
+def car_with(add, name, mark, end, room, pivots=((8, 8), (12, 11.5)), filled=None):
     """The car with a mark over its lower right corner. Its floor ends at `end`, a unit before the mark, and `room` is what the solid
     leaves white round the mark."""
     # The shoulder stops before it is round: a line that hangs down there is a hook over the mark.
     body = chain(fillet_chain([(end, 12), (1.75, 12), (1.75, BELT), (13, BELT)], [0, 1.25, 1.25, 0]), circle_arc(13, BELT+1.25, 1.25, -90, -25))
     roof = bend([(3.5, BELT), (4.75, 1.75), (11.25, 1.75), (12.5, BELT)], [0, 1.25, 1.25, 0])
     front = ease(cut(box(1, BELT-.75, 15, 12.75, [2, 2, .25, 2]), room), .25)
-    add(name, 'square', curve(0, body), roof, *plates(0, LAMP), *mark, pivots=pivots, solid=(*plates(0, *apart(cut(front, LAMP))), roof, *mark))
+    add(name, 'square', curve(0, body), roof, *plates(0, LAMP), *mark, pivots=pivots, solid=(*plates(0, *apart(cut(front, LAMP))), roof, *(filled or mark)))
 
 
 # What is seen from the side stands on two tyres of one size, also a lorry. They run into its end walls: a hair clear of them, they left two
