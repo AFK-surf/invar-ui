@@ -168,12 +168,6 @@ fn base_overlay_room_live(layer : view::View) -> (Double, Double, Double, Double
   }
 }
 
-///| Whether `v` stood somewhere as it was last laid out: neither made since, nor laid nowhere then (a page of its app's put
-///| away). Else it has nowhere to go from. (`View::was_placed` says no more than that it once was.)
-fn base_stood(v : view::View) -> Bool {
-  v.was_placed() && !v.shown_nowhere()
-}
-
 ///| `does`, once the change being told is told whole and what it takes away is let go of; at once where none is told, and
 ///| not at all where `v` went with it. What a change asks of where things are laid out now (`View::laid_window_now`,
 ///| `laid_place_now`, `laid_size`) it asks here: each lays the whole window out there and then, and in the middle of a

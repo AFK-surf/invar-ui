@@ -191,7 +191,8 @@ test "m_photo_stack: two to a row at 320, 390 and 430, long English and Chinese 
         let col = (w - 40.0 - 16.0) / 2.0
         let title = m_photo_stack_test_words(t, long)
         debug_assert(title.x >= 20.0 - 0.01 && title.x + title.w <= 20.0 + col + 0.5, "w=\{w}: the long title inside its column")
-        debug_assert(title.words_look.max_lines == 2 && title.h < 2.5 * title.words_look.line, "w=\{w} scale=\{scale}: two lines at most: \{title.h} of \{title.words_look.line}")
+        let line = ui::sp_line_at(scale, title.words_look.size, title.words_look.line)
+        debug_assert(title.words_look.max_lines == 2 && title.h < 2.5 * line, "w=\{w} scale=\{scale}: two lines at most: \{title.h} of \{line}")
         let front = m_photo_stack_test_faces(t, "v/0")[0]
         debug_assert(m_photo_stack_test_near(front.w, col, tol=0.5) && front.x + front.w <= w - 20.0 + 0.5, "w=\{w}: the second cover its share, square")
         mobile_audit::assert_mobile_native(t, android~, label="photo stack w=\{w} android=\{android} scale=\{scale}")

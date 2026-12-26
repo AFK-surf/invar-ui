@@ -479,16 +479,17 @@ pub fn scaled_line_height(style : TextStyle, scale : Double) -> Double {
 
 ///| The line box `style`'s words take, drawn in a subtree set at `here` (`type_scale_here`) under Dynamic Type now
 ///| (tracked): its line times the size of words, at every scale, so what is centred on a line of words stands on its
-///| middle at any type size. Every node of words is told it through `type_told`.
+///| middle at any type size. Every node of words is told it through `line_told`.
 pub fn scaled_line_drawn(style : TextStyle, here : Double) -> Double {
   scaled_line_height(style, here) * type_scale()
 }
 
-///| What a node of words is told so that it draws `px` (a line box, in drawn points) at the size of words `scale`. The
-///| host takes the size of words itself, through the system's curve (`ui::sp_at`), so it is told the curve's way back:
-///| told what is drawn, a line would grow twice, and stand taller than what is laid out round it takes it to be.
-pub fn type_told(px : Double, scale : Double) -> Double {
-  ui::sp_from(scale, px)
+///| What a node of words told `size` is told as its line so that it draws a line box of `px` (drawn points) at the size of
+///| words `scale`. The host takes the size of words itself and keeps a line the share of its words' size it was told at
+///| (`ui::sp_line_at`), so it is told the words' way back: told what is drawn, a line would grow twice, and stand taller
+///| than what is laid out round it takes it to be.
+pub fn line_told(px : Double, size : Double, scale : Double) -> Double {
+  px / (ui::sp_at(scale, size) / size)
 }
 
 ///| The size `style`'s words are drawn at in `v` now (tracked): its size in `v`'s subtree under Dynamic Type, larger words
@@ -518,9 +519,9 @@ pub fn field_size_of(v : view::View, style : TextStyle) -> Double {
 }
 
 ///| The line box a text field in `v` is told (`ui::field`'s `line_by`) so its lines are as tall as a `Label`'s of `style`
-///| beside it (`style_line_of`, `type_told`).
+///| beside it (`style_line_of`, `line_told`).
 pub fn field_line_of(v : view::View, style : TextStyle) -> Double {
-  type_told(style_line_of(v, style), type_scale())
+  line_told(style_line_of(v, style), field_size_of(v, style), type_scale())
 }
 
 ///| How heavy a text field in `v` sets its words (`ui::field`'s `weight_by`): the suite's running words' weight, as a

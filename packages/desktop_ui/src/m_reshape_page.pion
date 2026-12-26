@@ -112,7 +112,7 @@ fn reshape_column(area : view::View, l : LineColumn) -> Unit {
 ///| Each column that has its node, with that.
 fn ReshapeAct::each_column(self : ReshapeAct, does : (LineColumn, view::View) -> Unit) -> Unit {
   for k in self.columns.keys() {
-    if self.columns.get(k) is Some(l) && l.area.v is Some(area) && area.alive() && base_stood(area) { does(l, area) }
+    if self.columns.get(k) is Some(l) && l.area.v is Some(area) && area.alive() && area.was_placed() { does(l, area) }
   }
 }
 
@@ -175,7 +175,7 @@ fn ReshapeAct::reads(self : ReshapeAct, area : view::View) -> Unit {
   let stood = self.stood
   let keeps = fn(v : view::View) {
     let k = node_key(v)
-    if base_stood(v) && !stood.at.contains(k) { stood.at.set(k, v.placed_window_now()) }
+    if v.was_placed() && !stood.at.contains(k) { stood.at.set(k, v.placed_window_now()) }
   }
   keeps(area)
   let mut on = area.box_holder()
@@ -429,7 +429,7 @@ fn reshape_page_kids(v : view::View, f : view::LaidFacts) -> (Array[view::View],
   m_reshape_boxes_of(v, held)
   let kids : Array[view::View] = []
   for k in held {
-    if base_stood(k) && v.tree.laid_facts(k.id()) is Some(f) && f.apart == 0 { kids.push(k) }
+    if k.was_placed() && v.tree.laid_facts(k.id()) is Some(f) && f.apart == 0 { kids.push(k) }
   }
   if f.reverse { kids.reverse() }
   (kids, kids.length() == held.length())

@@ -322,13 +322,10 @@ pub fn Label(
 
 ///| The size and the line a run of `style`'s words in `v` is told (followed), a label's, a passage's or a field's: what it
 ///| is drawn at in its subtree (`provide_type_scale`) under Dynamic Type, before the system's curve, which the host puts on
-///| both. `room`: how much taller each line is than its style's own.
+///| the size, keeping the line its share of it. `room`: how much taller each line is than its style's own.
 fn words_told(v : view::View, style : mobile_tokens::TextStyle, room~ : Double = 0.0) -> (Double, Double) {
-  let line = mobile_tokens::style_line_of(v, style) * ((style.line() + room) / style.line())
-  (
-    mobile_tokens::scaled_font_size(style, mobile_tokens::type_scale_here(v)),
-    mobile_tokens::type_told(line, mobile_tokens::type_scale()),
-  )
+  let size = mobile_tokens::scaled_font_size(style, mobile_tokens::type_scale_here(v))
+  (size, (style.line() + room) * (size / style.size()))
 }
 
 ///| How `Label` sets words of `style` at `weight`, told the size and the line `told` (`words_told`),
@@ -381,12 +378,11 @@ fn words_drawn_w(v : view::View, s : String, style : mobile_tokens::TextStyle, w
 ///| much taller or lower, over the size their style gives them: `words_drawn_w` says how wide they are then.
 fn words_drawn_at(v : view::View, style : mobile_tokens::TextStyle, weight : Int, size : () -> Double) -> view::View {
   v.words_look(view::Live::By(fn() {
-    let scale = mobile_tokens::type_scale()
-    let size = size()
+    let size = mobile_tokens::type_told(size(), mobile_tokens::type_scale())
     view::WordsLook::of(
-      mobile_tokens::type_told(size, scale),
+      size,
       weight~,
-      line=mobile_tokens::type_told(style.line() * size / style.size(), scale),
+      line=style.line() * (size / style.size()),
       tracking=view::Spacing::Ems(label_tracking(v, style)),
       tabular=Some(false),
     ).one_line()

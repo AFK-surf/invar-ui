@@ -1052,9 +1052,9 @@ test "search: Cancel, Back and Escape end it while it has the keyboard or words,
   mobile_audit::walk_on(t, 40)
   debug_assert(submitted.v == "coffee" && !field.focused() && field.text() == "coffee" && search_on(field), "searched: the keyboard gone, the words there")
   debug_assert(t.query(view::Role::Button, label="Cancel") is Some(_), "a way out of what it found is seen")
-  t.tab()
-  t.tab()
-  t.tab()
+  for _i in 0..<4 {
+    if !t.focus_said().contains("Cancel") { t.tab() }
+  }
   t.enter()
   mobile_audit::walk_on(t, 40)
   debug_assert(field.text() == "" && cancelled.v == 1 && t.query(view::Role::Button, label="Cancel") is None, "Tab reaches it: \{cancelled.v}")

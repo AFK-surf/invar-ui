@@ -44,7 +44,8 @@ pub fn wall(site : Site, h : view::View) -> Unit {
   let cards : Array[(Site, view::View) -> Unit] = [revenue, evening, playing, notices, today, team, display, plan, month, invite, storage, note]
   h.box(fn(outer : view::View) {
     site.anchor("wall", outer)
-    outer.clips(true).min_width(Some(0.0)).grow(fn() { if site.split.get() { 1.0 } else { 0.0 } }).basis(fn() { if site.split.get() { Some(0.0) } else { None } })
+    // (cut at its foot, a press past it is what stands there's)
+    outer.clips(true).bounds_input(true).min_width(Some(0.0)).grow(fn() { if site.split.get() { 1.0 } else { 0.0 } }).basis(fn() { if site.split.get() { Some(0.0) } else { None } })
     outer.height(fn() { Some(if alone { root.window_h() } else { wall_height(root.window_w(), root.window_h()) }) })
     let turn = Turn::new(site.look.untracked(), cards.length())
     outer.owns(fn() { turn.done() })

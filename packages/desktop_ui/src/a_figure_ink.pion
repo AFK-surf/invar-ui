@@ -39,10 +39,11 @@ pub fn figure_size(v : view::View) -> Double {
 pub fn FigureInk(parent : view::View, text~ : () -> String, ink_by~ : () -> Int64, blur~ : () -> Double = fn() { 0.0 }) -> view::View {
   parent.box(fn(v : view::View) -> Unit {
     let look = fn(here : Double, scale : Double) {
+      let size = desktop_tokens::amount_hero_size * here
       view::WordsLook::of(
-        desktop_tokens::amount_hero_size * here,
+        size,
         weight=desktop_tokens::amount_hero_weight,
-        line=desktop_tokens::type_told(desktop_tokens::amount_hero_line * here * scale, scale),
+        line=desktop_tokens::line_told(desktop_tokens::amount_hero_line * here * scale, size, scale),
         wrap=false,
         tabular=Some(false),
       )

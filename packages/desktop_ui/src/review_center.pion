@@ -290,18 +290,13 @@ pub fn CommentsPanel(
     panel.reacts(fn() { keyed.keys() }, at_start=false, fn(keys : Array[String]) {
       view::transition(fn() { listed.set(keys) }, within=panel)
     })
-    // (Invar lays a list in a page that scrolls as tall as its rows were counted, and not again as they come out
-    // otherwise: a thread laid at another size has it laid out anew, in that same frame. Scrolled, the list fills its
-    // room, and none asks)
     let scroll = view::Scroll::list()
-    let asked = signals::signal(0.0)
     let _ = panel.box(fn(area : view::View) -> Unit {
       let gap = fn() { desktop_tokens::theme(area).gap(desktop_tokens::review_card_gap) }
       // (room at each side for a card's lift, which the list would cut, given back by its margins)
       let shade = desktop_tokens::sp_4
       let _ = area
       .min_height(view::Live::Is(Some(0.0)))
-      .lays_anew(view::Live::By(fn() { asked.get() }))
       .margin(view::Live::Is((-shade, -shade, -shade, -shade)))
       reshape_list(area)
       let _ = area.scrolls_window(
@@ -310,11 +305,6 @@ pub fn CommentsPanel(
         fn(slot : view::View, key : String) -> Unit {
           let _ = slot.padding(view::Live::Is((shade, shade, shade, shade)))
           let _ = motion_owns(slot)
-          slot.reacts(fn() { slot.laid_size_told() }, at_start=false, fn(_size : Option[(Double, Double)]) {
-            if scroll.drawn_now() <= 0.0 {
-              asked.set(asked.untracked() + 1.0)
-            }
-          })
           let reply = comments_reply(slot, replies, key)
           // (gone from these, it stays what it last was till its card is let go of: nothing in it turns as it goes)
           let last = signals::ref_new(ReviewThread::new(key, comments=[]))

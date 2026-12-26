@@ -385,7 +385,7 @@ test "m_avatar_stack: too little room beside the discs (L at 320 with Dynamic Ty
       Some(w) => {
         // (beside at 1.0: 280 - 208 - 12 = 60 is under 96 already)
         debug_assert(m_avatar_stack_test_near(w.x, 20.0, tol=0.05) && m_avatar_stack_test_near(w.y, discs[0].y + 64.0 + 8.0, tol=0.05), "scale \{scale}: under the discs: \{w.x}, \{w.y}")
-        debug_assert(w.h < 2.5 * w.words_look.line && m_avatar_stack_test_near(w.x + w.w, 300.0, tol=60.0), "scale \{scale}: at most two lines under them, the column's width")
+        debug_assert(w.h < 2.5 * ui::sp_line_at(scale, w.words_look.size, w.words_look.line) && m_avatar_stack_test_near(w.x + w.w, 300.0, tol=60.0), "scale \{scale}: at most two lines under them, the column's width")
       }
       None => abort("no words")
     }

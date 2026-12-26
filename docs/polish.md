@@ -108,7 +108,7 @@ Much of this comes from the [`stageshow`](https://github.com/benjitaylor/skills)
 | a figure changes | its digits roll: `FigureLabel`, `figure_roll` | words that turn |
 | a size that fits its room, and moves as something is typed | what fits is read live, and only how far it still is from that goes on a way, as in `amount_display.pion` | a way sent to the size itself, which knows of no other room |
 | what is made only as it is first asked for, and kept | `base_made_once(v, when, build)` for what `v` holds, `base_kept(make)` for anything else; whether a thing has held yet `base_ever(when)`; in both | a flag or an `Option` beside it |
-| whether it stood anywhere before the change | `base_stood(v)` | `was_placed()`, which is true of a page put away |
+| whether it stood anywhere before the change | `v.was_placed()`, false of a page put away | a flag beside it, or a place at the window's corner |
 | what a chart or a figure ends on | the box's own edge: `control_flush` for a control, nothing for a chart | a margin that takes back a component's padding |
 | the chevron of a head that opens in place | Desktop `glyph_ends`; Mobile `accessory_turned` | a `Glyph(turn=)` left in its bare square |
 | what a phone's page keeps at its sides | `page_side(v)` | `page_x` written again |
@@ -282,21 +282,12 @@ Each was seen; none is only suspected. The first list is worth the most: one men
 
 ## In Invar itself
 
-A fault whose root is in Invar is mended there, never worked round here twice. Those found so far are mended in
-https://github.com/AFK-surf/invar/pull/2927, each with its test, not merged yet.
-Once a pin here holds them, this goes in the same commit:
+A fault whose root is in Invar is mended there, never worked round here twice. What is mended there is
+taken away here in the commit that raises the pin to it.
 
-| Here | Stands in for |
-|---|---|
-| `figure_spaced` in `packages/mobile_ui/src/figure_label.pion` | the spaces words in pieces end in |
-| each line of `packages/mobile_ui/src/amount_field.pion` dimmed by itself | what is drawn over a list left out of its fade |
-| `asked` and `lays_anew` in `packages/desktop_ui/src/review_center.pion` | a list in a scrolling page as tall as it was counted |
-| `base_stood` in both libraries | `was_placed()` true of what is laid out nowhere |
+The home page's lead can be evened (`balance`): Invar evens words in pieces, and cuts no word for it.
 
-The home page's lead can be evened (`balance`): this pin evens words in pieces, and cuts no word for it.
-
-Not mended yet, there: a finger told in the window's points (above); `Scroll::spring_to` to an end that still grows; on Windows
-every window is drawn at the primary display's rate, wherever it stands (read in the host's code, not run on Windows);
+Not mended yet, there: a finger told in the window's points (above); `Scroll::spring_to` to an end that still grows;
 `max_width(within=true)` pays no heed to its own margins; code in a line read right to left is not kept apart; a password's dots
 stand 1.5 pt under the middle.
 

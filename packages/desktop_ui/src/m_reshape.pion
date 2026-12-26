@@ -1101,7 +1101,7 @@ fn m_reshape_stands(card : view::View, inside : Array[view::View], lines : Array
   if button is Some(b) && b.anchor is Some(h) { let _ = stood.reads(h) }
   let (_, _, _, tall) = card.tree.root().placed_window_now()
   for v in parts {
-    if base_stood(v) && !v.leaving_now() {
+    if v.was_placed() && !v.leaving_now() {
       let at = stood.reads(v)
       if m_reshape_near(at, tall) {
         let holds = stood.reads_in(v, at, tall)
@@ -1110,7 +1110,7 @@ fn m_reshape_stands(card : view::View, inside : Array[view::View], lines : Array
     }
   }
   all.extend(parts)
-  let keeps = fn(v : view::View) { if base_stood(v) { let _ = stood.reads(v) } }
+  let keeps = fn(v : view::View) { if v.was_placed() { let _ = stood.reads(v) } }
   for v in all { keeps(v) }
   let held : Array[view::View] = []
   for v in inside {
@@ -1169,7 +1169,7 @@ fn ReshapeStood::reads_in(self : ReshapeStood, v : view::View, at : (Double, Dou
   let kids : Array[view::View] = []
   m_reshape_boxes_of(v, kids)
   for k in kids {
-    guard base_stood(k) else { continue }
+    guard k.was_placed() else { continue }
     let at = self.reads(k)
     if m_reshape_near(at, tall) {
       out.push(ReshapeHeld::{ v: k, at, holds: self.reads_in(k, at, tall) })
@@ -1370,7 +1370,7 @@ fn m_reshape_unsays(source : signals::Ref[Unit], card : view::View) -> Unit {
 ///| or with motion reduced, it is where it is laid out at once. Whether it goes with the act. `source`: who tells of it
 ///| (`ReshapeCard`). Not `gated`: outside a transition too.
 fn m_reshape_says(source : signals::Ref[Unit], card : view::View, inside : () -> Array[view::View], lines : () -> Array[view::View], spec : () -> Option[motion::Spec], gated~ : Bool = true, button? : ReshapeButton) -> Bool {
-  if !base_stood(card) || gated && !card.transition_gate() || m_reshape_listed(card) || signals::untracked(ui::reduced_motion) {
+  if !card.was_placed() || gated && !card.transition_gate() || m_reshape_listed(card) || signals::untracked(ui::reduced_motion) {
     // (what it told of the same change before, there at once now)
     m_reshape_unsays(source, card)
     if card.shown_nowhere() {
@@ -1390,7 +1390,7 @@ fn m_reshape_says(source : signals::Ref[Unit], card : view::View, inside : () ->
   if act.cards.length() == 0 {
     // (what hangs on a control is held by none of the cards' boxes: read for itself)
     for k in act.hung.keys() {
-      if act.hung.get(k) is Some((v, up)) && base_stood(v) && m_reshape_free(v) && signals::untracked(up) {
+      if act.hung.get(k) is Some((v, up)) && v.was_placed() && m_reshape_free(v) && signals::untracked(up) {
         let _ = act.stood.reads(v)
         act.stood.hangs.push(v)
       }
@@ -1736,7 +1736,7 @@ pub fn reshape_tall[T : Eq](v : view::View, by : () -> T, spec : motion::Spec) -
   let stood : signals::Ref[Option[Double]] = signals::ref_new(None)
   let settle = settle_new()
   v.reacts(by, at_start=false, fn(_now : T) {
-    guard v.transition_gate() && base_stood(v) else { return }
+    guard v.transition_gate() && v.was_placed() else { return }
     let at = v.cause_at()
     if stood.v is None { stood.v = Some(v.placed_window_now().3) }
     settle.once(v, fn() {
@@ -1791,7 +1791,7 @@ fn reshape_worded(v : view::View, said : () -> String, glyphs~ : Array[view::Vie
     if v.cause_at() == sized.v { return }
     // (told while all stands as the change found it, and called off once that is told whole where it is as wide as it was)
     view::transition(fn() { let _ = m_reshape_says(source, v, fn() { glyphs }, fn() { [] }, fn() { Some(desktop_tokens::Motion::Small.enter()) }, button?=local_button) }, within=v)
-    if glyphs.length() == 0 && base_stood(v) {
+    if glyphs.length() == 0 && v.was_placed() {
       base_after_change(v, fn() {
         if !m_reshape_apart(v.placed_now().2, v.laid_window_now().2) { m_reshape_unsays(source, v) }
       })
@@ -1897,7 +1897,7 @@ pub fn reshape_turns[T : Eq](card : view::View, by : () -> T, inside~ : () -> Ar
     if m_reshape_tells_list(card) {
       return
     }
-    let had = if base_stood(card) { Some(card.placed_window_now().3) } else { None }
+    let had = if card.was_placed() { Some(card.placed_window_now().3) } else { None }
     view::transition(fn() {
       let _ = m_reshape_says(source, card, inside, lines, fn() {
         guard closes is Some(closes) && had is Some(was) else { return Some(spec) }

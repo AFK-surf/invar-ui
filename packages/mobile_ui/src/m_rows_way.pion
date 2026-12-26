@@ -711,7 +711,7 @@ fn rows_way_each[T : Eq](
     }
     crosses.v = base_crosses(told, keys) || base_crosses(stood, keys)
     shown.v = signals::untracked(seen)
-    if shown.v && !crosses.v && base_stood(col) && !signals::untracked(ui::reduced_motion) {
+    if shown.v && !crosses.v && col.was_placed() && !signals::untracked(ui::reduced_motion) {
       view::transition(fn() { () }, within=col)
     }
   })

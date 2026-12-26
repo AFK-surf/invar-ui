@@ -76,7 +76,7 @@ Rules for anyone (person or agent) changing this repository. Keep them true in w
     no prose under 11pt: the micro steps Micro9 9 and Micro10 10 are a chrome role's alone (`TextRole`: a badge, a tag,
     a key cap, a ruler's tick), said through `Label(..., role=)` and held by `desktop_audit` (`t_min_for`).
   - the size of words (Dynamic Type): the host grows words itself, so a field is told its size and line through
-    `field_size_of` / `field_line_of` (`FIELD_TYPE_SCALED`; its weight `field_weight_of`, `FIELD_WEIGHT`) and a node of words its line through `type_told`, never what
+    `field_size_of` / `field_line_of` (`FIELD_TYPE_SCALED`; its weight `field_weight_of`, `FIELD_WEIGHT`) and a node of words its line through `line_told`, never what
     is drawn (`style_size_of`, `style_line_of`), which would grow twice; a row of lines or a column of words said in
     points grows with them (`row_grown`, `column_grown`). Tests: `desktop_ui/src/type_scale_test.pion`.
   - a person's own size of words is `WordSize`, five closed steps given once at the window's root (`provide_word_size`); a

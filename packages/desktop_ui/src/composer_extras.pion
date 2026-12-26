@@ -354,7 +354,7 @@ pub fn ScheduleSend(
         let seen = desktop_tokens::way_on(list, picks, spec=desktop_tokens::Motion::Medium.enter(), back=desktop_tokens::Motion::Small.exit())
         list.show(fn() { picks() || seen.goes(list) }, at_once=true, fn(slot : view::View) -> Unit {
           // (chosen as the card is made, there with it)
-          if !base_stood(list) {
+          if !list.was_placed() {
             seen.put(1.0)
           }
           let _ = reshape_hides(slot, fn() { !picks() }, gap=fn() { desktop_tokens::theme(slot).gap(desktop_tokens::schedule_row_gap) })

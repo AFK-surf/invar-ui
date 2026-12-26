@@ -1071,14 +1071,17 @@ fn select_scroll_arrows(card : view::View, list : view::View, sc : view::Scroll,
         }
       }
       ends.push(shown)
+      let there = fn() { shown() >= desktop_tokens::press_seen_least }
       let _ = cap
       .over(view::Live::Is(true))
       .over_at(view::Live::Is(if up { (Some(pad), Some(pad), Some(pad), None) } else { (Some(pad), None, Some(pad), Some(pad)) }))
       .height(view::Live::Is(Some(m.scroll_h)))
       .center()
-      .points(view::Live::By(fn() { shown() >= desktop_tokens::press_seen_least }))
-      // (a press on it is its own, never the hidden row's under it: a row's worth scrolled that way)
-      .presses(view::Live::By(fn() { shown() >= desktop_tokens::press_seen_least }))
+      .points(view::Live::By(there))
+      // (a press on it is its own, never the hidden row's under it: a row's worth scrolled that way. Not there, it is no
+      // button that is off, which would keep the row under it from the press)
+      .presses(view::Live::By(there))
+      .hides(view::Live::By(fn() { !there() }))
       .says(view::Live::By(fn() { Some(view::said(view::Role::Button, label=if up { words_here(cap).menu.scroll_up } else { words_here(cap).menu.scroll_down })) }))
       .on_press(fn() {
         let at = sc.drawn_now()
@@ -1090,7 +1093,7 @@ fn select_scroll_arrows(card : view::View, list : view::View, sc : view::Scroll,
       // (scrolling from the pointer's own moving onto it, never from the card opening under a pointer that stays still;
       // stopped as the pointer leaves it)
       let _ = cap.on_pointer_moved(fn() {
-        if signals::untracked(shown) >= desktop_tokens::press_seen_least {
+        if signals::untracked(there) {
           going.v = Some(up)
           sc.edge_toward(if up { -desktop_tokens::select_scroll_speed } else { desktop_tokens::select_scroll_speed })
         }

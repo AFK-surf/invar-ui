@@ -1361,7 +1361,7 @@ fn chart_names_beside(
       // (measured once the change is told whole: laid out in the middle of it, what else in the window goes with the same
       // change, a table's row, would be asked once more for what is gone)
       signals::after_flush(fn() {
-        if !holder.alive() || !base_stood(holder) {
+        if !holder.alive() || !holder.was_placed() {
           return
         }
         let by = holder.placed_window_now().2 - holder.laid_window_now().2

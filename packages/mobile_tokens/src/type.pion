@@ -197,15 +197,13 @@ pub fn scaled_line_height(style : TextStyle, here : Double) -> Double {
 ///| The line box `style`'s words take, drawn in a subtree set at `here` (`type_scale_here`) under Dynamic Type now
 ///| (tracked): as many times the size its words are drawn at as the style's line is of its size, at every scale, so lines
 ///| stand as close at twice the size as at the usual one, and what is centred on a line of words stands on its middle.
-///| Every node of words is told it through `type_told`.
+///| A node of words is told the line's share of the size it is told, and the host keeps it (`ui::sp_line_at`).
 pub fn scaled_line_drawn(style : TextStyle, here : Double) -> Double {
   style.line() * (ui::sp_at(type_scale(), scaled_font_size(style, here)) / style.size())
 }
 
-///| What a node of words (or a field) is told so that it draws `px` (a line box or a size, in drawn points) at the size
-///| of words `scale`. The host takes the size of words itself, through the system's curve (`ui::sp_at`), so it is told
-///| the curve's way back: told what is drawn, a line would grow twice, and stand taller than what is laid out round it
-///| takes it to be.
+///| The size a node of words (or a field) is told so that they are drawn `px` large (drawn points) at the size of words
+///| `scale`: the host puts the system's curve on it itself (`ui::sp_at`), so it is told the curve's way back.
 pub fn type_told(px : Double, scale : Double) -> Double {
   ui::sp_from(scale, px)
 }

@@ -29,7 +29,7 @@ fn rows_way_each[T : Eq, K : collections::Hash + Eq + collections::MapKey](
   let settle = settle_new()
   let opens = desktop_tokens::Motion::Medium.enter()
   col.reacts(items, at_start=false, fn(_now : Array[T]) {
-    let (stood, at) = (base_stood(col), col.cause_at())
+    let (stood, at) = (col.was_placed(), col.cause_at())
     settle.once(col, fn() {
       let now = kept.peek_keys()
       let had : Map[K, Bool] = Map::new()

@@ -179,21 +179,6 @@ pub fn figure_text_of(parts : (Int, Array[Int], Array[Int]), f : FigureFormat) -
   out + f.suffix
 }
 
-///| `words`, the spaces it ends in drawn as spaces a line never lets go of. A line of words laid in pieces, as they are
-///| where they are picked with the pointer (`text_words`), gives no room to the plain spaces it ends in; one of plain
-///| words does.
-fn figure_spaced(words : String) -> String {
-  let mut n = words.length()
-  while n > 0 && words.code_unit_at(n - 1).to_int() == 32 {
-    n = n - 1
-  }
-  let mut out = words.slice(0, n).to_string()
-  for _i in n..<words.length() {
-    out = out + "\u{A0}"
-  }
-  out
-}
-
 ///| The marks of a figure in `art`, one line (`steady_line`) in room for the most digits `format` keeps, a sign and its
 ///| prefix, standing at that room's end; its suffix, which never changes, a line of its own after it. `before` puts what
 ///| stands before them all, just before what is shown and sliding with it. At its `end` the digits never move; else what
@@ -283,7 +268,7 @@ fn figure_steady(
   if format.suffix != "" {
     // (its width said, as the digits' is: the room kept for digits not there is no reason to cut it)
     let unit_w = art.memo(fn() -> Double { wide(format.suffix) })
-    marks.push(words(art, figure_spaced(format.suffix)).shrink(view::Live::Is(0.0)).min_width(view::Live::By(fn() { Some(unit_w()) })).hides(view::Live::Is(true)))
+    marks.push(words(art, format.suffix).shrink(view::Live::Is(0.0)).min_width(view::Live::By(fn() { Some(unit_w()) })).hides(view::Live::Is(true)))
   }
   // (one line to who copies it, what stands before and after it in `art` on its own)
   for m in marks { let _ = ui::words_one_line(m, with=art) }

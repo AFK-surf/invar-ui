@@ -315,7 +315,7 @@ test "icon_button: its glyph is still; where it acts, it acts once for each pres
   debug_assert(stirs(0) == 0 && count.v == 0, "dragged off")
   t.tap(x, y)
   debug_assert(stirs(0) > 40 && count.v == 1, "pressed")
-  t.tab()
+  test_support_tab_to(t, "Again")
   t.key(ui::key_code_enter)
   debug_assert(stirs(0) > 40 && count.v == 2, "by the keys")
   off.set(true)

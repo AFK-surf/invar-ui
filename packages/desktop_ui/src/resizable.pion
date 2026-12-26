@@ -667,9 +667,12 @@ pub fn SplitView(
       fn(h : view::View, sp : headless::Split) {
         dragged.v = fn() { signals::untracked(fn() { sp.dragging() }) }
         resizable_handle_look(h, sp, true, false)
-        // (nothing beside it: no edge to draw till it is dragged or the keys are on it; the pointer says it is there)
+        // (nothing beside it: no edge to draw till it is dragged or the keys are on it; the pointer says it is there, and it
+        // is taken hold of all the same)
         if whole is Some(_) {
-          let _ = h.group_alpha(view::Live::By(fn() { if !shut() || sp.dragging() || sp.focus_shown() { 1.0 } else { 0.0 } }))
+          let _ = h
+          .group_alpha(view::Live::By(fn() { if !shut() || sp.dragging() || sp.focus_shown() { 1.0 } else { 0.0 } }))
+          .takes_unseen(true)
         }
       },
       axis=headless::SplitAxis::Horizontal,

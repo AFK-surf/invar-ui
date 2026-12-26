@@ -545,7 +545,7 @@ test "navbar: Dynamic Type 1.3 grows the titles and keeps them off the buttons" 
     for d in t.drawn() {
       if d.words != "" {
         debug_assert(navbar_test_clear_of(t, d, "Back", false), "clear of the back button: " + d.words)
-        if d.words_look.line > 22.0 {
+        if ui::sp_line_at(1.3, d.words_look.size, d.words_look.line) > 22.0 {
           grew = true
         }
       }

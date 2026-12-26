@@ -52,7 +52,7 @@ fn words_turn_way[T : Eq](
     // (the page's language turned: all its words change at once)
     let spoke = spoken.v
     spoken.v = signals::untracked(fn() { words_here(v) })
-    if !physical_equal(spoke, spoken.v) || signals::untracked(fn() { ui::reduced_motion() }) || !base_stood(v) {
+    if !physical_equal(spoke, spoken.v) || signals::untracked(fn() { ui::reduced_motion() }) || !v.was_placed() {
       return
     }
     let k = way.value_at(t)

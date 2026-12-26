@@ -36,7 +36,8 @@ test "focus_ring: none at rest nor for a finger; there on the frame a key takes 
     t.click(view::Role::Button, label="One")
     mobile_audit::walk_on(t, 60)
     debug_assert(mobile_audit::focus_rings(t).length() == 0, "after a finger")
-    for name in ["One", "Two"] {
+    // (Tab goes on from what the finger pressed)
+    for name in ["Two", "One"] {
       t.tab()
       let _ = t.frame_as_host()
       debug_assert(t.focused() is Some(n) && n.label == name, "Tab to \{name}")

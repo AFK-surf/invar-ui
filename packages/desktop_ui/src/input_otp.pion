@@ -282,7 +282,9 @@ pub fn InputOTP(
             }
           }
         },
-      ).height(control_h(row, desktop_tokens::otp_cell_step))
+      )
+      .height(control_h(row, desktop_tokens::otp_cell_step))
+      .takes_unseen(true)
       // (a press goes to its cell, no further than the one after the last figure: the words themselves lie nowhere near what is
       // drawn of them. All of it picked, by two presses, stays picked)
       words.reacts(fn() { words.pressed() }, fn(_held : Bool) -> Unit {

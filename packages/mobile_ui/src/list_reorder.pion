@@ -453,7 +453,7 @@ fn list_reorder_in(
       match row_entries.get(key) {
         Some(entry) => {
           tell_slot()
-          if !base_stood(w) {
+          if !w.was_placed() {
             entry.way.put(s)
           } else if entry.way.target() != s {
             entry.passes.v = passing.v || (entry.passes.v && entry.way.goes_at(entry.row.cause_at()))

@@ -313,7 +313,7 @@ pub fn Label(
       view::WordsLook::of(
         size,
         weight=w,
-        line=desktop_tokens::type_told(boxed * scale, scale),
+        line=desktop_tokens::line_told(boxed * scale, size, scale),
         wrap=wrap,
         max_lines=max_lines,
         tracking=view::Spacing::Ems(track),

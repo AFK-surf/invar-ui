@@ -161,7 +161,7 @@ fn avatar_words_drawn(s : String, d : Double, here : Double, v? : view::View) ->
   let first = avatar_initials_at(s, AvatarSize::S)
   // (made to fit, it comes out as wide as its room or a hair over: that cuts nothing)
   let (s, size) = if first == s || wide(s, size) <= room + 0.5 { (s, size) } else { (first, fitted(first)) }
-  (s, if size == full { own } else { ui::sp_from(mobile_tokens::type_scale(), size) })
+  (s, if size == full { own } else { mobile_tokens::type_told(size, mobile_tokens::type_scale()) })
 }
 
 ///| Plain circular disc using an avatar's diameter and ground tint (for index bar bubble).
@@ -255,9 +255,8 @@ pub fn Avatar(
         let _ = Label(i, text=fn() { words().0 }, style~, weight=mobile_tokens::avatar_initials_weight, ink_by~)
         // (as large as it stays on the disc, said over the size its style gives)
         .words_look(view::Live::By(fn() {
-          let scale = mobile_tokens::type_scale()
           let size = words().1
-          view::WordsLook::of(size, weight=mobile_tokens::avatar_initials_weight, tabular=Some(false), line=mobile_tokens::type_told(style.line() / style.size() * ui::sp_at(scale, size), scale)).one_line()
+          view::WordsLook::of(size, weight=mobile_tokens::avatar_initials_weight, tabular=Some(false), line=style.line() * (size / style.size())).one_line()
         }))
         // (who it is stands beside it, or is said by what holds it: two letters read between every two names tell nothing)
         .hides(view::Live::Is(true))

@@ -40,7 +40,7 @@ pub fn md_text(
     view::WordsLook::of(
       size,
       weight~,
-      line=desktop_tokens::type_told(desktop_tokens::scaled_line_height(style, here) * scale + room, scale),
+      line=desktop_tokens::line_told(desktop_tokens::scaled_line_height(style, here) * scale + room, size, scale),
       wrap=true,
       max_lines=max_lines,
       tracking=view::Spacing::Ems(style.tracking_sized(face, size)),

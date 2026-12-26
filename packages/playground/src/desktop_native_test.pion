@@ -8,11 +8,7 @@ import "view"
 
 ///| What the library is known to draw against it still, by a component's id and how its fault starts: each goes as it is
 ///| fixed.
-let dnt_known : Array[(String, String)] = [
-  // (a person's row: the glyph of the action at its end, counted though it is unseen till the row is pointed at; seen,
-  // it is a control, not a mark)
-  ("item", "first line"),
-]
+let dnt_known : Array[(String, String)] = []
 
 test "desktop catalog: every detail native, light, dark and in a 390 window" {
   let faults : Array[String] = []

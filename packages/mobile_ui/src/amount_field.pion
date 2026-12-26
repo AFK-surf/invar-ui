@@ -266,15 +266,11 @@ fn amount_field_in(
       }
     }
   }
-  // (each of its lines dimmed by itself while it is off, never all of them in one fade: a pair draws the row of one over
-  // all the pair holds (`View::drawn_over_in`), and what is lifted out of a fade it ends leaves that fade open round
-  // what is drawn after it)
-  let dims = fn() { if disabled() { mobile_tokens::press_off_alpha } else { 1.0 } }
   parent.box(fn(col : view::View) -> Unit {
-    let _ = col.gap(view::Live::Is(mobile_tokens::amount_line_gap))
-    let over = Label(col, text=title, style=mobile_tokens::TextStyle::Subheadline, ink=Ink::Secondary, lines=Lines::Max(2))
-    .hides(view::Live::Is(true))
-    .group_alpha(view::Live::By(dims))
+    let _ = col
+    .gap(view::Live::Is(mobile_tokens::amount_line_gap))
+    .group_alpha(view::Live::By(fn() { if disabled() { mobile_tokens::press_off_alpha } else { 1.0 } }))
+    let over = Label(col, text=title, style=mobile_tokens::TextStyle::Subheadline, ink=Ink::Secondary, lines=Lines::Max(2)).hides(view::Live::Is(true))
     let _ = col.box(fn(row : view::View) -> Unit {
       let _ = row.row(view::Live::Is(true)).gap(view::Live::Is(mobile_tokens::amount_gap)).lines_up(view::Live::Is(Some(view::Along::Middle)))
       let number = gives_way(row.by_room(fn(held : view::View, room : view::Room) -> Unit {
@@ -344,11 +340,11 @@ fn amount_field_in(
         )
       }))
       let seen = trades(over, row, number)
-      let _ = row.group_alpha(view::Live::By(fn() { dims() * seen() }))
+      let _ = row.group_alpha(view::Live::By(seen))
       amount_field_unit(row, units, unit, choose, menu, unit_label, disabled, goes, unit_anew)
     })
     match note {
-      Some(n) => { let _ = stands_while_said(Footnote(col, text=n), n).group_alpha(view::Live::By(dims)) }
+      Some(n) => { let _ = stands_while_said(Footnote(col, text=n), n) }
       None => ()
     }
   })

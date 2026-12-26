@@ -2792,8 +2792,9 @@ test "sidebar: as Desktop opens and folds, or Mobile does, the rows a list loses
     debug_assert(on_way == had, "\{name}: \{on_way} of \{had} rows after its first frame")
     let laid = mobile_audit::motion_laid(t, fn() { () }, frames=60)
     let mut busy = 0
-    for n in laid {
-      if n > 0 {
+    // (the last frame is the one it comes to rest on: there the list lets go of the rows it kept)
+    for i in 0..<laid.length() - 1 {
+      if laid[i] > 0 {
         busy = busy + 1
       }
     }

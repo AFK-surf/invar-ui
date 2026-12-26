@@ -27,10 +27,11 @@ pub fn code_line(v : view::View, pieces~ : () -> Array[CodePiece], wash? : () ->
   let pieces = v.memo(pieces)
   let style = desktop_tokens::code_style
   let look = fn(here : Double, scale : Double) -> view::WordsLook {
+    let size = desktop_tokens::scaled_font_size(style, here)
     view::WordsLook::of(
-      desktop_tokens::scaled_font_size(style, here),
+      size,
       weight=desktop_tokens::w_regular,
-      line=desktop_tokens::type_told(desktop_tokens::scaled_line_height(style, here) * scale, scale),
+      line=desktop_tokens::line_told(desktop_tokens::scaled_line_height(style, here) * scale, size, scale),
       wrap=false,
       tabular=Some(true),
     ).one_line()

@@ -74,7 +74,7 @@ fn rows_near_test_box(p : view::View, words : String, tall : () -> Double) -> Un
 ///| A box in `p` that `open` opens, of no height while it is shut, `build` laid in it.
 fn rows_near_test_fold(p : view::View, open : signals::Signal[Bool], build : (view::View) -> Unit) -> Unit {
   let _ = p.box(fn(card : view::View) {
-    let _ = card.shrink(view::Live::Is(0.0)).clips(view::Live::Is(true)).height(view::Live::By(fn() { if open.get() { None } else { Some(0.0) } }))
+    let _ = card.shrink(view::Live::Is(0.0)).clips(view::Live::Is(true)).height(view::Live::By(fn() { if open.get() { None } else { Some(0.0) } })).presses(view::Live::By(fn() { open.get() }))
     build(card)
   })
 }
