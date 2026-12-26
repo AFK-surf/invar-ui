@@ -264,7 +264,7 @@ def build_boot_html(manifest: dict, root: Path, keep_font_preload: bool = False)
 const M={manifest_json};
 const Y=window,D=document,K=location,W=WebAssembly,N=()=>performance.now(),F=n=>+n.toFixed(2);
 const q=new URLSearchParams(K.search),dk=q.get("dark"),pg=(q.get("pg")||"").split(","),cw=q.get("wasm");
-const LS_PG="invar-ui-playground-v1",LS_WH="invar-ui-pg-wasm-h";
+const LS_PG="invar-ui-playground-v1",LS_WH="invar-ui-pg-wasm-h",SS_RL="invar-ui-pg-stale-r";
 
 // 0ms synchronous theme / sidebar / language / route resolution before first paint.
 // Reads what storage.mjs writes: JSON of [key, line] pairs (also plain lines or {{key: line}}), the main key then the
@@ -381,6 +381,21 @@ async function cleanPrefix(cache,keepUrl,re){{
   }}catch{{}}
 }}
 
+const bust=(u,n)=>n?u+(u.includes("?")?"&":"?")+"r="+n:u;
+const sleep=ms=>new Promise(a=>setTimeout(a,ms));
+async function retryLoad(fn,canRetry=()=>true,delays=[250,750]){{
+  let err;
+  for(let n=0;n<=delays.length;n++){{
+    try{{return await fn(n)}}catch(e){{
+      err=e;
+      if(n===delays.length||!canRetry(e))throw e;
+      await sleep(delays[n]);
+    }}
+  }}
+  throw err;
+}}
+const importMod=u=>retryLoad(n=>import(bust(u,n)),e=>e?.name!=="SyntaxError");
+
 function loadScript(url,timeoutMs){{
   return new Promise((res,rej)=>{{
     let done=false,tm=0;
@@ -391,11 +406,12 @@ function loadScript(url,timeoutMs){{
       done=true;
       tm&&clearTimeout(tm);
       s.onload=s.onerror=null;
+      if(!ok)try{{s.remove?.()}}catch{{}}
       ok?res():rej(err||Error("Failed to load "+url));
     }};
     s.onload=()=>fin(true);
     s.onerror=()=>fin(false,Error("Failed to load "+url));
-    if(timeoutMs)tm=setTimeout(()=>{{try{{s.remove?.()}}catch{{}}fin(false,Error("timeout "+url))}},timeoutMs);
+    if(timeoutMs)tm=setTimeout(()=>fin(false,Error("timeout "+url)),timeoutMs);
     (D.head||D.documentElement).appendChild(s);
   }});
 }}
@@ -412,7 +428,7 @@ async function loadHostAndWgpu(){{
       p.webgpuSource="fallback";
     }}
   }}
-  await loadScript(M.host.u,0);
+  await retryLoad(n=>loadScript(bust(M.host.u,n),0));
   return "http";
 }}
 
@@ -456,8 +472,20 @@ async function compileWasmResponse(res,t0){{
   return {{mod,compileMs:N()-k,fetchMs:k-t0}};
 }}
 
+const canRetryWasm=e=>e?.httpStatus!==404;
+const sha256Hex=async buf=>{{
+  const d=await Y.crypto.subtle.digest("SHA-256",buf);
+  return Array.from(new Uint8Array(d),b=>b.toString(16).padStart(2,"0")).join("");
+}};
+async function fetchAndCompileWasm(url,init,t0){{
+  const res=await fetch(url,init);
+  if(!res.ok){{const e=Error("HTTP "+res.status);e.httpStatus=res.status;throw e}}
+  return compileWasmResponse(res,t0);
+}}
+
 // 0.05ms synchronous localStorage dispatch (zero caches.open on hot/cold critical path):
 // - Warm hit (saved === M.wasm.h): compileStreaming(fetch(M.wasm.u)) -> browser HTTP cache + V8 WASM code cache!
+//   If revalidation or network fails (e.g. past 10m max-age), fall back to SHA-256-verified CacheStorage, then retry with ?r=n.
 // - Cross-version upgrade (M.deltas[saved]): SFDELTA1 patch from CacheStorage old base -> W.compile(patched)!
 // - Cold load: compileStreaming(fetch(M.wasm.u)) immediately at t=0, persist to CacheStorage after first frame!
 async function loadWasm(){{
@@ -480,10 +508,36 @@ async function loadWasm(){{
 
   // 1. Warm hit: same wasm hash -> direct compileStreaming(fetch) hits HTTP cache + V8 WASM compiled code cache
   if(saved===M.wasm.h){{
-    const res=await fetch(M.wasm.u);
-    if(!res.ok)throw Error("HTTP "+res.status);
-    p.wasmSource="http-cache";
-    return compileWasmResponse(res,t0);
+    try{{
+      const out=await fetchAndCompileWasm(M.wasm.u,undefined,t0);
+      p.wasmSource="http-cache";
+      return out;
+    }}catch(firstErr){{
+      try{{
+        const cache=await openCache();
+        const hit=cache&&await cache.match(key);
+        if(hit&&hit.ok){{
+          const ab=await hit.arrayBuffer();
+          if(M.wasm.sha){{
+            if(!Y.crypto?.subtle)throw Error("Cannot verify cached wasm");
+            if(await sha256Hex(ab)!==M.wasm.sha){{
+              cache.delete(key).catch(()=>{{}});
+              throw Error("Cache sha mismatch");
+            }}
+          }}
+          const k=N();
+          p.wasmBytes=ab.byteLength;
+          const mod=await W.compile(ab);
+          p.wasmSource="cache-fallback";
+          return {{mod,compileMs:N()-k,fetchMs:k-t0}};
+        }}
+      }}catch{{}}
+      if(!canRetryWasm(firstErr))throw firstErr;
+      await sleep(250);
+      const out=await retryLoad(n=>fetchAndCompileWasm(bust(M.wasm.u,n+1),undefined,t0),canRetryWasm,[750]);
+      p.wasmSource="http-cache";
+      return out;
+    }}
   }}
 
   // 2. Cross-version SFDELTA1 incremental upgrade (when old base is cached in CacheStorage)
@@ -541,16 +595,19 @@ async function loadWasm(){{
 
   // 3. Cold load: direct compileStreaming(fetch(M.wasm.u)) at t=0 (native gzip/br + V8 WASM code cache), behind home's
   // pictures on the line: a tenth of its size, and what is seen first
-  const res=await fetch(M.wasm.u,route==="home"&&M.shell?{{priority:"low"}}:undefined);
-  if(!res.ok)throw Error("HTTP "+res.status);
+  let wasmLoadedUrl=M.wasm.u;
+  const wasmInit=route==="home"&&M.shell?{{priority:"low"}}:undefined;
+  const out=await retryLoad(n=>{{
+    wasmLoadedUrl=bust(M.wasm.u,n);
+    return fetchAndCompileWasm(wasmLoadedUrl,wasmInit,t0);
+  }},canRetryWasm);
   p.wasmSource="http";
   p.wireBytes+=M.wasm.gzB||M.wasm.b;
-  const out=await compileWasmResponse(res,t0);
   pendingCacheSave=async()=>{{
     try{{
       const cache=await openCache();
       if(cache){{
-        const r=await fetch(M.wasm.u,{{cache:"force-cache"}});
+        const r=await fetch(wasmLoadedUrl,{{cache:"force-cache"}});
         if(r.ok){{
           await cache.put(key,r);
           await cleanPrefix(cache,key,wasmRe);
@@ -573,9 +630,37 @@ const scripts=()=>{{
     l.href=u;
     (D.head||D.documentElement).appendChild(l);
   }}
-  return Promise.all([loadHostAndWgpu(),import(M.rt.u),import(M.bridge.u)]);
+  return Promise.all([loadHostAndWgpu(),importMod(M.rt.u),importMod(M.bridge.u)]);
 }};
 const bootPromise=Promise.all([clear?clear.then(scripts):scripts(),loadWasm()]).then(([a,w])=>[...a,w]);
+bootPromise.catch(()=>{{}});
+
+const maybeReloadStale=async()=>{{
+  if(customWasm)return false;
+  let canGuard=false;
+  try{{
+    if(Y.sessionStorage?.getItem&&Y.sessionStorage?.setItem){{
+      if(Y.sessionStorage.getItem(SS_RL)==="1")return false;
+      canGuard=true;
+    }}
+  }}catch{{}}
+  if(!canGuard)return false;
+  let ac=null,tm=0;
+  try{{
+    const abortP=new Promise((_,rej)=>{{
+      if(typeof AbortController==="function")ac=new AbortController();
+      tm=setTimeout(()=>{{try{{ac?.abort()}}catch{{}}rej(Error("timeout"))}},3000);
+    }});
+    const res=await Promise.race([fetch("./manifest.json",ac?{{cache:"no-store",signal:ac.signal}}:{{cache:"no-store"}}),abortP]);
+    if(!res.ok)return false;
+    const live=await Promise.race([res.json(),abortP]);
+    const stale=["host","rt","bridge","wasm"].some(k=>live?.[k]?.h&&M[k]?.h&&live[k].h!==M[k].h);
+    if(!stale)return false;
+    try{{Y.sessionStorage.setItem(SS_RL,"1")}}catch{{return false}}
+    K.reload();
+    return true;
+  }}catch{{return false}}finally{{tm&&clearTimeout(tm)}}
+}};
 
 const HERO={{
   en:"Native-feeling GPU components for Pion and Invar.",
@@ -593,7 +678,7 @@ const showErr=(title,msg)=>{{
     el.id="pg-err";
     el.setAttribute("role","alert");
     el.innerHTML='<div class="pg-ec"><div class="pg-et"></div><div class="pg-em"></div><button class="pg-er" type="button">Reload</button></div>';
-    el.querySelector(".pg-er").onclick=()=>K.reload();
+    el.querySelector(".pg-er").onclick=()=>{{try{{Y.sessionStorage?.removeItem?.(SS_RL)}}catch{{}}K.reload()}};
     D.body?.appendChild(el);
   }}
   el.querySelector(".pg-et").textContent=title;
@@ -616,7 +701,8 @@ const startApp=async()=>{{
   on("invar:fatal",e=>Y.__invarReady?queueMicrotask(()=>e.defaultPrevented||stp(e.detail?.error)):se(e.detail?.error));
   em({{phase:"fetch",loaded:0,total:0,progress:null}});
   try{{
-    const [hostSrc,rtMod,bridgeMod,wasmRes]=await bootPromise;
+    let hostSrc,rtMod,bridgeMod,wasmRes;
+    try{{[hostSrc,rtMod,bridgeMod,wasmRes]=await bootPromise}}catch(e){{if(await maybeReloadStale())return;throw e}}
     p.jsSource=hostSrc;
     p.wasmFetchMs=F(wasmRes.fetchMs);
     if(!Y.__mbhost)throw Error("Failed to initialize host.js");
@@ -651,6 +737,7 @@ const startApp=async()=>{{
       onFirstFrame(d){{
         p.firstFrameMs=d;p.navToFirstFrameMs=F(N());p.memoryMB=mb();
         Y.__invarReady=!0;delete Y.__bootError;
+        try{{Y.sessionStorage?.removeItem?.(SS_RL)}}catch{{}}
         off("error",oe);off("unhandledrejection",or);
         dropShell();
         em({{phase:"ready",firstFrameMs:d,navToFirstFrameMs:p.navToFirstFrameMs}});
@@ -674,7 +761,8 @@ const startApp=async()=>{{
     p.memoryMB=mb();
     Y.__pionInstance=inst;
     const m0=ex.main||ex._start;
-    m0&&hb.enter(m0,0,0n);
+    if(typeof m0!=="function")throw Error("Missing wasm entry point");
+    hb.enter(m0,0,0n);
   }}catch(e){{se(e)}}
 }};
 
