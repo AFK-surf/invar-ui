@@ -74,6 +74,7 @@ pub fn ImageViewerHost::open(self : ImageViewerHost, from? : view::View, from_ra
 
 ///| Whether `thumb` is the thumbnail the photograph stands for now (followed): from its opening till it has gone back
 ///| into it. What draws the thumbnail leaves it out meanwhile (its `group_alpha` `0`), so it is never drawn twice.
+///| Give that node `takes_unseen(view::Live::Is(true))` so a tap there reopens the photograph on its way back.
 pub fn ImageViewerHost::holds(self : ImageViewerHost, thumb : view::View) -> Bool {
   self.lifted.get() == Some(thumb.id())
 }

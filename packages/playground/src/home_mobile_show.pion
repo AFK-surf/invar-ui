@@ -113,7 +113,7 @@ fn home_ms_photos() -> (view::View) -> Unit {
         let _ = mobile_ui::CoverGrid(g, count=home_ms_album.length(), columns=3, gap_x=home_ms_album_gap, gap_y=home_ms_album_gap, cell=fn(cell, i) {
           let (picture, name) = home_ms_album[i]
           let _ = cell.box(fn(square : view::View) {
-            let _ = square.group_alpha(view::Live::By(fn() { if host.holds(square) { 0.0 } else { 1.0 } }))
+            let _ = square.group_alpha(view::Live::By(fn() { if host.holds(square) { 0.0 } else { 1.0 } })).takes_unseen(view::Live::Is(true))
             let _ = mobile_ui::Thumbnail(square, source=fn() { picture }, size=mobile_ui::ThumbnailSize::Fill(1.0), label=fn() { name }, radius=mobile_ui::SurfaceRadius::Keep, on_press=fn() {
               shown.set(i)
               host.open(from=square, from_radius=0.0)
