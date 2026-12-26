@@ -102,13 +102,14 @@ pub fn ClipTimeline(
       on_scrub: on_scrub.unwrap_or(fn(_on) { () }),
       on_trimming: on_trimming.unwrap_or(fn(_frame) { () }),
       lanes: fn() { 0.0 },
-      bar_ends: fn() { [] },
+      bar_ends: fn(_at) { [] },
       bar_to: fn(_to) { () },
       bar_down: fn() { () },
       bar_off: fn() { () },
     }
     let laned = clip_timeline_laned(b, lanes)
     let tall = fn() { desktop_tokens::clip_timeline_h + (b.lanes)() }
+    let line_tall = fn() { desktop_tokens::clip_timeline_line_h + (b.lanes)() }
     let _ = root.height(view::Live::By(fn() { Some(tall()) }))
     // (every mark, clip and thumbnail stands by it, and is told it at once)
     b.scale.set_broadcast(true)
@@ -130,17 +131,37 @@ pub fn ClipTimeline(
       frames: Map::new(),
       framed: signals::signal(0),
     }
-    clip_timeline_names(root, laned)
+    let root_node = m_reshape_node(root)
+    root_node.grows()
+    let root_dh = root_node.ways[5]
+    let _ = clip_timeline_names(root, laned, line_tall, root_dh)
     let zoomed = clip_timeline_zooms(b, zoom, on_zoom)
     let _ = root.box(fn(port : view::View) -> Unit {
       b.port.v = Some(port)
       let _ = gives_way(port)
+      let _ = motion_owns(port, placed=false)
+      let _ = port.ground_drawn(view::Live::By(fn() {
+        let dh = root_dh.shown(port)
+        if dh != 0.0 { view::GroundShape::{ ..view::ground_as_laid, dh } } else { view::ground_as_laid }
+      }))
       port.reacts(fn() { port.laid_size_told() }, fn(size : Option[(Double, Double)]) -> Unit {
         if size is Some((w, _)) && w != b.room.untracked() { b.room.set(w) }
       })
       let _ = port.scrolls(b.scroll, bar=scroll_bar_of(port), fn(content : view::View) -> Unit {
         let wide = fn() { (desktop_tokens::clip_timeline_lead + b.long() * b.scale.get() + desktop_tokens::clip_timeline_tail).max(b.room.get()) + b.before.get() + b.after.get() }
-        let _ = content.width(view::Live::By(fn() { Some(wide()) })).height(view::Live::By(fn() { Some(tall()) })).shrink(view::Live::Is(0.0))
+        // (keep track content and its input clip strictly above the bottom 16pt scrollbar gutter, aligned with the
+        // playhead stem while `root_dh` glides, so expanding bottom lanes reveal above `bar_over`'s grab zone)
+        let _ = content
+        .width(view::Live::By(fn() { Some(wide()) }))
+        .height(view::Live::By(fn() { Some(line_tall()) }))
+        .shrink(view::Live::Is(0.0))
+        .clips(view::Live::Is(true))
+        .bounds_input(view::Live::Is(true))
+        let _ = motion_owns(content, placed=false)
+        let _ = content.ground_drawn(view::Live::By(fn() {
+          let dh = root_dh.shown(content)
+          if dh != 0.0 { view::GroundShape::{ ..view::ground_as_laid, dh } } else { view::ground_as_laid }
+        }))
         // (zoomed by hand: laid out anew at another width of a second, all in that frame)
         let _ = content.lays_anew(view::Live::By(fn() { b.scale.get() }))
         let ruler = clip_timeline_ruler_row(content, b, wide)
@@ -149,13 +170,61 @@ pub fn ClipTimeline(
         // (under the tracks: the playhead's line is taken hold of over them)
         if !laned.is_empty() {
           let tips = tip_line(content, tooltip_window_group(content), None)
-          for l in laned { clip_timeline_lane(content, b, l, fn(bar, name) { tips.tells(tip_of(bar, name, side=TooltipSide::Above, names=true), disabled=fn() { false }) }) }
+          for l in laned { clip_timeline_lane(content, b, l, wide, fn(bar, name) { tips.tells(tip_of(bar, name, side=TooltipSide::Above, names=true), disabled=fn() { false }) }) }
+          clip_timeline_lanes_clip(laned)
         }
         clip_timeline_tracks(content, b, look, cuts)
         clip_timeline_playhead(content, b, ruler)
         if (joints, cuts) is (Some(j), Some(all)) { clip_timeline_pins(content, b, all, j, chosen, cut_focused) }
       })
+      // (keep the horizontal scrollbar overlay aligned to the visible bottom edge of `port` while `root_dh` glides,
+      // so it stays in the bottom gutter below the playhead stem instead of overlapping the shrinking tracks)
+      let port_kids = port.kids()
+      if port_kids.length() >= 2 {
+        let bar_over = port_kids[port_kids.length() - 1]
+        let _ = desktop_tokens::moved_by_way(bar_over, root_dh, fn(_w : Double, _h : Double, t : Double) -> (Double, Double) { (0.0, root_dh.value_at(t)) })
+      }
       port.reacts(fn() { b.scroll.reach() }, at_start=false, fn(_most : Double) -> Unit { b.room_made() })
+    })
+    // (lanes come and go inside a transition or while a clip/lane motion is already gliding: laid out once at the change,
+    // and drawn going there on the compositor alone on `Motion::Medium.enter()` in both directions — the docked timeline
+    // stays on screen and resizes in place, so keeping one critically damped tempo avoids a stiffness jump on rapid reversals;
+    // quiet changes at rest settle immediately)
+    root.laid_before_moves()
+    let lane_rows = fn() -> Array[Int] {
+      let out : Array[Int] = []
+      for l in laned { out.push((l.rows)()) }
+      out
+    }
+    let lanes_was : signals::Ref[Option[Array[Int]]] = signals::ref_new(None)
+    let lanes_first : signals::Ref[Option[Array[Int]]] = signals::ref_new(None)
+    let lanes_source = m_reshape_source()
+    root.reacts(lane_rows, fn(now : Array[Int]) -> Unit {
+      if lanes_was.v is Some(w) && !m_reshape_tells_list(root) {
+        let from = lanes_first.v.unwrap_or(w)
+        let at = root.cause_at()
+        let glide = root.transition_gate() || b.any_going(at) || clip_timeline_lanes_going(root, laned, at)
+        let goes = signals::ref_new(false)
+        let says = fn() {
+          goes.v = m_reshape_says(lanes_source, root, fn() {
+            let inside : Array[view::View] = []
+            for l in laned {
+              if l.nth > 0 && l.track.v is Some(track) { inside.push(track) }
+            }
+            inside
+          }, fn() { [] }, fn() {
+            lanes_first.v = None
+            if from == now { None } else { Some(desktop_tokens::Motion::Medium.enter()) }
+          })
+        }
+        if glide && !root.transition_gate() && !signals::untracked(ui::reduced_motion) {
+          view::transition(says, within=root)
+        } else {
+          says()
+        }
+        lanes_first.v = if goes.v { Some(from) } else { None }
+      }
+      lanes_was.v = Some(now)
     })
     // (what the hand holds goes on under it as what is seen moves)
     root.reacts(fn() { if b.hold.get() == ClipHold::None { 0.0 } else { b.scroll.drawn_now() } }, at_start=false, fn(_x : Double) -> Unit { b.carry() })
@@ -203,12 +272,20 @@ fn clip_timeline_seen(b : ClipBoard) -> (Double, Double) {
 ///| The tracks' names, at the timeline's start: never narrower than they are, so what scrolls beside them stays clear of
 ///| their words.
 #render_thread
-fn clip_timeline_names(root : view::View, laned : Array[ClipLane]) -> Unit {
-  let _ = root.box(fn(heads : view::View) -> Unit {
+fn clip_timeline_names(root : view::View, laned : Array[ClipLane], line_tall : () -> Double, root_dh : motion::NodeWay) -> view::View {
+  let step = desktop_tokens::clip_timeline_lane_h + desktop_tokens::clip_timeline_lane_gap
+  root.box(fn(heads : view::View) -> Unit {
     let _ = heads
     .min_width(view::Live::Is(Some(desktop_tokens::clip_timeline_heads - desktop_tokens::clip_timeline_lead)))
+    .height(view::Live::By(fn() { Some(line_tall()) }))
     .shrink(view::Live::Is(0.0))
+    .clips(view::Live::Is(true))
     .padding_logical(view::Live::Is((desktop_tokens::clip_timeline_picture_y, desktop_tokens::clip_timeline_name_gap, 0.0, desktop_tokens::clip_timeline_name_in)))
+    let _ = motion_owns(heads, placed=false)
+    let _ = heads.ground_drawn(view::Live::By(fn() {
+      let dh = root_dh.shown(heads)
+      if dh != 0.0 { view::GroundShape::{ ..view::ground_as_laid, dh } } else { view::ground_as_laid }
+    }))
     let words = fn() { words_here(heads).timeline }
     // (each has the room down to where the next one's track begins)
     let put = fn(icon : invar_icons::Icon, words : () -> String, h : Double, room : () -> Double) {
@@ -227,7 +304,23 @@ fn clip_timeline_names(root : view::View, laned : Array[ClipLane]) -> Unit {
     put(invar_icons::film(), fn() { words().picture }, desktop_tokens::clip_timeline_picture_h, fn() { desktop_tokens::clip_timeline_sound_y - desktop_tokens::clip_timeline_picture_y })
     put(invar_icons::waveform(), fn() { words().sound }, desktop_tokens::clip_timeline_sound_h, fn() { desktop_tokens::clip_timeline_line_h - desktop_tokens::clip_timeline_sound_y })
     for l in laned {
-      put(l.lane.icon, l.lane.name, desktop_tokens::clip_timeline_lane_h, fn() { (l.rows)().to_double() * (desktop_tokens::clip_timeline_lane_h + desktop_tokens::clip_timeline_lane_gap) })
+      let _ = heads.box(fn(slot : view::View) -> Unit {
+        l.head.v = Some(slot)
+        let _ = slot.owns(fn() { l.head.v = None })
+        let _ = slot
+        .height(view::Live::By(fn() { Some((l.rows)().to_double() * step) }))
+        .shrink(view::Live::Is(0.0))
+        slot.show(fn() { (l.rows)() > 0 }, at_once=true, fn(name : view::View) -> Unit {
+          let _ = name
+          .height(view::Live::Is(Some(desktop_tokens::clip_timeline_lane_h)))
+          .shrink(view::Live::Is(0.0))
+          .row(view::Live::Is(true))
+          .lines_up(view::Live::Is(Some(view::Along::Middle)))
+          .gap(view::Live::Is(desktop_tokens::clip_timeline_name_gap))
+          let _ = Glyph(name, name=l.lane.icon, size=desktop_tokens::g_16, ink=Ink::Secondary)
+          let _ = Label(name, text=l.lane.name, style=desktop_tokens::TextStyle::Footnote, ink=Ink::Secondary, lines=Lines::NoCut)
+        })
+      })
     }
   })
 }

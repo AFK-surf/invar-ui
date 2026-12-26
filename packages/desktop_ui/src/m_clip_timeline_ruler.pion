@@ -179,16 +179,28 @@ fn clip_timeline_without(all : Array[(Double, Double, Double, Double)], off : (D
 fn clip_timeline_grip(content : view::View, b : ClipBoard) -> Unit {
   let hit = desktop_tokens::clip_timeline_line_hit
   let under = desktop_tokens::clip_timeline_ruler_h
+  let root_node = m_reshape_node(b.root)
+  root_node.grows()
+  let root_dh = root_node.ways[5]
+  // (keep the absolute hit box at least as tall as the tallest lane extent seen so shrinking glides keep their
+  // visible hit reach without scheduling an animation-end layout pass; `takes` and `content`'s clip bound the exact live height)
+  let peak_lanes : signals::Ref[Double] = signals::ref_new(signals::untracked(b.lanes))
   let _ = content.box(fn(grip : view::View) -> Unit {
     let _ = clip_timeline_put(grip, x=fn() { b.lead() - hit / 2.0 }, y=under, w=fn() { hit }, h=desktop_tokens::clip_timeline_line_h - under)
-    .height(view::Live::By(fn() { Some(desktop_tokens::clip_timeline_line_h + (b.lanes)() - under) }))
+    .height(view::Live::By(fn() {
+      let now = (b.lanes)()
+      if now > peak_lanes.v { peak_lanes.v = now }
+      Some(desktop_tokens::clip_timeline_line_h + peak_lanes.v - under)
+    }))
     .cursor(view::Live::By(fn() { Some(if (b.off)() { view::Cursor::Arrow } else { view::Cursor::Grab }) }))
     .on_drag(whole=true, captures=true, fn(d : view::Drag) -> Unit { clip_timeline_scrub(b, d) })
     // (but where the end of a bar chosen is, which is under it for Tab to come to it behind its bar)
-    .takes(fn(w : Double, h : Double, at : Double) -> Array[(Double, Double, Double, Double)] {
-      let left = b.head.value_at(at) * b.scale.get() - hit / 2.0
-      let mut out = [(0.0, 0.0, w, h)]
-      for e in (b.bar_ends)() { out = clip_timeline_without(out, (e.0 - left, e.1 - under, e.2 - left, e.3 - under)) }
+    .takes(fn(w : Double, _h : Double, at : Double) -> Array[(Double, Double, Double, Double)] {
+      let left = desktop_tokens::on_pixels(grip, b.head.value_at(at) * b.scale.get()) - hit / 2.0
+      let base_h = desktop_tokens::clip_timeline_line_h + signals::untracked(b.lanes) - under
+      let vis_h = (base_h + root_dh.value_at(at)).max(0.0)
+      let mut out = if vis_h > 0.0 { [(0.0, 0.0, w, vis_h)] } else { [] }
+      for e in (b.bar_ends)(at) { out = clip_timeline_without(out, (e.0 - left, e.1 - under, e.2 - left, e.3 - under)) }
       out
     })
     clip_timeline_at_head(grip, b)
@@ -201,6 +213,11 @@ fn clip_timeline_grip(content : view::View, b : ClipBoard) -> Unit {
 fn clip_timeline_playhead(content : view::View, b : ClipBoard, by : view::View) -> Unit {
   let lead = desktop_tokens::clip_timeline_lead
   let way = b.head
+  // (follow `b.root`'s vertical reshape directly instead of registering a separate reshape node on the stem, so horizontal
+  // programmatic playhead jumps during a lane height glide are not treated as an in-flight horizontal spring)
+  let root_node = m_reshape_node(b.root)
+  root_node.grows()
+  let root_dh = root_node.ways[5]
   let _ = content.box(fn(head : view::View) -> Unit {
     let w = head.memo(fn() { desktop_tokens::clip_timeline_tag_w(b.long()) })
     let _ = clip_timeline_put(head, x=fn() { b.lead() - w() / 2.0 }, y=0.0, w~, h=desktop_tokens::clip_timeline_line_h).height(view::Live::By(fn() { Some(desktop_tokens::clip_timeline_line_h + (b.lanes)()) })).points(view::Live::Is(false))
@@ -225,6 +242,11 @@ fn clip_timeline_playhead(content : view::View, b : ClipBoard, by : view::View) 
     let _ = head.box(fn(line : view::View) -> Unit {
       let _ = clip_timeline_put(line, x=fn() { (w() - line_w) / 2.0 }, y=desktop_tokens::clip_timeline_line_y, w=fn() { line_w }, h=desktop_tokens::clip_timeline_line_h - desktop_tokens::clip_timeline_line_y).height(view::Live::By(fn() { Some(desktop_tokens::clip_timeline_line_h + (b.lanes)() - desktop_tokens::clip_timeline_line_y) })).points(view::Live::Is(false))
       clip_timeline_head_ground(line, round=false)
+      let _ = motion_owns(line, placed=false)
+      let _ = line.ground_drawn(view::Live::By(fn() {
+        let dh = root_dh.shown(line)
+        if dh != 0.0 { view::GroundShape::{ ..view::ground_as_laid, dh } } else { view::ground_as_laid }
+      }))
     })
     let _ = head.box(fn(tag : view::View) -> Unit {
       let _ = clip_timeline_put(tag, x=fn() { 0.0 }, y=0.0, w~, h=desktop_tokens::clip_timeline_tag_h).points(view::Live::Is(false)).center()

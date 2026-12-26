@@ -68,13 +68,16 @@ pub fn TimelineLane::new(
   TimelineLane::{ icon, name, bars, chosen, on_choose, on_put, wave, picture }
 }
 
-///| A lane where it stands: what of it is seen, how many rows it has, and how far down it begins (all followed).
+///| A lane where it stands: what of it is seen, how many rows it has, how far down it begins (all followed), its header slot and its track container.
 struct ClipLane {
   lane : TimelineLane
   nth : Int
   seats : () -> Array[BarSeat]
   rows : () -> Int
   y : () -> Double
+  head : signals::Ref[Option[view::View]]
+  track : signals::Ref[Option[view::View]]
+  track_dy : signals::Ref[Option[motion::NodeWay]]
 }
 
 ///| A bar as it is drawn: as its app has it, how long it is seen (s), its row, and its 1-based place among `of` seated bars.
@@ -124,6 +127,78 @@ fn clip_timeline_seats(bars : Array[TimelineBar], long : Double) -> Array[BarSea
   out
 }
 
+///| How many rows `seats` occupy (`0` when empty).
+fn clip_timeline_seat_rows(seats : Array[BarSeat]) -> Int {
+  let mut n = 0
+  for s in seats { n = n.max(s.row + 1) }
+  n
+}
+
+///| Whether `v` has a reshape card queued in the current act (not yet settled into ways).
+fn clip_timeline_reshape_has_card(v : view::View) -> Bool {
+  if m_reshape_act_peek(v) is Some(act) {
+    for c in act.cards {
+      if c.v.same(v) {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///| Whether `v` or any lane track on this timeline has a reshape motion in flight or queued at `at`.
+fn clip_timeline_lanes_going(v : view::View, laned : Array[ClipLane], at : Double) -> Bool {
+  if m_reshape_node_peek(v) is Some(n) && m_reshape_going(n, at) {
+    return true
+  }
+  if clip_timeline_reshape_has_card(v) {
+    return true
+  }
+  for l in laned {
+    if l.track_dy.v is Some(w) && w.goes_at(at) {
+      return true
+    }
+  }
+  false
+}
+
+///| Vertical reshape offset of lane `l`'s track at `at` (`0.0` when stationary).
+fn clip_timeline_lane_dy_at(l : ClipLane, at : Double) -> Double {
+  match l.track_dy.v {
+    Some(w) => w.value_at(at)
+    None => 0.0
+  }
+}
+
+///| Clipping height delta of lane `l` relative to the next visible lane below it at `at`.
+fn clip_timeline_lane_dh_at(all : Array[ClipLane], l : ClipLane, at : Double) -> Double {
+  let my_dy = clip_timeline_lane_dy_at(l, at)
+  for j in (l.nth + 1)..<all.length() {
+    if (all[j].rows)() > 0 {
+      return clip_timeline_lane_dy_at(all[j], at) - my_dy
+    }
+  }
+  0.0
+}
+
+///| Reactive clipping height delta of lane `l` relative to the next visible lane below it on `on`'s frame.
+fn clip_timeline_lane_dh_shown(all : Array[ClipLane], l : ClipLane, on : view::View) -> Double {
+  let my_dy = match l.track_dy.v {
+    Some(w) => w.shown(on)
+    None => 0.0
+  }
+  for j in (l.nth + 1)..<all.length() {
+    if (all[j].rows)() > 0 {
+      let next_dy = match all[j].track_dy.v {
+        Some(w) => w.shown(on)
+        None => 0.0
+      }
+      return next_dy - my_dy
+    }
+  }
+  0.0
+}
+
 ///| `lanes` on `b`, each under the one before it, and how much taller they make it.
 fn clip_timeline_laned(b : ClipBoard, lanes : Array[TimelineLane]) -> Array[ClipLane] {
   let out : Array[ClipLane] = []
@@ -131,17 +206,13 @@ fn clip_timeline_laned(b : ClipBoard, lanes : Array[TimelineLane]) -> Array[Clip
   let mut above : () -> Double = fn() { 0.0 }
   for nth, lane in lanes {
     let seats = follow_once(fn() { clip_timeline_seats((lane.bars)(), b.long()) })
-    let rows = fn() {
-      let mut n = 0
-      for s in seats() { n = n.max(s.row + 1) }
-      n
-    }
+    let rows = fn() { clip_timeline_seat_rows(seats()) }
     let before = above
-    out.push(ClipLane::{ lane, nth, seats, rows, y: fn() { desktop_tokens::clip_timeline_line_h + before() } })
+    out.push(ClipLane::{ lane, nth, seats, rows, y: fn() { desktop_tokens::clip_timeline_line_h + before() }, head: signals::ref_new(None), track: signals::ref_new(None), track_dy: signals::ref_new(None) })
     above = fn() { before() + rows().to_double() * step }
   }
   b.lanes = above
-  b.bar_ends = fn() {
+  b.bar_ends = fn(at : Double) {
     let ends : Array[(Double, Double, Double, Double)] = []
     if (b.off)() { return ends }
     for l in out {
@@ -150,10 +221,17 @@ fn clip_timeline_laned(b : ClipBoard, lanes : Array[TimelineLane]) -> Array[Clip
         if s.bar.id == id {
           let scale = b.scale.get()
           let wide = clip_timeline_wide(s.long, scale)
-          let y = (l.y)() + s.row.to_double() * step
-          for last in [false, true] {
-            let x = s.bar.at * scale + clip_timeline_bar_end_x(wide, last)
-            ends.push((x, y, x + desktop_tokens::clip_timeline_end_hit, y + desktop_tokens::clip_timeline_lane_h))
+          let dy = clip_timeline_lane_dy_at(l, at)
+          let dh = clip_timeline_lane_dh_at(out, l, at)
+          let track_top = (l.y)() + dy
+          let y0 = track_top + s.row.to_double() * step
+          let y1 = y0 + desktop_tokens::clip_timeline_lane_h
+          let y1 = if dh < -0.5 { y1.min(track_top + ((l.rows)().to_double() * step + dh).max(0.0)) } else { y1 }
+          if y1 > y0 {
+            for last in [false, true] {
+              let x = s.bar.at * scale + clip_timeline_bar_end_x(wide, last)
+              ends.push((x, y0, x + desktop_tokens::clip_timeline_end_hit, y1))
+            }
           }
         }
       }
@@ -197,13 +275,28 @@ fn clip_timeline_bar_carried(bar : TimelineBar, to~ : Double, fps~ : Double, lon
 
 ///| The lane `l` over `content`. `says` tells the whole name of a bar that shows some of it, or nothing.
 #render_thread
-fn clip_timeline_lane(content : view::View, b : ClipBoard, l : ClipLane, says : (view::View, () -> String) -> Unit) -> Unit {
+fn clip_timeline_lane(content : view::View, b : ClipBoard, l : ClipLane, wide : () -> Double, says : (view::View, () -> String) -> Unit) -> Unit {
   let step = desktop_tokens::clip_timeline_lane_h + desktop_tokens::clip_timeline_lane_gap
+  let pad = desktop_tokens::focus_ring_room
   let _ = content.box(fn(track : view::View) -> Unit {
+    l.track.v = Some(track)
+    let _ = motion_owns(track, placed=false)
+    if l.nth > 0 {
+      let track_node = m_reshape_node(track)
+      track_node.moves()
+      l.track_dy.v = Some(track_node.ways[1])
+    }
+    let _ = track.owns(fn() {
+      l.track.v = None
+      l.track_dy.v = None
+    })
     let _ = track
-    .over_logical(view::Live::By(fn() { (Some((l.y)()), None, None, Some(b.lead())) }))
-    .width(view::Live::By(fn() { Some(b.long() * b.scale.get()) }))
-    .height(view::Live::By(fn() { Some((l.rows)().to_double() * step) }))
+    .over_logical(view::Live::By(fn() { (Some((l.y)() - pad), None, None, Some(0.0)) }))
+    .width(view::Live::By(fn() { Some(wide()) }))
+    .height(view::Live::By(fn() {
+      let n = (l.rows)()
+      Some(if n > 0 { n.to_double() * step + pad } else { 0.0 })
+    }))
     .points(view::Live::Is(false))
     let sounds = ClipSounds::{ had: [] }
     // (as the clips': another one chosen or held tells the two it is about, not every bar there is)
@@ -216,6 +309,45 @@ fn clip_timeline_lane(content : view::View, b : ClipBoard, l : ClipLane, says : 
     })
     track.each(l.seats, fn(s : BarSeat) -> String { s.bar.id }, at_once=true, fn(row : view::View, seat : signals::Signal[BarSeat]) -> Unit { clip_timeline_bar(track, row, seat, b, l, picked, held, sounds, says) })
   })
+}
+
+///| Sync each lane header slot with its track's vertical reshape offset and clip upper lanes (header + track) to the
+///| visible top of the next non-empty lane below while that lane glides down.
+#render_thread
+fn clip_timeline_lanes_clip(laned : Array[ClipLane]) -> Unit {
+  for l in laned {
+    if l.nth + 1 < laned.length() && l.track.v is Some(track) {
+      let track_dh = fn() { clip_timeline_lane_dh_shown(laned, l, track) }
+      let clip_track = fn() { track_dh() < -0.5 }
+      let _ = motion_owns(track, placed=false)
+      let _ = track
+      .ground_drawn(view::Live::By(fn() {
+        let dh = track_dh()
+        if dh < -0.5 { view::GroundShape::{ ..view::ground_as_laid, dh } } else { view::ground_as_laid }
+      }))
+      .clips(view::Live::By(clip_track))
+      .bounds_input(view::Live::By(clip_track))
+    }
+    if l.head.v is Some(head) {
+      if l.nth > 0 && l.track_dy.v is Some(dy_way) {
+        let _ = motion_owns(head, placed=true)
+        let _ = head
+        .drawn_off(view::Live::By(fn() { (0.0, dy_way.shown(head)) }))
+        .carries_until(fn() { dy_way.ends_at() })
+      } else if l.nth + 1 < laned.length() {
+        let _ = motion_owns(head, placed=false)
+      }
+      if l.nth + 1 < laned.length() {
+        let head_dh = fn() { clip_timeline_lane_dh_shown(laned, l, head) }
+        let _ = head
+        .ground_drawn(view::Live::By(fn() {
+          let dh = head_dh()
+          if dh < -0.5 { view::GroundShape::{ ..view::ground_as_laid, dh } } else { view::ground_as_laid }
+        }))
+        .clips(view::Live::By(fn() { head_dh() < -0.5 }))
+      }
+    }
+  }
 }
 
 ///| What of `name` is written in `room`: all of it, cut with an ellipsis, where that leaves a character; else as many of its
@@ -307,7 +439,7 @@ fn clip_timeline_bar(track : view::View, row : view::View, seat : signals::Signa
   })
   let _ = row.owns(fn() { if mine(b.hold.untracked()) { b.call_off() } })
   let _ = row
-  .over_logical(view::Live::By(fn() { (Some(place().row.to_double() * (h + desktop_tokens::clip_timeline_lane_gap)), None, None, Some(desktop_tokens::on_pixels(row, start() * b.scale.get()))) }))
+  .over_logical(view::Live::By(fn() { (Some(desktop_tokens::focus_ring_room + place().row.to_double() * (h + desktop_tokens::clip_timeline_lane_gap)), None, None, Some(desktop_tokens::on_pixels(row, b.lead() + start() * b.scale.get()))) }))
   .width(view::Live::By(fn() { Some(wide()) }))
   .height(view::Live::Is(Some(h)))
   .points(view::Live::Is(false))
@@ -413,13 +545,14 @@ fn clip_timeline_bar(track : view::View, row : view::View, seat : signals::Signa
         )
         name.show(fn() { words() != "" }, at_once=true, fn(on : view::View) -> Unit {
           let _ = on
+          .grow(view::Live::By(fn() { if roomy() { 0.0 } else { 1.0 } }))
           .shrink(view::Live::Is(1.0))
           .min_width(view::Live::Is(Some(0.0)))
           .height(view::Live::Is(Some(h)))
           .row(view::Live::Is(true))
           .lines_up(view::Live::Is(Some(view::Along::Middle)))
           .padding_logical(view::Live::By(fn() {
-            if roomy() { (0.0, trail, 0.0, inset) } else { (0.0, 0.0, 0.0, desktop_tokens::clip_timeline_lane_name_tight) }
+            if roomy() { (0.0, trail, 0.0, inset) } else { (0.0, desktop_tokens::clip_timeline_lane_name_tight, 0.0, desktop_tokens::clip_timeline_lane_name_tight) }
           }))
           desktop_tokens::tag_cuts_ctx.provide_is(on, true)
           if lane.wave is Some(_) || lane.picture is Some(_) { clip_timeline_name_ground(on) }
