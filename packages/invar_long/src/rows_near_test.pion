@@ -1097,3 +1097,284 @@ test "rows_near: rows said to be drawn in sight on their way are made wherever t
   }
   t.dispose()
 }
+
+///| Two columns on one page, `lower` with few rows, so that all of them are made while `upper` still makes more: a finger goes
+///| through both, `up` from the end or down from the top. What goes otherwise than the finger, and how many rows of the
+///| upper one came into sight and how many of either were seen on their way. `with`: "cut", over both a third one with all
+///| its rows made in a box that shows two and a half of them; "aside", "shrunk", "clear", "clear rows", "faded", "faded
+///| rows", "flat", "emptied", "emptied across", one there of which nothing is seen though it is laid out; "shut", between
+///| them a third one put away; "turned", the rows of the lower one, all made at once, laid from its last to its first.
+fn rows_near_test_two(real : Double, up~ : Bool, first~ : Double, platform~ : Int, lower~ : Int = 13, with~ : String = "") -> (Array[String], Int, Int) {
+  let sc = view::Scroll::new()
+  sc.put(if up { 99999.0 } else { 0.0 })
+  let t = ui::Tester::tree(fn(root : view::View) {
+    let shut = signals::signal(false)
+    let (thick, apart) = if with == "flat" { (0.0, 31.0) } else { (31.0, 0.0) }
+    let third = fn(v : view::View) {
+      let _ = v.box(fn(col : view::View) {
+        let _ = col.shrink(view::Live::Is(0.0))
+        rows_near(col, fn() { rows_near_test_run(0, 40) }, fn(i) { i }, tall=fn() { fn(_i) { thick } }, gap=fn() { apart }, holds=fn() { rows_near_test_run(0, 40) }, fn(slot, i) {
+          let _ = slot.height(view::Live::Is(Some(thick)))
+          let i = i.untracked()
+          if with == "emptied" || with == "emptied across" {
+            // (it draws nothing itself, and cuts off what it holds)
+            let _ = slot.clips(view::Live::Is(true))
+            if with == "emptied" {
+              let _ = slot.ground_drawn(view::Live::Is(view::GroundShape::{ dx: 0.0, dy: 0.0, dw: 0.0, dh: -thick, corners: None }))
+            } else {
+              let _ = slot.cut_across(view::Live::Is(Some((0.0, 0.0))))
+            }
+            let _ = slot.box(fn(v : view::View) {
+              let _ = v.height(view::Live::Is(Some(thick))).words(view::Live::Is("third \{i}"))
+            })
+          } else if with != "flat" {
+            let _ = slot.words(view::Live::Is("third \{i}"))
+          }
+          if with == "clear rows" {
+            let _ = slot.alpha(view::Live::Is(0.0))
+          }
+          if with == "faded rows" {
+            let _ = slot.group_alpha(view::Live::Is(0.0))
+          }
+        })
+      })
+    }
+    rows_near_test_scrolls(root, sc, fn(p : view::View) {
+      if with == "cut" {
+        let _ = p.box(fn(v : view::View) {
+          let _ = v.shrink(view::Live::Is(0.0)).height(view::Live::Is(Some(80.0))).clips(view::Live::Is(true))
+          third(v)
+        })
+      }
+      // (as tall as it is laid out, but drawn past the side of what scrolls it, as nothing or clear, or its rows of no height)
+      if ["aside", "shrunk", "clear", "clear rows", "faded", "faded rows", "flat", "emptied", "emptied across"].contains(with) {
+        let _ = p.box(fn(shell : view::View) {
+          let _ = shell.shrink(view::Live::Is(0.0)).height(view::Live::Is(Some(80.0)))
+          let _ = shell.box(fn(v : view::View) {
+            let _ = v.shrink(view::Live::Is(0.0)).clips(view::Live::Is(true))
+            if with == "aside" {
+              let _ = v.drawn_off(view::Live::Is((420.0, 0.0)))
+            }
+            if with == "clear" {
+              let _ = v.alpha(view::Live::Is(0.0))
+            }
+            if with == "faded" {
+              let _ = v.group_alpha(view::Live::Is(0.0))
+            }
+            if with == "shrunk" {
+              let _ = v.ground_drawn(view::Live::Is(view::GroundShape::{ dx: 0.0, dy: 0.0, dw: 0.0, dh: -1240.0, corners: None }))
+            }
+            third(v)
+          })
+        })
+      }
+      for of in [("upper", 30), ("lower", lower)] {
+        let (name, n) = of
+        if with == "shut" && name == "lower" {
+          rows_near_test_fold(p, shut, third)
+        }
+        rows_near_test_box(p, "over " + name, fn() { 96.0 })
+        let _ = p.box(fn(col : view::View) {
+          let _ = col.shrink(view::Live::Is(0.0))
+          rows_near(col, fn() { rows_near_test_run(0, n) }, fn(i) { i }, tall=fn() { fn(i) { if i == 0 { first } else { 60.0 } } }, holds=fn() { if with == "turned" && name == "lower" { rows_near_test_run(0, n) } else { [] } }, fn(slot, i) {
+            let i = i.untracked()
+            let _ = slot.height(view::Live::Is(Some(if i == 0 { first } else { real }))).words(view::Live::Is("\{name} \{i}"))
+            if with == "turned" && name == "lower" {
+              let _ = slot.order(view::Live::Is(-i))
+            }
+          })
+        })
+      }
+    })
+  }, w=390.0, h=694.0, platform~)
+  t.motion_unjudged(true)
+  invar_audit::walk_on(t, 3)
+  let places = fn() -> Map[String, Double] {
+    let out : Map[String, Double] = Map::new()
+    for d in t.drawn() {
+      if d.words != "" && !d.words.starts_with("third") && d.y < 694.0 && d.y + d.h > 0.0 {
+        out.set(d.words, d.y)
+      }
+    }
+    out
+  }
+  let (from, by) = if up { (40.0, 24.0) } else { (640.0, -24.0) }
+  let off : Array[String] = []
+  let mut came = 0
+  let mut went = 0
+  for pull in 0..<6 {
+    t.touch(0, 195.0, from)
+    for i in 1..=24 {
+      let was = places()
+      t.advance(16.0)
+      t.touch(1, 195.0, from + by * i.to_double())
+      t.frame(ms=0.0)
+      let now = places()
+      // (the first ones are the finger's way before it takes the page; the last, the page's own end)
+      if i <= 2 || (if up { sc.drawn_now() <= 1.0 } else { sc.most() - sc.drawn_now() <= 1.0 }) {
+        continue
+      }
+      for words in now.keys() {
+        guard now.get(words) is Some(y) else { continue }
+        match was.get(words) {
+          Some(before) => {
+            went = went + 1
+            if (y - before - by).abs() >= 0.5 {
+              off.push("pull \{pull}, step \{i}: \{words} went \{y - before} under a finger that went \{by}")
+            }
+          }
+          None if words.starts_with("upper") => came = came + 1
+          None => ()
+        }
+      }
+    }
+    t.touch(2, 195.0, from + by * 24.0)
+    invar_audit::walk_on(t, 3)
+  }
+  t.dispose()
+  (off, came, went)
+}
+
+test "rows_near: two columns on one page, the lower one with all its rows made: what is seen stays under the finger, up or down, as rows come out taller or shorter than was said" {
+  for platform in [1, 2] {
+    for real in [84.0, 36.0] {
+      for up in [true, false] {
+        for first in [real, 24.0] {
+          let (off, came, went) = rows_near_test_two(real, up~, first~, platform~)
+          let of = "platform \{platform}, rows of \{real} said to be 60, the first \{first}, up \{up}"
+          debug_assert(off.length() == 0, "\{of}: \{off.join("; ")}")
+          debug_assert(came > 4 && went > 100, "\{of}: rows of the upper one that came into sight: \{came}, of \{went} seen on their way")
+        }
+      }
+    }
+  }
+}
+
+test "rows_near: a column with all its rows made names a row that is seen: none its box cuts off, puts away or draws clear, nor one of no height, the first in sight in whatever order they are laid, one taller than the window" {
+  for of in [("cut", 13), ("cut", 26), ("aside", 13), ("aside", 26), ("shrunk", 13), ("shrunk", 26), ("clear", 13), ("clear", 26), ("clear rows", 13), ("clear rows", 26), ("faded", 13), ("faded", 26), ("faded rows", 13), ("faded rows", 26), ("flat", 13), ("flat", 26), ("emptied", 13), ("emptied", 26), ("emptied across", 13), ("emptied across", 26), ("shut", 13), ("turned", 13), ("turned", 26), ("", 1)] {
+    let (with, lower) = of
+    for real in [84.0, 108.0, 36.0] {
+      for up in [true, false] {
+        let first = if lower == 1 { 1500.0 } else { real }
+        let (off, came, went) = rows_near_test_two(real, up~, first~, platform=1, lower~, with~)
+        let of = "with \"\{with}\", \{lower} rows in the lower one, of \{real} said to be 60, up \{up}"
+        debug_assert(off.length() == 0, "\{of}: \{off.join("; ")}")
+        debug_assert(went > 40, "\{of}: \{came} rows of the upper one came into sight, of \{went} seen on their way")
+      }
+    }
+  }
+}
+
+///| Two columns on one page, at `at` down it: a row of the upper one, out of sight, is made and comes out 24 taller than was
+///| said, in one change with the rows of the lower one, all of them made, being `then` (told first where `before`). The
+///| lower one is drawn `off` down from where it is laid out, `small` of its size, what scrolls them both `pane` down. `third`:
+///| a column of which one row is laid out beside the lower one, over the first of its that begins in sight: "late", drawn
+///| 70 further down; "tucked", all of it under what covers the top. How far a row of the lower one that is seen went.
+fn rows_near_test_beside(at : Double, seen~ : Int, then~ : Array[Int], before~ : Bool = true, off~ : Double = 0.0, small~ : Double = 1.0, pane~ : Double = 0.0, third~ : String = "") -> Double {
+  let sc = view::Scroll::new()
+  let rows = signals::signal_ref(rows_near_test_run(1, 7))
+  let keeps = signals::signal_ref(rows_near_test_run(0, 0))
+  let slots : Map[Int, view::View] = Map::new()
+  let upper : Map[Int, Bool] = Map::new()
+  let t = ui::Tester::tree(fn(root : view::View) {
+    let scrolls = fn(build : (view::View) -> Unit) {
+      let _ = root.box(fn(area : view::View) {
+        let _ = area.width(view::Live::Is(Some(300.0))).height(view::Live::Is(Some(160.0))).drawn_off(view::Live::Is((0.0, pane)))
+        let _ = ui::scroll_box(area, scroll=sc, build)
+      })
+    }
+    scrolls(fn(p : view::View) {
+      if third != "" {
+        let _ = p.box(fn(shell : view::View) {
+          let _ = shell.shrink(view::Live::Is(0.0)).height(view::Live::Is(Some(0.0)))
+          let _ = shell.box(fn(col : view::View) {
+            let _ = col.shrink(view::Live::Is(0.0)).width(view::Live::Is(Some(90.0))).offset(view::Live::Is((200.0, at + 5.0)))
+            if third == "late" {
+              let _ = col.drawn_off(view::Live::Is((0.0, 70.0)))
+            }
+            rows_near(col, fn() { [0, 1] }, fn(i) { i }, tall=fn() { fn(i) { if i == 0 { 5.0 } else { 31.0 } } }, holds=fn() { [0, 1] }, fn(slot, i) {
+              if i.untracked() == 0 {
+                // (nothing covers this one, but it is clear)
+                let _ = slot.height(view::Live::Is(Some(5.0))).alpha(view::Live::Is(0.0))
+                return
+              }
+              let _ = slot.height(view::Live::Is(Some(31.0))).words(view::Live::Is("third"))
+              if third == "tucked" {
+                sc.tucks(slot, fn() { 60.0 }, kept=fn() { false })
+              }
+            })
+          })
+        })
+      }
+      let _ = p.box(fn(col : view::View) {
+        let _ = col.shrink(view::Live::Is(0.0))
+        rows_near(col, fn() { rows_near_test_run(0, 120) }, fn(i) { i }, tall=fn() { fn(_i) { 60.0 } }, holds=fn() { keeps.get() }, fn(slot, i) {
+          let i = i.untracked()
+          upper.set(i, true)
+          let _ = slot.height(view::Live::Is(Some(if i == 33 { 84.0 } else { 60.0 }))).words(view::Live::Is("upper \{i}"))
+        })
+      })
+      let _ = p.box(fn(col : view::View) {
+        let _ = col.shrink(view::Live::Is(0.0)).clips(view::Live::Is(true)).scale(view::Live::Is(small)).drawn_off(view::Live::Is((0.0, off)))
+        // (row 0 takes no room: only what comes out taller in the other column could move the others)
+        rows_near(col, fn() { rows.get() }, fn(i) { i }, tall=fn() { fn(i) { if i == 0 { 0.0 } else { 60.0 } } }, holds=fn() { rows.get() }, fn(slot, i) {
+          let i = i.untracked()
+          slots.set(i, slot)
+          let _ = slot.height(view::Live::Is(Some(if i == 0 { 0.0 } else { 60.0 })))
+          if i != 0 {
+            let _ = slot.words(view::Live::Is("lower \{i}"))
+          }
+        })
+      })
+      rows_near_test_box(p, "under", fn() { 700.0 })
+    })
+  }, w=300.0, h=160.0 + pane)
+  t.motion_unjudged(true)
+  invar_audit::walk_on(t, 3)
+  sc.put(at)
+  invar_audit::walk_on(t, 3)
+  guard slots.get(seen) is Some(mark) else { panic("no row \{seen}") }
+  let drawn = fn() -> Double {
+    guard mark.tree.drawn_bounds(mark.id(), drawn=true) is Some((_, y, _, h)) else { panic("row \{seen} is not drawn") }
+    let (_, top, _, foot) = mark.tree.draw_clip_bounds(mark.id())
+    if y >= foot.min(160.0 + pane) || y + h <= top.max(0.0) { panic("row \{seen} is not seen: \{y}, \{h} tall, in \{top} to \{foot}") }
+    y
+  }
+  let was = drawn()
+  if upper.contains(33) { panic("the taller one is made already") }
+  signals::batch(fn() {
+    if before { rows.set(then) }
+    keeps.set([33])
+    if !before { rows.set(then) }
+  })
+  invar_audit::walk_on(t, 3)
+  if !upper.contains(33) { panic("the taller one is not made") }
+  let went = drawn() - was
+  t.dispose()
+  went
+}
+
+test "rows_near: a column with all its rows made holds its place as rows of its own come in the same change as another's do, wherever among its own they come" {
+  for of in [("first", [0, 1, 2, 3, 4, 5, 6]), ("last", [1, 2, 3, 4, 5, 6, 0]), ("between", [1, 2, 3, 0, 4, 5, 6]), ("none", [1, 2, 3, 4, 5, 6])] {
+    let (put, then) = of
+    for before in [true, false] {
+      let went = rows_near_test_beside(7245.0, seen=2, then~, before~)
+      debug_assert(went.abs() < 0.1, "the one that comes \{put}, told first \{before}: went \{went}")
+    }
+  }
+}
+
+test "rows_near: a column with all its rows made holds its place where it is drawn elsewhere than it is laid out, or smaller" {
+  for of in [(7200.0, 1, 100.0, 1.0, 0.0), (7245.0, 2, 0.0, 1.0, 0.0), (7245.0, 2, 0.0, 1.0, 180.0), (7245.0, 2, 0.0, 1.0, 60.0), (7380.0, 4, 0.0, 0.1, 0.0), (7380.0, 4, 0.0, 0.05, 0.0), (7380.0, 4, 0.0, 0.5, 0.0)] {
+    let (at, seen, off, small, pane) = of
+    let went = rows_near_test_beside(at, seen~, then=[1, 2, 3, 4, 5, 6], off~, small~, pane~)
+    debug_assert(went.abs() < 0.1, "at \{at}, drawn \{off} down, \{small} of its size, what scrolls it \{pane} down: went \{went}")
+  }
+}
+
+test "rows_near: of two columns with all their rows made the one is held of which a row is seen first, as they are drawn: not one drawn further down than it is laid out, nor one of which that row alone is under what covers the top" {
+  for third in ["late", "tucked"] {
+    let went = rows_near_test_beside(7245.0, seen=2, then=[1, 2, 3, 4, 5, 6], third~)
+    debug_assert(went.abs() < 0.1, "with a third one \{third}: went \{went}")
+  }
+}
