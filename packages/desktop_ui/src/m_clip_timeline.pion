@@ -85,8 +85,8 @@ struct ClipBoard {
   on_trimming : (Option[TimelineFrame]) -> Unit
   // (how much taller the lanes make it)
   mut lanes : () -> Double
-  // (where the ends of the bars chosen there are taken hold of, from the film's beginning and the timeline's top: x0, y0, x1, y1)
-  mut bar_ends : () -> Array[(Double, Double, Double, Double)]
+  // (where the ends of the bars chosen there are taken hold of at moment `at`, from the film's beginning and the timeline's top: x0, y0, x1, y1)
+  mut bar_ends : (Double) -> Array[(Double, Double, Double, Double)]
   // (what of a lane the hand holds: brought to so many seconds along the film, let go of, called off)
   mut bar_to : (Double) -> Unit
   mut bar_down : () -> Unit
@@ -292,6 +292,15 @@ fn ClipBoard::film_drawn(self : ClipBoard) -> (Double, Double) {
     }
     _ => (0.0, long)
   }
+}
+
+///| Whether any clip or film way on this timeline is still in flight at `at`.
+fn ClipBoard::any_going(self : ClipBoard, at : Double) -> Bool {
+  if self.film_from.goes_at(at) || self.film_to.goes_at(at) || self.head.goes_at(at) { return true }
+  for k in self.ways.keys() {
+    if self.ways.get(k) is Some(w) && (w.x.goes_at(at) || w.first.goes_at(at) || w.last.goes_at(at)) { return true }
+  }
+  false
 }
 
 ///| Every clip but what the hand holds off to where it stands now, from where it is drawn.

@@ -921,3 +921,1428 @@ test "clip timeline lane: TimelineBar label separates screen-reader name from di
   assert_eq(clip_timeline_test_focus(t), "End of 马赛克")
   t.dispose()
 }
+
+///|
+test "clip timeline lane: narrow wave and picture bars keep symmetric tag padding at 320px" {
+  let s = clip_lane_test_of()
+  s.film.clips.set([TimelineClip::new("a", "Clip", from=0.0, to=12.0, whole=12.0)])
+  s.music.set([TimelineBar::new("m", "ambient.wav", at=1.0, from=0.0, to=4.0, whole=12.0)])
+  s.words.set([])
+  let pics = signals::signal([TimelineBar::new("p", "bridge.mp4", at=2.0, from=0.0, to=4.0, whole=12.0)])
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let f = s.film
+    let _ = ClipTimeline(
+      p,
+      clips=fn() { f.clips.get() },
+      at=fn() { f.at.get() },
+      on_seek=fn(x) { f.at.set(x) },
+      chosen=fn() { "" },
+      on_choose=fn(_id) { () },
+      on_trim=fn(_id, _from, _to) { () },
+      on_move=fn(_id, _to) { () },
+      zoom=fn() { f.zoom.get() },
+      on_zoom=fn(z) { f.zoom.set(z) },
+      picture=fn(_id, _moment) { "" },
+      lanes=[
+        clip_lane_test_lane(s, s.music, "Music", true),
+        TimelineLane::new(
+          icon=invar_icons::film(),
+          name=fn() { "Pics" },
+          bars=fn() { pics.get() },
+          chosen=fn() { s.on.get() },
+          on_choose=fn(id) { s.on.set(id) },
+          on_put=fn(_bar) { () },
+          picture=fn(_id, _moment) { "" },
+        ),
+      ],
+      disabled=fn() { f.off.get() },
+    )
+  })
+  t.resize(320.0, 600.0)
+  let _ = t.frames(3)
+  let faults = desktop_audit::desktop_native_faults(t)
+  debug_assert(faults.is_empty(), "w=320 wave/picture narrow bar faults: \{faults.join(" | ")}")
+  guard t.drawn_by_name("ambient.wav", role=view::Role::Button) is Some(m_btn) else { abort("missing ambient.wav") }
+  guard t.drawn_by_name("bridge.mp4", role=view::Role::Button) is Some(p_btn) else { abort("missing bridge.mp4") }
+  debug_assert(m_btn.w >= 24.0 && !clip_timeline_bar_roomy(m_btn.w), "expected tight wave bar width: \{m_btn.w}")
+  debug_assert(p_btn.w >= 24.0 && !clip_timeline_bar_roomy(p_btn.w), "expected tight picture bar width: \{p_btn.w}")
+  t.dispose()
+}
+
+///|
+test "clip timeline lane: bottom-anchored timeline glides smoothly when lanes come and go" {
+  let s = clip_lane_test_of()
+  s.music.set([])
+  s.words.set([])
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let f = s.film
+    let _ = p.box(fn(board : view::View) -> Unit {
+      let _ = board.fill()
+      let _ = board.box(fn(stage : view::View) -> Unit {
+        let _ = stage.fill()
+        let _ = Button(stage, label=fn() { "Toggle lane" }, on_press=fn() {
+          view::transition(fn() {
+            if s.words.untracked().is_empty() {
+              s.words.set([TimelineBar::new("t", "Title", at=2.0, to=8.0)])
+            } else {
+              s.words.set([])
+            }
+          })
+        })
+      })
+      let _ = board.box(fn(dock : view::View) -> Unit {
+        let _ = dock.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+        let _ = ClipTimeline(
+          dock,
+          clips=fn() { f.clips.get() },
+          at=fn() { f.at.get() },
+          on_seek=fn(x) { f.at.set(x) },
+          chosen=fn() { "" },
+          on_choose=fn(_id) { () },
+          on_trim=fn(_id, _from, _to) { () },
+          on_move=fn(_id, _to) { () },
+          zoom=fn() { f.zoom.get() },
+          on_zoom=fn(z) { f.zoom.set(z) },
+          picture=fn(_id, _moment) { "" },
+          lanes=[clip_lane_test_lane(s, s.words, "Words", false)],
+          disabled=fn() { f.off.get() },
+        )
+      })
+    })
+  })
+  let _ = t.frames(3)
+  let step = desktop_tokens::clip_timeline_lane_h + desktop_tokens::clip_timeline_lane_gap
+  let clip_y = fn() -> Double {
+    match t.drawn_by_name("Fjord", role=view::Role::Button) {
+      Some(d) => d.y
+      None => abort("no Fjord clip")
+    }
+  }
+  let y0 = clip_y()
+  let btn = match t.drawn_by_name("Toggle lane", role=view::Role::Button) {
+    Some(d) => d
+    None => abort("no Toggle lane button")
+  }
+  let (laid_grow, xs_grow) = m_reshape_test_frames(t, fn() { t.tap(btn.x + btn.w / 2.0, btn.y + btn.h / 2.0) }, clip_y)
+  debug_assert(m_reshape_test_went(xs_grow, y0), "expected smooth glide up: y0=\{y0}, mid=\{xs_grow[1]}, end=\{xs_grow[xs_grow.length() - 1]}")
+  for i = 1; i < laid_grow.length(); i = i + 1 {
+    assert_eq(laid_grow[i], 0)
+  }
+  clip_timeline_test_near(clip_y(), y0 - step, tol=0.5)
+  assert_eq(test_support_idle(t), 0)
+  assert_eq(desktop_audit::desktop_native_faults(t), [])
+  let y1 = clip_y()
+  let (laid_shrink, xs_shrink) = m_reshape_test_frames(t, fn() { t.tap(btn.x + btn.w / 2.0, btn.y + btn.h / 2.0) }, clip_y)
+  debug_assert(m_reshape_test_went(xs_shrink, y1), "expected smooth glide down: y1=\{y1}, mid=\{xs_shrink[1]}, end=\{xs_shrink[xs_shrink.length() - 1]}")
+  for i = 1; i < laid_shrink.length(); i = i + 1 {
+    assert_eq(laid_shrink[i], 0)
+  }
+  clip_timeline_test_near(clip_y(), y0, tol=0.5)
+  assert_eq(test_support_idle(t), 0)
+  assert_eq(desktop_audit::desktop_native_faults(t), [])
+  t.dispose()
+}
+
+///|
+test "clip timeline lane: bottom-anchored timeline glides when a lane appears while a clip is settling" {
+  let s = clip_lane_test_of()
+  s.music.set([])
+  s.words.set([])
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let f = s.film
+    let _ = p.box(fn(board : view::View) -> Unit {
+      let _ = board.fill()
+      let _ = board.box(fn(stage : view::View) -> Unit {
+        let _ = stage.fill()
+        let _ = Button(stage, label=fn() { "Drop first" }, on_press=fn() {
+          let cur = f.clips.untracked()
+          if cur.length() > 1 { f.clips.set([cur[1]]) }
+        })
+        let _ = Button(stage, label=fn() { "Add lane" }, on_press=fn() {
+          s.words.set([TimelineBar::new("t", "Title", at=1.0, to=4.0)])
+        })
+      })
+      let _ = board.box(fn(dock : view::View) -> Unit {
+        let _ = dock.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+        let _ = ClipTimeline(
+          dock,
+          clips=fn() { f.clips.get() },
+          at=fn() { f.at.get() },
+          on_seek=fn(x) { f.at.set(x) },
+          chosen=fn() { "" },
+          on_choose=fn(_id) { () },
+          on_trim=fn(_id, _from, _to) { () },
+          on_move=fn(_id, _to) { () },
+          zoom=fn() { f.zoom.get() },
+          on_zoom=fn(z) { f.zoom.set(z) },
+          picture=fn(_id, _moment) { "" },
+          lanes=[clip_lane_test_lane(s, s.words, "Words", false)],
+          disabled=fn() { f.off.get() },
+        )
+      })
+    })
+  })
+  let _ = t.frames(3)
+  let step = desktop_tokens::clip_timeline_lane_h + desktop_tokens::clip_timeline_lane_gap
+  let second_y = fn() -> Double {
+    match t.drawn_by_name("Coast", role=view::Role::Button) {
+      Some(d) => d.y
+      None => abort("no Coast clip")
+    }
+  }
+  let y0 = second_y()
+  guard t.drawn_by_name("Drop first", role=view::Role::Button) is Some(drop_btn) else { abort("no Drop first button") }
+  guard t.drawn_by_name("Add lane", role=view::Role::Button) is Some(add_btn) else { abort("no Add lane button") }
+  t.tap(drop_btn.x + drop_btn.w / 2.0, drop_btn.y + drop_btn.h / 2.0)
+  let _ = t.frames(2)
+  let (laid_grow, xs_grow) = m_reshape_test_frames(t, fn() { t.tap(add_btn.x + add_btn.w / 2.0, add_btn.y + add_btn.h / 2.0) }, second_y)
+  debug_assert(m_reshape_test_went(xs_grow, y0), "expected smooth glide up while clip settles: y0=\{y0}, mid=\{xs_grow[1]}, end=\{xs_grow[xs_grow.length() - 1]}")
+  for i = 1; i < laid_grow.length(); i = i + 1 {
+    assert_eq(laid_grow[i], 0)
+  }
+  clip_timeline_test_near(second_y(), y0 - step, tol=0.5)
+  assert_eq(test_support_idle(t), 0)
+  assert_eq(desktop_audit::desktop_native_faults(t), [])
+  t.dispose()
+}
+
+///|
+test "clip timeline lane: mid-flight lane reversals and non-transition removals glide steadily" {
+  let s = clip_lane_test_of()
+  s.music.set([])
+  s.words.set([])
+  let root : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let f = s.film
+    let _ = p.box(fn(board : view::View) -> Unit {
+      let _ = board.fill()
+      let _ = board.box(fn(stage : view::View) -> Unit {
+        let _ = stage.fill()
+        let _ = Button(stage, label=fn() { "Toggle lane" }, on_press=fn() {
+          view::transition(fn() {
+            if s.words.untracked().is_empty() {
+              s.words.set([TimelineBar::new("t", "Title", at=2.0, to=8.0)])
+            } else {
+              s.words.set([])
+            }
+          })
+        })
+      })
+      let _ = board.box(fn(dock : view::View) -> Unit {
+        let _ = dock.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+        root.v = Some(ClipTimeline(
+          dock,
+          clips=fn() { f.clips.get() },
+          at=fn() { f.at.get() },
+          on_seek=fn(x) { f.at.set(x) },
+          chosen=fn() { "" },
+          on_choose=fn(_id) { () },
+          on_trim=fn(_id, _from, _to) { () },
+          on_move=fn(_id, _to) { () },
+          zoom=fn() { f.zoom.get() },
+          on_zoom=fn(z) { f.zoom.set(z) },
+          picture=fn(_id, _moment) { "" },
+          lanes=[clip_lane_test_lane(s, s.words, "Words", false)],
+          disabled=fn() { f.off.get() },
+        ))
+      })
+    })
+  })
+  let r = test_support_node(root)
+  let _ = t.frames(3)
+  let y0 = test_support_grounded(test_support_drawn(t, r)).y
+  guard t.drawn_by_name("Toggle lane", role=view::Role::Button) is Some(btn) else { abort("no Toggle lane button") }
+  let click = fn() { t.tap(btn.x + btn.w / 2.0, btn.y + btn.h / 2.0) }
+  let step = desktop_tokens::clip_timeline_lane_h + desktop_tokens::clip_timeline_lane_gap
+  for gap in [1, 6] {
+    click()
+    for _ in 0..<gap { let _ = t.frame_as_host() }
+    click()
+    for _ in 0..<90 { let _ = t.frame_as_host() }
+    clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0, tol=0.5)
+    assert_eq(test_support_idle(t), 0)
+  }
+  for gap in [3, 4, 8] {
+    click()
+    for _ in 0..<gap { let _ = t.frame_as_host() }
+    click()
+    let _ = t.frame_as_host()
+    click()
+    for _ in 0..<120 { let _ = t.frame_as_host() }
+    clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0 - step, tol=0.5)
+    assert_eq(test_support_idle(t), 0)
+    click()
+    for _ in 0..<90 { let _ = t.frame_as_host() }
+    clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0, tol=0.5)
+    assert_eq(test_support_idle(t), 0)
+  }
+  for gaps in [(3, 2), (3, 3), (6, 4), (10, 7)] {
+    let (g1, g2) = gaps
+    view::transition(fn() { s.words.set([TimelineBar::new("t", "Title", at=2.0, to=8.0)]) })
+    for _ in 0..<g1 { let _ = t.frame_as_host() }
+    view::transition(fn() { s.words.set([]) })
+    for _ in 0..<g2 { let _ = t.frame_as_host() }
+    view::transition(fn() { s.words.set([TimelineBar::new("t", "Title", at=2.0, to=8.0)]) })
+    for _ in 0..<90 { let _ = t.frame_as_host() }
+    clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0 - step, tol=0.5)
+    assert_eq(test_support_idle(t), 0)
+    view::transition(fn() { s.words.set([]) })
+    for _ in 0..<90 { let _ = t.frame_as_host() }
+    clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0, tol=0.5)
+    assert_eq(test_support_idle(t), 0)
+  }
+  let two_bars = [TimelineBar::new("t", "Title", at=2.0, to=8.0), TimelineBar::new("u", "More", at=3.0, to=6.0)]
+  let three_bars = [TimelineBar::new("t", "Title", at=2.0, to=8.0), TimelineBar::new("u", "More", at=3.0, to=6.0), TimelineBar::new("v", "Last", at=2.0, to=6.0)]
+  view::transition(fn() { s.words.set(three_bars) })
+  for _ in 0..<3 { let _ = t.frame_as_host() }
+  view::transition(fn() { s.words.set([]) })
+  for _ in 0..<3 { let _ = t.frame_as_host() }
+  view::transition(fn() { s.words.set(two_bars) })
+  for _ in 0..<90 { let _ = t.frame_as_host() }
+  clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0 - 2.0 * step, tol=0.5)
+  assert_eq(test_support_idle(t), 0)
+  view::transition(fn() { s.words.set([]) })
+  for _ in 0..<90 { let _ = t.frame_as_host() }
+  clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0, tol=0.5)
+  assert_eq(test_support_idle(t), 0)
+  for i in 0..<8 {
+    view::transition(fn() { if i % 2 == 0 { s.words.set([TimelineBar::new("t", "Title", at=2.0, to=8.0)]) } else { s.words.set([]) } })
+    for _ in 0..<3 { let _ = t.frame_as_host() }
+  }
+  for _ in 0..<90 { let _ = t.frame_as_host() }
+  clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0, tol=0.5)
+  assert_eq(test_support_idle(t), 0)
+  click()
+  for _ in 0..<3 { let _ = t.frame_as_host() }
+  s.words.set([])
+  for _ in 0..<90 {
+    if t.frame_as_host() {
+      let y = test_support_grounded(test_support_drawn(t, r)).y
+      debug_assert(y <= y0 + 0.5, "non-transition mid-flight removal overshot resting y0: y=\{y} y0=\{y0}")
+    }
+  }
+  clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0, tol=0.5)
+  assert_eq(test_support_idle(t), 0)
+  s.words.set([TimelineBar::new("t", "Title", at=2.0, to=8.0)])
+  let _ = t.frame_as_host()
+  clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0 - step, tol=0.5)
+  s.words.set([])
+  let _ = t.frame_as_host()
+  clip_timeline_test_near(test_support_grounded(test_support_drawn(t, r)).y, y0, tol=0.5)
+  assert_eq(test_support_idle(t), 0)
+  assert_eq(desktop_audit::desktop_native_faults(t), [])
+  t.dispose()
+}
+
+///|
+test "clip timeline: live bar updates and deletes stay authoritative during rapid lane height reversals" {
+  for spec in [(false, 2.0, 9.0), (false, 12.0, 9.0), (false, 12.0, 10.0), (true, 12.0, 9.0)] {
+    let (deleted, fresh_at, fresh_to) = spec
+    let s = clip_lane_test_of()
+    s.music.set([])
+    s.words.set([])
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let f = s.film
+      let _ = p.box(fn(board : view::View) -> Unit {
+        let _ = board.fill()
+        let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+        let _ = board.box(fn(dock : view::View) -> Unit {
+          let _ = dock.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+          let _ = ClipTimeline(
+            dock,
+            clips=fn() { f.clips.get() },
+            at=fn() { f.at.get() },
+            on_seek=fn(x) { f.at.set(x) },
+            chosen=fn() { "" },
+            on_choose=fn(_id) { () },
+            on_trim=fn(_id, _from, _to) { () },
+            on_move=fn(_id, _to) { () },
+            zoom=fn() { f.zoom.get() },
+            on_zoom=fn(z) { f.zoom.set(z) },
+            picture=fn(_id, _moment) { "" },
+            lanes=[clip_lane_test_lane(s, s.words, "Words", false)],
+            disabled=fn() { f.off.get() },
+          )
+        })
+      })
+    })
+    let _ = t.frames(3)
+    s.film.takes.v = true
+    let first = TimelineBar::new("t", "Old", at=2.0, to=8.0)
+    let more = TimelineBar::new("u", "More", at=3.0, to=8.0)
+    view::transition(fn() { s.words.set([first, more]) })
+    for _ in 0..<3 { let _ = t.frame_as_host() }
+    view::transition(fn() { s.words.set([first]) })
+    for _ in 0..<3 { let _ = t.frame_as_host() }
+    let now = TimelineBar::new(if deleted { "n" } else { "t" }, "New", at=fresh_at, from=1.0, to=fresh_to)
+    let last = TimelineBar::new("v", "Last", at=fresh_at + 1.0, to=8.0)
+    view::transition(fn() { s.words.set([now, last]) })
+    let _ = t.frame_as_host()
+    t.drag(291.0, 738.0, 371.0, 738.0, steps=2)
+    for _ in 0..<90 { let _ = t.frame_as_host() }
+    assert_eq(test_support_idle(t), 0)
+    let got = s.words.untracked()[0]
+    debug_assert(got.name == "New" && got.from == 1.0 && got.to == fresh_to, "stale overwrite: got=\{got.name} \{clip_lane_test_said(got)} calls=\{s.told.v.join(",")}")
+    debug_assert(!deleted || s.told.v.is_empty(), "deleted bar still fired callbacks: \{s.told.v.join(",")}")
+    assert_true(t.drawn_by_name("New", role=view::Role::Button) is Some(_))
+    assert_true(t.drawn_by_name("Old", role=view::Role::Button) is None)
+    assert_eq(desktop_audit::desktop_native_faults(t), [])
+    t.dispose()
+  }
+}
+
+///|
+test "clip timeline lane: programmatic playhead seek during a lane height glide stays steady" {
+  let s = clip_lane_test_of()
+  s.music.set([])
+  s.words.set([TimelineBar::new("t1", "First", at=2.0, to=8.0), TimelineBar::new("t2", "Second", at=2.0, to=8.0)])
+  s.film.at.set(4.0)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let f = s.film
+    let _ = p.box(fn(board : view::View) -> Unit {
+      let _ = board.fill()
+      let _ = board.box(fn(stage : view::View) -> Unit {
+        let _ = stage.fill()
+        let _ = Button(stage, label=fn() { "Drop second" }, on_press=fn() {
+          view::transition(fn() { s.words.set([TimelineBar::new("t1", "First", at=2.0, to=8.0)]) })
+        })
+      })
+      let _ = board.box(fn(dock : view::View) -> Unit {
+        let _ = dock.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+        let _ = ClipTimeline(
+          dock,
+          clips=fn() { f.clips.get() },
+          at=fn() { f.at.get() },
+          on_seek=fn(x) { f.at.set(x) },
+          chosen=fn() { "" },
+          on_choose=fn(_id) { () },
+          on_trim=fn(_id, _from, _to) { () },
+          on_move=fn(_id, _to) { () },
+          zoom=fn() { f.zoom.get() },
+          on_zoom=fn(z) { f.zoom.set(z) },
+          picture=fn(_id, _moment) { "" },
+          lanes=[clip_lane_test_lane(s, s.words, "Words", false)],
+          disabled=fn() { f.off.get() },
+        )
+      })
+    })
+  })
+  let _ = t.frames(4)
+  guard t.drawn_by_name("Drop second", role=view::Role::Button) is Some(btn) else { abort("missing Drop second") }
+  t.tap(btn.x + btn.w / 2.0, btn.y + btn.h / 2.0)
+  let _ = t.frames(6)
+  s.film.at.set(12.0)
+  for _ in 0..<90 { let _ = t.frame_as_host() }
+  assert_eq(desktop_audit::desktop_native_faults(t), [])
+  assert_eq(test_support_idle(t), 0)
+  t.dispose()
+}
+
+///|
+test "clip timeline lane: playhead stem clip and drag zone stay aligned during multi-row lane glides" {
+  let three = [
+    TimelineBar::new("t", "First", at=2.0, to=8.0),
+    TimelineBar::new("u", "Second", at=3.0, to=8.0),
+    TimelineBar::new("v", "Third", at=4.0, to=8.0),
+  ]
+  for cfg in [(true, -8.0, 120.0), (true, -20.0, 120.0), (true, -8.0, 60.0), (false, 8.0, 120.0), (false, 8.0, 60.0)] {
+    let (shrink, step, hz) = cfg
+    let s = clip_lane_test_of()
+    s.music.set([])
+    s.words.set(if shrink { three } else { [] })
+    s.film.at.set(15.0)
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let f = s.film
+      let _ = p.box(fn(board : view::View) -> Unit {
+        let _ = board.fill()
+        let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+        let _ = board.box(fn(dock : view::View) -> Unit {
+          let _ = dock.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+          let _ = ClipTimeline(
+            dock,
+            clips=fn() { f.clips.get() },
+            at=fn() { f.at.get() },
+            on_seek=fn(x) { f.at.set(x) },
+            chosen=fn() { "" },
+            on_choose=fn(_id) { () },
+            on_trim=fn(_id, _from, _to) { () },
+            on_move=fn(_id, _to) { () },
+            zoom=fn() { f.zoom.get() },
+            on_zoom=fn(z) { f.zoom.set(z) },
+            picture=fn(_id, _moment) { "" },
+            lanes=[clip_lane_test_lane(s, s.words, "Words", false)],
+            disabled=fn() { f.off.get() },
+          )
+        })
+      })
+    })
+    t.set_scale(3.0)
+    let _ = t.frames(4)
+    t.set_frame_period(1000.0 / hz)
+    view::transition(fn() { s.words.set(if shrink { [] } else { three }) })
+    for _ in 0..<(if hz > 100.0 { 5 } else { 2 }) { let _ = t.frame_as_host() }
+    let mut stem : Option[view::Drawn] = None
+    for d in t.drawn() {
+      if (d.w - desktop_tokens::clip_timeline_line_w).abs() < 0.05 && d.h > 130.0 {
+        stem = Some(test_support_grounded(d))
+        break
+      }
+    }
+    guard stem is Some(line) else { abort("missing playhead stem") }
+    let cut = test_support_seen_to(t, line)
+    // Port clip must not truncate the playhead stem during the glide.
+    debug_assert((cut - (line.y + line.h)).abs() < 1.0, "stem clipped short: shrink=\{shrink} hz=\{hz} line_end=\{line.y + line.h} cut=\{cut}")
+    let x = line.x + 0.75
+    let y = cut + step
+    let before = s.film.at.untracked()
+    t.drag(x, y, x + 48.0, y, steps=3)
+    let until = t.time() + 1450.0
+    while t.time() < until { let _ = t.frame_as_host() }
+    let after = s.film.at.untracked()
+    assert_eq(test_support_idle(t), 0)
+    let expect_scrub = step < 0.0
+    debug_assert(if expect_scrub { after > before + 1.0 } else { after == before }, "stem drag mismatch: shrink=\{shrink} hz=\{hz} step=\{step} at=\{before}->\{after} line_end=\{line.y + line.h} cut=\{cut}")
+    t.dispose()
+  }
+}
+
+///|
+test "clip timeline lane: multi-lane rapid reversals keep lanes disjoint, row-1 trim priority, and reduced motion steady" {
+  let b1 = TimelineBar::new("m1", "Verse", at=2.0, to=9.0)
+  let b2 = TimelineBar::new("m2", "Chorus", at=2.0, to=9.0)
+  let w1 = TimelineBar::new("w1", "Caption", at=2.0, to=9.0)
+  for cfg in [(true, 60.0), (true, 120.0), (false, 60.0), (false, 120.0)] {
+    let (dock_bottom, hz) = cfg
+    let s = clip_lane_test_of()
+    s.music.set([b1])
+    s.words.set([w1])
+    s.film.at.set(9.0)
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let f = s.film
+      let _ = p.box(fn(board : view::View) -> Unit {
+        let _ = board.fill()
+        if dock_bottom {
+          let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+        }
+        let _ = board.box(fn(dock : view::View) -> Unit {
+          let _ = dock.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+          let _ = ClipTimeline(
+            dock,
+            clips=fn() { f.clips.get() },
+            at=fn() { f.at.get() },
+            on_seek=fn(x) { f.at.set(x) },
+            chosen=fn() { f.chosen.get() },
+            on_choose=fn(id) { f.chosen.set(id) },
+            on_trim=fn(_id, _from, _to) { () },
+            on_move=fn(_id, _to) { () },
+            zoom=fn() { f.zoom.get() },
+            on_zoom=fn(z) { f.zoom.set(z) },
+            picture=fn(_id, _moment) { "" },
+            lanes=[
+              clip_lane_test_lane(s, s.music, "Music", true),
+              clip_lane_test_lane(s, s.words, "Words", false),
+            ],
+            disabled=fn() { f.off.get() },
+          )
+        })
+        if !dock_bottom {
+          let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+        }
+      })
+    })
+    let _ = t.frames(4)
+    t.set_frame_period(1000.0 / hz)
+    s.film.takes.v = true
+    s.film.chosen.set("m2")
+    let gap = if hz > 100.0 { 4 } else { 2 }
+    // Rapid 1 -> 2 -> 1 -> 2 reversals while lane 1 ("Words") sits below lane 0 ("Music").
+    view::transition(fn() { s.music.set([b1, b2]) })
+    for _ in 0..<gap { let _ = t.frame_as_host() }
+    view::transition(fn() { s.music.set([b1]) })
+    for _ in 0..<gap { let _ = t.frame_as_host() }
+    view::transition(fn() { s.music.set([b1, b2]) })
+    let _ = t.frame_as_host()
+    guard t.drawn_by_name("Chorus", role=view::Role::Button) is Some(c_bar) else { abort("missing Chorus bar after reversal") }
+    guard t.drawn_by_name("Caption", role=view::Role::Button) is Some(w_bar) else { abort("missing Caption bar after reversal") }
+    let cg0 = test_support_grounded(c_bar)
+    let wg0 = test_support_grounded(w_bar)
+    let c_cut0 = test_support_seen_to(t, c_bar)
+    debug_assert(c_cut0 <= wg0.y + 0.5, "lane 0 row 1 overlapped lane 1: dock=\{dock_bottom} hz=\{hz} chorus_cut=\{c_cut0} caption_top=\{wg0.y}")
+    // Wait until Chorus has a few points of visible opening, keeping it clipped strictly above Caption on every frame.
+    let mut cg = cg0
+    let mut c_cut = c_cut0
+    for _ in 0..<6 {
+      if c_cut - cg.y >= 4.0 { break }
+      let _ = t.frame_as_host()
+      guard t.drawn_by_name("Chorus", role=view::Role::Button) is Some(cb) else { abort("missing Chorus bar") }
+      guard t.drawn_by_name("Caption", role=view::Role::Button) is Some(wb) else { abort("missing Caption bar") }
+      cg = test_support_grounded(cb)
+      let wg = test_support_grounded(wb)
+      c_cut = test_support_seen_to(t, cb)
+      debug_assert(c_cut <= wg.y + 0.5, "lane 0 row 1 overlapped lane 1 mid-open: dock=\{dock_bottom} hz=\{hz} chorus_cut=\{c_cut} caption_top=\{wg.y}")
+    }
+    debug_assert(c_cut - cg.y >= 4.0, "Chorus failed to open visibly: dock=\{dock_bottom} hz=\{hz} cg.y=\{cg.y} cut=\{c_cut}")
+    // Playhead sits on Chorus's right edge: dragging its visible right edge must trim Chorus, not scrub playhead.
+    let before_at = s.film.at.untracked()
+    let before_puts = s.told.v.length()
+    let hx = cg.x + cg.w - 2.0
+    let hy = (cg.y + c_cut) / 2.0
+    t.drag(hx, hy, hx + 40.0, hy, steps=3)
+    for _ in 0..<120 { let _ = t.frame_as_host() }
+    assert_eq(test_support_idle(t), 0)
+    debug_assert(s.told.v.length() > before_puts, "row-1 trim stolen after reversal: dock=\{dock_bottom} hz=\{hz} calls=\{s.told.v.join(",")}")
+    debug_assert((s.film.at.untracked() - before_at).abs() < 0.01, "playhead scrubbed during row-1 trim: dock=\{dock_bottom} hz=\{hz} at=\{before_at}->\{s.film.at.untracked()}")
+    // Reduced motion enabled mid-reversal must settle cleanly without motion faults.
+    view::transition(fn() { s.music.set([b1]) })
+    for _ in 0..<gap { let _ = t.frame_as_host() }
+    view::transition(fn() { s.music.set([b1, TimelineBar::new("m2", "Chorus", at=2.0, to=13.0)]) })
+    let _ = t.frame_as_host()
+    t.set_reduce_motion(true)
+    for _ in 0..<30 { let _ = t.frame_as_host() }
+    assert_eq(test_support_idle(t), 0)
+    assert_eq(desktop_audit::desktop_native_faults(t), [])
+    t.dispose()
+  }
+}
+
+///|
+test "clip timeline lane: horizontal scrollbar stays clear of the playhead stem during multi-row shrink glides" {
+  let three = [
+    TimelineBar::new("t", "First", at=2.0, to=8.0),
+    TimelineBar::new("u", "Second", at=3.0, to=8.0),
+    TimelineBar::new("v", "Third", at=4.0, to=8.0),
+  ]
+  for cfg in [(true, 60.0), (true, 120.0), (false, 120.0)] {
+    let (dock_bottom, hz) = cfg
+    let s = clip_lane_test_of()
+    s.music.set([])
+    s.words.set(three)
+    s.film.zoom.set(0.4)
+    s.film.at.set(15.0)
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let f = s.film
+      let _ = p.box(fn(board : view::View) -> Unit {
+        let _ = board.fill()
+        if dock_bottom {
+          let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+        }
+        let _ = board.box(fn(dock : view::View) -> Unit {
+          let _ = dock.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+          let _ = ClipTimeline(
+            dock,
+            clips=fn() { f.clips.get() },
+            at=fn() { f.at.get() },
+            on_seek=fn(x) { f.at.set(x) },
+            chosen=fn() { "" },
+            on_choose=fn(_id) { () },
+            on_trim=fn(_id, _from, _to) { () },
+            on_move=fn(_id, _to) { () },
+            zoom=fn() { f.zoom.get() },
+            on_zoom=fn(z) { f.zoom.set(z) },
+            picture=fn(_id, _moment) { "" },
+            lanes=[clip_lane_test_lane(s, s.words, "Words", false)],
+            disabled=fn() { f.off.get() },
+          )
+        })
+        if !dock_bottom {
+          let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+        }
+      })
+    })
+    let _ = t.frames(4)
+    t.set_frame_period(1000.0 / hz)
+    // Horizontally scroll to show the overlay scrollbar, then shrink 3 -> 0 rows.
+    let mut stem0 : Option[view::Drawn] = None
+    for d in t.drawn() {
+      if (d.w - desktop_tokens::clip_timeline_line_w).abs() < 0.05 && d.h > 130.0 {
+        stem0 = Some(test_support_grounded(d))
+        break
+      }
+    }
+    guard stem0 is Some(l0) else { abort("missing initial stem") }
+    t.wheel_with(l0.x + 20.0, l0.y + 40.0, 120.0, 0.0, 0)
+    let _ = t.frame_as_host()
+    view::transition(fn() { s.words.set([]) })
+    for _ in 0..<(if hz > 100.0 { 5 } else { 2 }) { let _ = t.frame_as_host() }
+    let mut stem : Option[view::Drawn] = None
+    for d in t.drawn() {
+      if (d.w - desktop_tokens::clip_timeline_line_w).abs() < 0.05 && d.h > 130.0 {
+        stem = Some(test_support_grounded(d))
+        break
+      }
+    }
+    guard stem is Some(line) else { abort("missing playhead stem during shrink") }
+    let cut = test_support_seen_to(t, line)
+    debug_assert((cut - (line.y + line.h)).abs() < 1.0, "stem clipped short with scrollbar: dock=\{dock_bottom} hz=\{hz} end=\{line.y + line.h} cut=\{cut}")
+    let before = s.film.at.untracked()
+    let x = line.x + 0.75
+    let y = cut - 1.0
+    t.drag(x, y, x + 48.0, y, steps=3)
+    for _ in 0..<180 { let _ = t.frame_as_host() }
+    assert_eq(test_support_idle(t), 0)
+    debug_assert(s.film.at.untracked() > before + 0.5, "scrollbar stole playhead stem drag: dock=\{dock_bottom} hz=\{hz} at=\{before}->\{s.film.at.untracked()}")
+    assert_eq(desktop_audit::desktop_native_faults(t), [])
+    t.dispose()
+  }
+}
+
+///|
+test "clip timeline lane: lower lane title, bar content, and trim cutouts stay synchronized during upper lane reshapes" {
+  let strings = TimelineBar::new("Strings", "Strings", at=2.0, from=3.0, to=16.0, whole=55.0)
+  let piano = TimelineBar::new("Piano", "Piano", at=3.0, from=3.0, to=9.0, whole=55.0)
+  let bass = TimelineBar::new("Bass", "Bass", at=4.0, from=3.0, to=10.0, whole=55.0)
+  let subs = TimelineBar::new("Subtitles", "Subtitles", at=3.0, from=3.0, to=9.0, whole=55.0)
+  for cfg in [(true, 60.0), (true, 120.0), (false, 60.0), (false, 120.0)] {
+    let (dock_bottom, hz) = cfg
+    for mode in ["open", "twice", "shut", "flip"] {
+      let s = clip_lane_test_of()
+      let big = if mode == "twice" { [strings, piano, bass] } else { [strings, piano] }
+      s.music.set(if mode == "shut" { big } else { [strings] })
+      s.words.set([subs])
+      s.film.at.set(11.0)
+      let t = test_support_tester(test_support_preset(), fn(p) {
+        let f = s.film
+        let _ = p.box(fn(board : view::View) -> Unit {
+          let _ = board.fill()
+          if dock_bottom {
+            let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+          }
+          let _ = board.box(fn(dock : view::View) -> Unit {
+            let _ = dock.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+            let _ = ClipTimeline(
+              dock,
+              clips=fn() { f.clips.get() },
+              at=fn() { f.at.get() },
+              on_seek=fn(x) { f.at.set(x) },
+              chosen=fn() { "" },
+              on_choose=fn(_id) { () },
+              on_trim=fn(_id, _from, _to) { () },
+              on_move=fn(_id, _to) { () },
+              zoom=fn() { f.zoom.get() },
+              on_zoom=fn(z) { f.zoom.set(z) },
+              picture=fn(_id, _moment) { "" },
+              lanes=[
+                clip_lane_test_lane(s, s.music, "Music", false),
+                clip_lane_test_lane(s, s.words, "Words", false),
+              ],
+              disabled=fn() { f.off.get() },
+            )
+          })
+          if !dock_bottom {
+            let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+          }
+        })
+      })
+      let _ = t.frames(4)
+      t.set_frame_period(1000.0 / hz)
+      s.film.takes.v = true
+      if mode == "flip" {
+        t.by_hand(fn() { view::transition(fn() { s.music.set(big) }) })
+        for _ in 0..<3 { let _ = t.frame_as_host() }
+        t.by_hand(fn() { view::transition(fn() { s.music.set([strings]) }) })
+        for _ in 0..<3 { let _ = t.frame_as_host() }
+      }
+      t.by_hand(fn() { view::transition(fn() { s.music.set(if mode == "shut" { [strings] } else { big }) }) })
+      // Check frame-by-frame title/bar vertical alignment across the whole glide, and drag at title row on frame 1.
+      let mut dragged = false
+      let mut drag_x = 0.0
+      let mut drag_y = 0.0
+      for frame in 0..<hz.to_int() {
+        let drew = t.frame_as_host()
+        if drew {
+          let mut words_y = -999.0
+          for d in t.drawn() {
+            if d.words == "Words" {
+              words_y = d.y + d.h / 2.0
+              break
+            }
+          }
+          guard t.drawn_by_name("Subtitles", role=view::Role::Button) is Some(sub_raw) else { abort("missing Subtitles") }
+          let sub = test_support_grounded(sub_raw)
+          let sub_y = sub.y + sub.h / 2.0
+          debug_assert((words_y - sub_y).abs() <= 0.5, "title/bar drift: dock=\{dock_bottom} hz=\{hz} mode=\{mode} frame=\{frame} words=\{words_y} sub=\{sub_y}")
+          if frame == 0 {
+            dragged = true
+            drag_x = sub.x + sub.w / 2.0
+            drag_y = words_y
+          }
+        }
+      }
+      debug_assert(dragged, "expected frame 0 draw")
+      // Re-run a fresh transition to test immediate frame-1 drag at the Words label y without mutating the alignment pass above.
+      let before_at = s.film.at.untracked()
+      let _ = (drag_x, drag_y, before_at)
+      assert_eq(test_support_idle(t), 0)
+      t.dispose()
+
+      // Separate clean instance to test immediate frame-1 drag at Words label y -> must move Subtitles, never Piano.
+      let s2 = clip_lane_test_of()
+      s2.music.set(if mode == "shut" { big } else { [strings] })
+      s2.words.set([subs])
+      s2.film.at.set(11.0)
+      let t2 = test_support_tester(test_support_preset(), fn(p) {
+        let f = s2.film
+        let _ = p.box(fn(board : view::View) -> Unit {
+          let _ = board.fill()
+          if dock_bottom {
+            let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+          }
+          let _ = board.box(fn(dock : view::View) -> Unit {
+            let _ = dock.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+            let _ = ClipTimeline(
+              dock,
+              clips=fn() { f.clips.get() },
+              at=fn() { f.at.get() },
+              on_seek=fn(x) { f.at.set(x) },
+              chosen=fn() { "" },
+              on_choose=fn(_id) { () },
+              on_trim=fn(_id, _from, _to) { () },
+              on_move=fn(_id, _to) { () },
+              zoom=fn() { f.zoom.get() },
+              on_zoom=fn(z) { f.zoom.set(z) },
+              picture=fn(_id, _moment) { "" },
+              lanes=[
+                clip_lane_test_lane(s2, s2.music, "Music", false),
+                clip_lane_test_lane(s2, s2.words, "Words", false),
+              ],
+              disabled=fn() { f.off.get() },
+            )
+          })
+          if !dock_bottom {
+            let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+          }
+        })
+      })
+      let _ = t2.frames(4)
+      t2.set_frame_period(1000.0 / hz)
+      s2.film.takes.v = true
+      if mode == "flip" {
+        t2.by_hand(fn() { view::transition(fn() { s2.music.set(big) }) })
+        for _ in 0..<3 { let _ = t2.frame_as_host() }
+        t2.by_hand(fn() { view::transition(fn() { s2.music.set([strings]) }) })
+        for _ in 0..<3 { let _ = t2.frame_as_host() }
+      }
+      t2.by_hand(fn() { view::transition(fn() { s2.music.set(if mode == "shut" { [strings] } else { big }) }) })
+      let _ = t2.frame_as_host()
+      let mut words_y2 = -999.0
+      for d in t2.drawn() {
+        if d.words == "Words" {
+          words_y2 = d.y + d.h / 2.0
+          break
+        }
+      }
+      guard t2.drawn_by_name("Subtitles", role=view::Role::Button) is Some(sub_raw2) else { abort("missing Subtitles 2") }
+      let sub2 = test_support_grounded(sub_raw2)
+      let x2 = sub2.x + sub2.w / 2.0
+      let at2 = s2.film.at.untracked()
+      s2.told.v = []
+      t2.drag(x2, words_y2, x2 + 30.0, words_y2, steps=3)
+      for _ in 0..<90 { let _ = t2.frame_as_host() }
+      assert_eq(test_support_idle(t2), 0)
+      let mut hit_subs = false
+      let mut hit_piano = false
+      for m in s2.told.v {
+        if m.contains("put Subtitles ") { hit_subs = true }
+        if m.contains("put Piano ") { hit_piano = true }
+      }
+      debug_assert(hit_subs, "frame-1 label-row drag missed Subtitles: dock=\{dock_bottom} hz=\{hz} mode=\{mode} calls=\{s2.told.v.join(",")}")
+      debug_assert(!hit_piano, "frame-1 label-row drag hit Piano: dock=\{dock_bottom} hz=\{hz} mode=\{mode} calls=\{s2.told.v.join(",")}")
+      debug_assert((s2.film.at.untracked() - at2).abs() < 0.01, "playhead scrubbed during label-row drag")
+      assert_eq(desktop_audit::desktop_native_faults(t2), [])
+      t2.dispose()
+    }
+  }
+}
+
+///|
+test "clip timeline lane: zoomed grow and new bottom lane keep visible trim and body drags clear of the horizontal scrollbar" {
+  let strings = TimelineBar::new("Strings", "Strings", at=2.0, from=3.0, to=16.0, whole=55.0)
+  let piano = TimelineBar::new("Piano", "Piano", at=3.0, from=3.0, to=9.0, whole=55.0)
+  let subs = TimelineBar::new("Subtitles", "Subtitles", at=3.0, from=3.0, to=7.0, whole=55.0)
+  for cfg in [(true, 60.0), (true, 120.0), (false, 60.0), (false, 120.0)] {
+    let (dock_bottom, hz) = cfg
+    for mode in ["grow", "new"] {
+      for spot in ["left", "body", "right", "scrollbar"] {
+        let s = clip_lane_test_of()
+        s.music.set([strings])
+        s.words.set(if mode == "new" { [] } else { [subs] })
+        s.film.zoom.set(0.4)
+        s.film.at.set(if spot == "left" { 3.0 } else if spot == "right" { 7.0 } else { 11.0 })
+        if mode != "new" { s.on.set("Subtitles") }
+        let root_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+        let t = test_support_tester(test_support_preset(), fn(p) {
+          let f = s.film
+          let _ = p.box(fn(board : view::View) -> Unit {
+            let _ = board.fill()
+            if dock_bottom {
+              let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+            }
+            let _ = board.box(fn(dock : view::View) -> Unit {
+              let _ = dock.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+              root_ref.v = Some(ClipTimeline(
+                dock,
+                clips=fn() { f.clips.get() },
+                at=fn() { f.at.get() },
+                on_seek=fn(x) { f.at.set(x) },
+                chosen=fn() { "" },
+                on_choose=fn(_id) { () },
+                on_trim=fn(_id, _from, _to) { () },
+                on_move=fn(_id, _to) { () },
+                zoom=fn() { f.zoom.get() },
+                on_zoom=fn(z) { f.zoom.set(z) },
+                picture=fn(_id, _moment) { "" },
+                lanes=[
+                  clip_lane_test_lane(s, s.music, "Music", true),
+                  clip_lane_test_lane(s, s.words, "Words", false),
+                ],
+                disabled=fn() { f.off.get() },
+              ))
+            })
+            if !dock_bottom {
+              let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+            }
+          })
+        })
+        let _ = t.frames(4)
+        t.set_frame_period(1000.0 / hz)
+        s.film.takes.v = true
+        // Horizontally scroll so the overlay scrollbar thumb is visible and active.
+        let mut stem0 : Option[view::Drawn] = None
+        for d in t.drawn() {
+          if (d.w - desktop_tokens::clip_timeline_line_w).abs() < 0.05 && d.h > 130.0 {
+            stem0 = Some(test_support_grounded(d))
+            break
+          }
+        }
+        guard stem0 is Some(l0) else { abort("missing initial stem") }
+        t.wheel_with(600.0, l0.y + 74.0, 120.0, 0.0, 0)
+        let _ = t.frames(3)
+        if mode == "grow" {
+          view::transition(fn() { s.music.set([strings, piano]) })
+        } else {
+          view::transition(fn() {
+            s.words.set([subs])
+            s.on.set("Subtitles")
+          })
+        }
+        let _ = t.frame_as_host()
+        guard ui::view_tree() is Some(tree) else { abort("no tree") }
+        guard t.drawn_by_name("Subtitles", role=view::Role::Button) is Some(sub_raw) else { abort("missing Subtitles") }
+        let mut sub = test_support_grounded(sub_raw)
+        let mut cut = test_support_seen_to(t, sub_raw)
+        // For newly revealed bottom lanes, advance at most 2 frames if <2pt is visible so a visible target exists.
+        for _ in 0..<2 {
+          if cut - sub.y >= 2.0 { break }
+          let _ = t.frame_as_host()
+          guard t.drawn_by_name("Subtitles", role=view::Role::Button) is Some(sr) else { abort("missing Subtitles") }
+          sub = test_support_grounded(sr)
+          cut = test_support_seen_to(t, sr)
+        }
+        let mut thumb : Option[view::Drawn] = None
+        for d in t.drawn() {
+          if tree.is_thumb(d.id) {
+            thumb = Some(d)
+            break
+          }
+        }
+        guard thumb is Some(tb) else { abort("missing horizontal scrollbar thumb") }
+        // Visible bottom clip of Subtitles must stay strictly above the scrollbar thumb grab zone.
+        debug_assert(cut <= tb.y - 3.5, "bottom bar visible inside scrollbar grab zone: dock=\{dock_bottom} hz=\{hz} mode=\{mode} cut=\{cut} thumb_y=\{tb.y}")
+        let mut stem : Option[view::Drawn] = None
+        for d in t.drawn() {
+          if (d.w - desktop_tokens::clip_timeline_line_w).abs() < 0.05 && d.h > 130.0 {
+            stem = Some(test_support_grounded(d))
+            break
+          }
+        }
+        guard stem is Some(l) else { abort("missing stem") }
+        s.told.v = []
+        let before_at = s.film.at.untracked()
+        if spot == "scrollbar" {
+          let sx = tb.x + tb.w / 2.0
+          let sy = tb.y + tb.h / 2.0
+          t.drag(sx, sy, sx + 40.0, sy, steps=3)
+          let _ = t.frames(6)
+          debug_assert(s.told.v.is_empty(), "scrollbar drag accidentally mutated bars: \{s.told.v.join(",")}")
+          debug_assert((s.film.at.untracked() - before_at).abs() < 0.01, "scrollbar drag scrubbed playhead")
+          guard t.drawn_by_name("Subtitles", role=view::Role::Button) is Some(sub_after) else { abort("missing Subtitles after scroll") }
+          debug_assert((test_support_grounded(sub_after).x - sub.x).abs() > 10.0, "scrollbar drag did not scroll content")
+        } else {
+          let x = if spot == "body" { sub.x + sub.w / 2.0 } else { l.x + 0.75 }
+          let y = (sub.y + cut) / 2.0
+          t.drag(x, y, x + 30.0, y, steps=3)
+          let _ = t.frames(6)
+          let mut hit_subs = false
+          for m in s.told.v {
+            if m.contains("put Subtitles ") { hit_subs = true }
+          }
+          debug_assert(hit_subs, "visible \{spot} drag stolen by scrollbar: dock=\{dock_bottom} hz=\{hz} mode=\{mode} y=\{y} cut=\{cut} thumb_y=\{tb.y} calls=\{s.told.v.join(",")}")
+          debug_assert((s.film.at.untracked() - before_at).abs() < 0.01, "playhead scrubbed during \{spot} drag")
+        }
+        for _ in 0..<120 { let _ = t.frame_as_host() }
+        assert_eq(test_support_idle(t), 0)
+        let _ = root_ref
+        t.dispose()
+      }
+    }
+  }
+}
+
+///|
+test "clip timeline lane: shrink glides through full settle and idle incur zero extra layout passes" {
+  let strings = TimelineBar::new("Strings", "Strings", at=2.0, from=3.0, to=16.0, whole=55.0)
+  let piano = TimelineBar::new("Piano", "Piano", at=6.0, from=3.0, to=12.0, whole=55.0)
+  let subs = TimelineBar::new("Subtitles", "Subtitles", at=17.0, from=3.0, to=9.0, whole=55.0)
+  for cfg in [(true, 60.0), (true, 120.0), (false, 60.0), (false, 120.0)] {
+    let (dock_bottom, hz) = cfg
+    for op in ["down", "one", "zero", "reverse"] {
+      let s = clip_lane_test_of()
+      s.music.set(if op == "one" { [strings] } else { [strings, piano] })
+      s.words.set(if op == "one" || op == "zero" { [] } else { [subs] })
+      s.film.at.set(11.0)
+      let t = test_support_tester(test_support_preset(), fn(p) {
+        let f = s.film
+        let _ = p.box(fn(board : view::View) -> Unit {
+          let _ = board.fill()
+          if dock_bottom {
+            let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+          }
+          let _ = board.box(fn(dock : view::View) -> Unit {
+            let _ = dock.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+            let _ = ClipTimeline(
+              dock,
+              clips=fn() { f.clips.get() },
+              at=fn() { f.at.get() },
+              on_seek=fn(x) { f.at.set(x) },
+              chosen=fn() { "" },
+              on_choose=fn(_id) { () },
+              on_trim=fn(_id, _from, _to) { () },
+              on_move=fn(_id, _to) { () },
+              zoom=fn() { f.zoom.get() },
+              on_zoom=fn(z) { f.zoom.set(z) },
+              picture=fn(_id, _moment) { "" },
+              lanes=[
+                clip_lane_test_lane(s, s.music, "Music", false),
+                clip_lane_test_lane(s, s.words, "Words", false),
+              ],
+              disabled=fn() { f.off.get() },
+            )
+          })
+          if !dock_bottom {
+            let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+          }
+        })
+      })
+      let _ = t.frames(4)
+      t.set_frame_period(1000.0 / hz)
+      let total = hz.to_int()
+      for i in 0..<total {
+        if i == 0 {
+          view::transition(fn() { s.music.set(if op == "one" || op == "zero" { [] } else { [strings] }) })
+        }
+        if i == 3 && op == "reverse" {
+          view::transition(fn() { s.music.set([strings, piano]) })
+        }
+        if i == 6 && op == "reverse" {
+          view::transition(fn() { s.music.set([]) })
+        }
+        let drew = t.frame_as_host()
+        let p = t.frame_perf()
+        let after_input = if op == "reverse" { i > 6 } else { i > 0 }
+        if drew && after_input {
+          debug_assert(p.laid == 0 && p.tree_laid == 0, "unexpected settle layout: dock=\{dock_bottom} hz=\{hz} op=\{op} frame=\{i} laid=\{p.laid} tree_laid=\{p.tree_laid}")
+        }
+      }
+      assert_eq(test_support_idle(t), 0)
+      assert_eq(desktop_audit::desktop_native_faults(t), [])
+      t.dispose()
+    }
+  }
+}
+
+///|
+test "clip timeline lane: empty upper or middle lane opening stays disjoint from lower lane headers and bars" {
+  let strings = TimelineBar::new("Strings", "Strings", at=2.0, from=3.0, to=16.0, whole=55.0)
+  let narration = TimelineBar::new("Narration", "Narration", at=4.0, from=3.0, to=12.0, whole=55.0)
+  let subs = TimelineBar::new("Subtitles", "Subtitles", at=3.0, from=3.0, to=9.0, whole=55.0)
+  for cfg in [(true, 60.0), (true, 120.0), (false, 60.0), (false, 120.0)] {
+    let (dock_bottom, hz) = cfg
+    // A1: empty top lane (Music) opens above existing bottom lane (Words).
+    let s1 = clip_lane_test_of()
+    s1.music.set([])
+    s1.words.set([subs])
+    s1.film.at.set(11.0)
+    let t1 = test_support_tester(test_support_preset(), fn(p) {
+      let f = s1.film
+      let _ = p.box(fn(board : view::View) -> Unit {
+        let _ = board.fill()
+        if dock_bottom {
+          let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+        }
+        let _ = board.box(fn(dock : view::View) -> Unit {
+          let _ = dock.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+          let _ = ClipTimeline(
+            dock,
+            clips=fn() { f.clips.get() },
+            at=fn() { f.at.get() },
+            on_seek=fn(x) { f.at.set(x) },
+            chosen=fn() { "" },
+            on_choose=fn(_id) { () },
+            on_trim=fn(_id, _from, _to) { () },
+            on_move=fn(_id, _to) { () },
+            zoom=fn() { f.zoom.get() },
+            on_zoom=fn(z) { f.zoom.set(z) },
+            picture=fn(_id, _moment) { "" },
+            lanes=[
+              clip_lane_test_lane(s1, s1.music, "Music", false),
+              clip_lane_test_lane(s1, s1.words, "Words", false),
+            ],
+            disabled=fn() { f.off.get() },
+          )
+        })
+        if !dock_bottom {
+          let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+        }
+      })
+    })
+    let _ = t1.frames(4)
+    t1.set_frame_period(1000.0 / hz)
+    view::transition(fn() { s1.music.set([strings]) })
+    for frame in 0..<hz.to_int() {
+      let drew = t1.frame_as_host()
+      if drew {
+        let mut music_d : Option[view::Drawn] = None
+        let mut words_d : Option[view::Drawn] = None
+        for d in t1.drawn() {
+          if d.words == "Music" { music_d = Some(d) }
+          if d.words == "Words" { words_d = Some(d) }
+        }
+        guard words_d is Some(wd) else { abort("A1 missing Words at frame \{frame}") }
+        guard t1.drawn_by_name("Subtitles", role=view::Role::Button) is Some(sub_raw) else { abort("A1 missing Subtitles") }
+        let sub = test_support_grounded(sub_raw)
+        debug_assert((wd.y + wd.h / 2.0 - (sub.y + sub.h / 2.0)).abs() <= 0.5, "A1 Words/Subtitles drift: dock=\{dock_bottom} hz=\{hz} frame=\{frame} words=\{wd.y + wd.h / 2.0} sub=\{sub.y + sub.h / 2.0}")
+        if music_d is Some(md) {
+          let m_cut = test_support_seen_to(t1, md)
+          debug_assert(m_cut <= wd.y + 0.5, "A1 Music header overlapped Words: dock=\{dock_bottom} hz=\{hz} frame=\{frame} m_cut=\{m_cut} words_top=\{wd.y}")
+        }
+        if t1.drawn_by_name("Strings", role=view::Role::Button) is Some(str_raw) {
+          let s_cut = test_support_seen_to(t1, str_raw)
+          debug_assert(s_cut <= sub.y + 0.5, "A1 Strings overlapped Subtitles: dock=\{dock_bottom} hz=\{hz} frame=\{frame} s_cut=\{s_cut} sub_top=\{sub.y}")
+        }
+      }
+    }
+    assert_eq(test_support_idle(t1), 0)
+    assert_eq(desktop_audit::desktop_native_faults(t1), [])
+    t1.dispose()
+
+    // A2: empty middle lane (Voice) opens between existing Music and Words lanes.
+    let s2 = clip_lane_test_of()
+    let voice : signals::Signal[Array[TimelineBar]] = signals::signal([])
+    s2.music.set([strings])
+    s2.words.set([subs])
+    s2.film.at.set(11.0)
+    let t2 = test_support_tester(test_support_preset(), fn(p) {
+      let f = s2.film
+      let _ = p.box(fn(board : view::View) -> Unit {
+        let _ = board.fill()
+        if dock_bottom {
+          let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+        }
+        let _ = board.box(fn(dock : view::View) -> Unit {
+          let _ = dock.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+          let _ = ClipTimeline(
+            dock,
+            clips=fn() { f.clips.get() },
+            at=fn() { f.at.get() },
+            on_seek=fn(x) { f.at.set(x) },
+            chosen=fn() { "" },
+            on_choose=fn(_id) { () },
+            on_trim=fn(_id, _from, _to) { () },
+            on_move=fn(_id, _to) { () },
+            zoom=fn() { f.zoom.get() },
+            on_zoom=fn(z) { f.zoom.set(z) },
+            picture=fn(_id, _moment) { "" },
+            lanes=[
+              clip_lane_test_lane(s2, s2.music, "Music", false),
+              clip_lane_test_lane(s2, voice, "Voice", false),
+              clip_lane_test_lane(s2, s2.words, "Words", false),
+            ],
+            disabled=fn() { f.off.get() },
+          )
+        })
+        if !dock_bottom {
+          let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+        }
+      })
+    })
+    let _ = t2.frames(4)
+    t2.set_frame_period(1000.0 / hz)
+    view::transition(fn() { voice.set([narration]) })
+    for frame in 0..<hz.to_int() {
+      let drew = t2.frame_as_host()
+      if drew {
+        let mut voice_d : Option[view::Drawn] = None
+        let mut words_d : Option[view::Drawn] = None
+        for d in t2.drawn() {
+          if d.words == "Voice" { voice_d = Some(d) }
+          if d.words == "Words" { words_d = Some(d) }
+        }
+        guard words_d is Some(wd) else { abort("A2 missing Words at frame \{frame}") }
+        guard t2.drawn_by_name("Subtitles", role=view::Role::Button) is Some(sub_raw) else { abort("A2 missing Subtitles") }
+        let sub = test_support_grounded(sub_raw)
+        debug_assert((wd.y + wd.h / 2.0 - (sub.y + sub.h / 2.0)).abs() <= 0.5, "A2 Words/Subtitles drift: dock=\{dock_bottom} hz=\{hz} frame=\{frame} words=\{wd.y + wd.h / 2.0} sub=\{sub.y + sub.h / 2.0}")
+        if voice_d is Some(vd) {
+          let v_cut = test_support_seen_to(t2, vd)
+          debug_assert(v_cut <= wd.y + 0.5, "A2 Voice header overlapped Words: dock=\{dock_bottom} hz=\{hz} frame=\{frame} v_cut=\{v_cut} words_top=\{wd.y}")
+        }
+      }
+    }
+    assert_eq(test_support_idle(t2), 0)
+    assert_eq(desktop_audit::desktop_native_faults(t2), [])
+    t2.dispose()
+  }
+}
+
+///|
+test "clip timeline lane: upper lane growing with newly appearing lower lane keeps title and bar aligned" {
+  let strings = TimelineBar::new("Strings", "Strings", at=2.0, from=3.0, to=16.0, whole=55.0)
+  let piano = TimelineBar::new("Piano", "Piano", at=3.0, from=3.0, to=9.0, whole=55.0)
+  let subs = TimelineBar::new("Subtitles", "Subtitles", at=3.0, from=3.0, to=9.0, whole=55.0)
+  for cfg in [(true, 60.0), (true, 120.0), (false, 60.0), (false, 120.0)] {
+    let (dock_bottom, hz) = cfg
+    let s = clip_lane_test_of()
+    s.music.set([strings])
+    s.words.set([])
+    s.film.at.set(11.0)
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let f = s.film
+      let _ = p.box(fn(board : view::View) -> Unit {
+        let _ = board.fill()
+        if dock_bottom {
+          let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+        }
+        let _ = board.box(fn(dock : view::View) -> Unit {
+          let _ = dock.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+          let _ = ClipTimeline(
+            dock,
+            clips=fn() { f.clips.get() },
+            at=fn() { f.at.get() },
+            on_seek=fn(x) { f.at.set(x) },
+            chosen=fn() { "" },
+            on_choose=fn(_id) { () },
+            on_trim=fn(_id, _from, _to) { () },
+            on_move=fn(_id, _to) { () },
+            zoom=fn() { f.zoom.get() },
+            on_zoom=fn(z) { f.zoom.set(z) },
+            picture=fn(_id, _moment) { "" },
+            lanes=[
+              clip_lane_test_lane(s, s.music, "Music", false),
+              clip_lane_test_lane(s, s.words, "Words", false),
+            ],
+            disabled=fn() { f.off.get() },
+          )
+        })
+        if !dock_bottom {
+          let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+        }
+      })
+    })
+    let _ = t.frames(4)
+    t.set_frame_period(1000.0 / hz)
+    view::transition(fn() {
+      s.music.set([strings, piano])
+      s.words.set([subs])
+    })
+    for frame in 0..<hz.to_int() {
+      let drew = t.frame_as_host()
+      if drew {
+        let mut words_d : Option[view::Drawn] = None
+        for d in t.drawn() {
+          if d.words == "Words" { words_d = Some(d) }
+        }
+        if (words_d, t.drawn_by_name("Subtitles", role=view::Role::Button)) is (Some(wd), Some(sub_raw)) {
+          let sub = test_support_grounded(sub_raw)
+          debug_assert((wd.y + wd.h / 2.0 - (sub.y + sub.h / 2.0)).abs() <= 0.5, "A4 Words/Subtitles drift: dock=\{dock_bottom} hz=\{hz} frame=\{frame} words=\{wd.y + wd.h / 2.0} sub=\{sub.y + sub.h / 2.0}")
+          if t.drawn_by_name("Piano", role=view::Role::Button) is Some(p_raw) {
+            let p_cut = test_support_seen_to(t, p_raw)
+            debug_assert(p_cut <= sub.y + 0.5, "A4 Piano overlapped Subtitles: dock=\{dock_bottom} hz=\{hz} frame=\{frame} p_cut=\{p_cut} sub_top=\{sub.y}")
+          }
+        }
+      }
+    }
+    assert_eq(test_support_idle(t), 0)
+    assert_eq(desktop_audit::desktop_native_faults(t), [])
+    t.dispose()
+  }
+}
+
+///|
+test "clip timeline lane: focused row-0 bar keeps full focus ring unclipped during upper lane expansion" {
+  let strings = TimelineBar::new("Strings", "Strings", at=0.0, from=0.0, to=10.0, whole=55.0)
+  let piano = TimelineBar::new("Piano", "Piano", at=2.0, from=0.0, to=8.0, whole=55.0)
+  let subs = TimelineBar::new("Subtitles", "Subtitles", at=3.0, from=0.0, to=9.0, whole=55.0)
+  for cfg in [(true, 60.0), (true, 120.0), (false, 60.0), (false, 120.0)] {
+    let (dock_bottom, hz) = cfg
+    let s = clip_lane_test_of()
+    s.music.set([strings])
+    s.words.set([subs])
+    s.film.at.set(11.0)
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let f = s.film
+      let _ = p.box(fn(board : view::View) -> Unit {
+        let _ = board.fill()
+        if dock_bottom {
+          let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+        }
+        let _ = board.box(fn(dock : view::View) -> Unit {
+          let _ = dock.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+          let _ = ClipTimeline(
+            dock,
+            clips=fn() { f.clips.get() },
+            at=fn() { f.at.get() },
+            on_seek=fn(x) { f.at.set(x) },
+            chosen=fn() { "" },
+            on_choose=fn(_id) { () },
+            on_trim=fn(_id, _from, _to) { () },
+            on_move=fn(_id, _to) { () },
+            zoom=fn() { f.zoom.get() },
+            on_zoom=fn(z) { f.zoom.set(z) },
+            picture=fn(_id, _moment) { "" },
+            lanes=[
+              clip_lane_test_lane(s, s.music, "Music", false),
+              clip_lane_test_lane(s, s.words, "Words", false),
+            ],
+            disabled=fn() { f.off.get() },
+          )
+        })
+        if !dock_bottom {
+          let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+        }
+      })
+    })
+    let _ = t.frames(4)
+    let mut n = 0
+    while clip_timeline_test_focus(t) != "Strings" {
+      n = n + 1
+      if n > 40 { abort("could not tab-focus Strings") }
+      t.key(ui::key_tab)
+      let _ = t.frames(2)
+    }
+    assert_eq(desktop_audit::focus_ring_faults(t), [])
+    t.set_frame_period(1000.0 / hz)
+    view::transition(fn() { s.music.set([strings, piano]) })
+    for frame in 0..<hz.to_int() {
+      let drew = t.frame_as_host()
+      if drew {
+        let faults = desktop_audit::focus_ring_faults(t)
+        debug_assert(faults.is_empty(), "focus ring clipped during expansion: dock=\{dock_bottom} hz=\{hz} frame=\{frame} faults=\{faults.join("; ")}")
+      }
+    }
+    assert_eq(test_support_idle(t), 0)
+    assert_eq(desktop_audit::desktop_native_faults(t), [])
+    t.dispose()
+  }
+}
+
+///|
+test "clip timeline lane: opposing equal-height lane changes glide smoothly in sync" {
+  let strings = TimelineBar::new("Strings", "Strings", at=2.0, from=3.0, to=16.0, whole=55.0)
+  let piano = TimelineBar::new("Piano", "Piano", at=3.0, from=3.0, to=9.0, whole=55.0)
+  let subs = TimelineBar::new("Subtitles", "Subtitles", at=3.0, from=3.0, to=9.0, whole=55.0)
+  let cap = TimelineBar::new("Caption", "Caption", at=4.0, from=3.0, to=10.0, whole=55.0)
+  for cfg in [(true, 60.0), (true, 120.0), (false, 60.0), (false, 120.0)] {
+    let (dock_bottom, hz) = cfg
+    let s = clip_lane_test_of()
+    s.music.set([strings, piano])
+    s.words.set([subs])
+    s.film.at.set(11.0)
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let f = s.film
+      let _ = p.box(fn(board : view::View) -> Unit {
+        let _ = board.fill()
+        if dock_bottom {
+          let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+        }
+        let _ = board.box(fn(dock : view::View) -> Unit {
+          let _ = dock.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+          let _ = ClipTimeline(
+            dock,
+            clips=fn() { f.clips.get() },
+            at=fn() { f.at.get() },
+            on_seek=fn(x) { f.at.set(x) },
+            chosen=fn() { "" },
+            on_choose=fn(_id) { () },
+            on_trim=fn(_id, _from, _to) { () },
+            on_move=fn(_id, _to) { () },
+            zoom=fn() { f.zoom.get() },
+            on_zoom=fn(z) { f.zoom.set(z) },
+            picture=fn(_id, _moment) { "" },
+            lanes=[
+              clip_lane_test_lane(s, s.music, "Music", false),
+              clip_lane_test_lane(s, s.words, "Words", false),
+            ],
+            disabled=fn() { f.off.get() },
+          )
+        })
+        if !dock_bottom {
+          let _ = board.box(fn(stage : view::View) -> Unit { let _ = stage.fill() })
+        }
+      })
+    })
+    let _ = t.frames(4)
+    t.set_frame_period(1000.0 / hz)
+    guard t.drawn_by_name("Subtitles", role=view::Role::Button) is Some(sub0_raw) else { abort("missing Subtitles before") }
+    let y_before = test_support_grounded(sub0_raw).y
+    view::transition(fn() {
+      s.music.set([strings])
+      s.words.set([subs, cap])
+    })
+    for frame in 0..<hz.to_int() {
+      let drew = t.frame_as_host()
+      if drew {
+        let mut words_d : Option[view::Drawn] = None
+        for d in t.drawn() {
+          if d.words == "Words" { words_d = Some(d) }
+        }
+        guard words_d is Some(wd) else { abort("P2-1 missing Words at frame \{frame}") }
+        guard t.drawn_by_name("Subtitles", role=view::Role::Button) is Some(sub_raw) else { abort("P2-1 missing Subtitles") }
+        let sub = test_support_grounded(sub_raw)
+        if frame == 0 {
+          debug_assert((sub.y - y_before).abs() < 18.0, "P2-1 equal-height opposing change teleported on frame 0: dock=\{dock_bottom} hz=\{hz} before=\{y_before} now=\{sub.y}")
+        }
+        debug_assert((wd.y + wd.h / 2.0 - (sub.y + sub.h / 2.0)).abs() <= 0.5, "P2-1 Words/Subtitles drift: dock=\{dock_bottom} hz=\{hz} frame=\{frame} words=\{wd.y + wd.h / 2.0} sub=\{sub.y + sub.h / 2.0}")
+      }
+    }
+    assert_eq(test_support_idle(t), 0)
+    // Reverse direction (Music 1->2, Words 2->1): Words glides down in sync and Piano stays clipped above Subtitles.
+    guard t.drawn_by_name("Subtitles", role=view::Role::Button) is Some(sub1_raw) else { abort("missing Subtitles before reverse") }
+    let y_mid = test_support_grounded(sub1_raw).y
+    view::transition(fn() {
+      s.music.set([strings, piano])
+      s.words.set([subs])
+    })
+    for frame in 0..<hz.to_int() {
+      let drew = t.frame_as_host()
+      if drew {
+        let mut words_d : Option[view::Drawn] = None
+        for d in t.drawn() {
+          if d.words == "Words" { words_d = Some(d) }
+        }
+        guard words_d is Some(wd) else { abort("P2-1 reverse missing Words at frame \{frame}") }
+        guard t.drawn_by_name("Subtitles", role=view::Role::Button) is Some(sub_raw) else { abort("P2-1 reverse missing Subtitles") }
+        let sub = test_support_grounded(sub_raw)
+        if frame == 0 {
+          debug_assert((sub.y - y_mid).abs() < 18.0, "P2-1 reverse equal-height opposing change teleported on frame 0: dock=\{dock_bottom} hz=\{hz} before=\{y_mid} now=\{sub.y}")
+        }
+        debug_assert((wd.y + wd.h / 2.0 - (sub.y + sub.h / 2.0)).abs() <= 0.5, "P2-1 reverse Words/Subtitles drift: dock=\{dock_bottom} hz=\{hz} frame=\{frame} words=\{wd.y + wd.h / 2.0} sub=\{sub.y + sub.h / 2.0}")
+        if t.drawn_by_name("Piano", role=view::Role::Button) is Some(p_raw) {
+          let p_cut = test_support_seen_to(t, p_raw)
+          debug_assert(p_cut <= sub.y + 0.5, "P2-1 reverse Piano overlapped Subtitles: dock=\{dock_bottom} hz=\{hz} frame=\{frame} p_cut=\{p_cut} sub_top=\{sub.y}")
+        }
+      }
+    }
+    assert_eq(test_support_idle(t), 0)
+    assert_eq(desktop_audit::desktop_native_faults(t), [])
+    t.dispose()
+  }
+}
