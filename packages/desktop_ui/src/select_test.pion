@@ -1827,6 +1827,8 @@ test "select: its scroll arrows are seen only where there is more that way, on g
       }
       let glass = material == desktop_tokens::SurfaceMaterial::LiquidGlass
       debug_assert(seen == want, "glass \{glass}, dark \{dark}, \{at.unwrap_or("a short list")}: \{seen} arrows seen, not \{want}")
+      assert_eq(t.query(view::Role::Button, label="Scroll up") is Some(_), long && at != Some("v0"))
+      assert_eq(t.query(view::Role::Button, label="Scroll down") is Some(_), long && at != Some("v999"))
     }
   }
 }

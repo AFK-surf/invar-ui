@@ -48,11 +48,13 @@ def pin(name, at="", got=GOT):
     beside = ("desktop_ui", "mobile_ui") if name.startswith(("desktop_", "mobile_", "invar_")) else ("ui",)
     like = next(n for n in dirs if n in beside)
     folder = os.path.join(os.path.dirname(dirs[like]), name)
-    if like == "ui" and name not in gits and not os.path.isdir(folder):  # (Pion may have fetched no more of Invar than is needed: its own list has the rest)
+    # The wasm32 host is outside Invar's native workspace. Pin it beside ui even before the first web build fetches it.
+    source = gits.get("ui" if name == "host_web" else name)
+    if like == "ui" and not source and not os.path.isdir(folder):  # (Pion may have fetched no more of Invar than is needed: its own list has the rest)
         whole = os.path.join(os.path.dirname(os.path.dirname(folder)), "pion.toml")
         if not os.path.isfile(whole) or f'"packages/{name}"' not in read(whole):
             return ""
-    if g := gits.get(name) or gits.get(like):
+    if g := source or gits.get(like):
         return '{ git = "%s", rev = "%s", subdir = "%s/%s" }' % (g["git"], g["rev"], g["subdir"].rpartition("/")[0], name)
     return '{ path = "%s" }' % (os.path.relpath(folder, at) if at else folder).replace("\\", "/")
 
