@@ -103,6 +103,11 @@ test "type scale: a line of words stands as tall as what is laid out round it ta
       )
       let got = test_support_drawn(t, v).h
       debug_assert(test_support_near(got, want, tol=0.05), "\{style.name()} ×\{k} in ×\{here}: \{got} tall, \{want} said of it")
+      // (a field takes the same size and line as the label, each through its own way back from drawn points)
+      let (size, line) = signals::untracked(fn() { (desktop_tokens::field_size_of(v, style), desktop_tokens::field_line_of(v, style)) })
+      let drawn = signals::untracked(fn() { desktop_tokens::style_size_of(v, style) })
+      debug_assert(test_support_near(desktop_tokens::type_told(drawn, k), size, tol=0.01), "\{style.name()} ×\{k}: field size \{size}")
+      debug_assert(test_support_near(ui::sp_line_at(k, size, line), got, tol=0.05), "\{style.name()} ×\{k}: field line \{line} beside \{got}")
     }
   }
   t.set_font_scale(1.0)

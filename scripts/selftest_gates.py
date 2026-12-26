@@ -772,6 +772,22 @@ let _ = desktop_ui::Button(p, label=fn() { "a, b" }, on_press=fn() { go(x=1) }, 
                 assert any(want in f for f in found) if want else not found, f"told {told}: expected {want}, got {found}"
 
 
+def test_guide_web_pin():
+    """A first fetch has ui alone. The wasm32 host is not in Invar's native workspace."""
+    pin = check_guide.tool().main.pin
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        write_tree(root, {"pion.toml": '[workspace]\nmembers = ["packages/ui"]\n', "packages/ui/pion.toml": '[package]\nname = "ui"\n'})
+        ui = {"name": "ui", "git": "https://example.com/invar.git", "rev": "a" * 40, "subdir": "packages/ui"}
+        got = {"packages": [{"name": "ui", "dir": str(root / "packages/ui")}], "git": [ui]}
+        web = root / "app/web"
+        host = pin("host_web", web, got)
+        assert host == '{ git = "%s", rev = "%s", subdir = "packages/host_web" }' % (ui["git"], ui["rev"]), host
+        assert pin("unknown", web, got) == ""
+        (root / "packages/host_web").mkdir()
+        assert pin("host_web", web, dict(got, git=[])) == '{ path = "../../packages/host_web" }'
+
+
 def test_guide_gate():
     """The guide for app authors. What `see` and `new` say of an app takes a build: here it is given."""
     skill = (
@@ -2020,6 +2036,7 @@ def main():
         ("gates.sh --scope / --changed-from CLI & derive_scope (--no-renames)", test_gates_scope_cli_and_derive_scope),
         ("real components in the playground (press*, .on_press, headless::*; a list that only shrinks)", test_real_components_gate),
         ("the guide for app authors, a red and a green of each rule (GUIDE_*)", test_guide_gate),
+        ("ui.py new pins the web host before it is fetched and keeps local paths", test_guide_web_pin),
         ("the playground's tests wait as a host does (EVERY_FRAME)", test_playground_waits_gate),
         ("a size read where only what is followed may be, or as drawn (SIZE_NOT_FOLLOWED, SIZE_LAID_AGAIN, SIZE_LAID_LATE, SIZE_AS_DRAWN)", test_followed_size_gate),
         ("a node drawn by a motion of its own that does not say so (MOTION_NOT_OWNED)", test_motion_owned_gate),

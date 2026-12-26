@@ -320,15 +320,16 @@ pub fn Label(
   })
 }
 
-///| The size and the line a run of `style`'s words in `v` is told (followed), a label's, a passage's or a field's: what it
-///| is drawn at in its subtree (`provide_type_scale`) under Dynamic Type, before the system's curve, which the host puts on
-///| both. `room`: how much taller each line is than its style's own.
+///| The line to give words set at `size`. The host keeps this share as the words grow, including any extra `room`.
+fn words_line_at(style : mobile_tokens::TextStyle, size : Double, room~ : Double = 0.0) -> Double {
+  (style.line() + room) * (size / style.size())
+}
+
+///| The size and line a label, a passage or a field in `v` is told (followed), before the host grows the two together.
+///| When `scaled_font_size` holds the words at `t_min`, their line keeps the same proportion there too.
 fn words_told(v : view::View, style : mobile_tokens::TextStyle, room~ : Double = 0.0) -> (Double, Double) {
-  let line = mobile_tokens::style_line_of(v, style) * ((style.line() + room) / style.line())
-  (
-    mobile_tokens::scaled_font_size(style, mobile_tokens::type_scale_here(v)),
-    mobile_tokens::type_told(line, mobile_tokens::type_scale()),
-  )
+  let size = mobile_tokens::scaled_font_size(style, mobile_tokens::type_scale_here(v))
+  (size, words_line_at(style, size, room~))
 }
 
 ///| How `Label` sets words of `style` at `weight`, told the size and the line `told` (`words_told`),
@@ -381,12 +382,11 @@ fn words_drawn_w(v : view::View, s : String, style : mobile_tokens::TextStyle, w
 ///| much taller or lower, over the size their style gives them: `words_drawn_w` says how wide they are then.
 fn words_drawn_at(v : view::View, style : mobile_tokens::TextStyle, weight : Int, size : () -> Double) -> view::View {
   v.words_look(view::Live::By(fn() {
-    let scale = mobile_tokens::type_scale()
-    let size = size()
+    let size = mobile_tokens::type_told(size(), mobile_tokens::type_scale())
     view::WordsLook::of(
-      mobile_tokens::type_told(size, scale),
+      size,
       weight~,
-      line=mobile_tokens::type_told(style.line() * size / style.size(), scale),
+      line=words_line_at(style, size),
       tracking=view::Spacing::Ems(label_tracking(v, style)),
       tabular=Some(false),
     ).one_line()

@@ -180,6 +180,16 @@ test "each column of the wall beside the words goes past its foot, the foot cuts
       debug_assert(last.1 + last.3 >= foot.1 + foot.3, "card \{c[c.length() - 1]} ends \{last.1 + last.3} over the foot \{foot.1 + foot.3} at \{w}")
       debug_assert(last.1 + 60.0 <= foot.1 + foot.3, "card \{c[c.length() - 1]} is hardly seen at \{w}")
     }
+    // Bring the foot inside the window so the page's own bounds cannot hide a missing input bound.
+    site.scroll.put(200.0)
+    frames(t, 4)
+    let (_, top, _, height) = node(site, "wall").laid_window_now()
+    debug_assert(top + height < t.size().1, "the wall's foot is outside the window at \{w}")
+    for c in wall_deal(wall_columns(w)) {
+      let card = node(site, "card:\{c[c.length() - 1]}")
+      let bottom = card.tree.input_bounds(card.id()).3
+      debug_assert((bottom - (top + height)).abs() < 0.01, "presses end at \{bottom}, the wall at \{top + height} at \{w}")
+    }
     t.dispose()
   }
 }
