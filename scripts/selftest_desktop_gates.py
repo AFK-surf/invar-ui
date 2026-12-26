@@ -1293,6 +1293,14 @@ def test_icon_ends():
         line=("L",0,0,run)
         assert bool(quality.pokes(drawn(*wall,line)))==bad
         assert abs(held([*wall,line])[-1][3][-1][1]-end)<.01,held([*wall,line])[-1]
+    # Where an open line meets another one it ends on its axis, whether that is straight or bent, or its round end looks out on the other
+    # side. One that comes to where the other ends is its foot, and what goes further on meant to.
+    post=("L",0,0,[(8,2),(8,14)])
+    for run,end in (([(2,8),(8.5,8)],8),([(2,8),(8,8)],8),([(2,14),(8.5,14)],8.5),([(2,8),(9.25,8)],9.25)):
+        for kind in "LS":
+            assert abs(held([post,(kind,1,0,run)])[-1][3][-1][0]-end)<.01,(kind,run)
+    hoop=("U",0,0,geo.circle_arc(8,8,4,-60,60))
+    assert abs(held([hoop,("L",0,0,[(4,8),(12.5,8)])])[-1][3][-1][0]-12)<.02
     # The wall is measured as it is drawn. A line that comes to it slanting goes further in, or it leaves a nick.
     roof=ic.shell(0,ic.poly([(8,1),(15,14),(1,14)],[.75,.75,.75]))
     ends=[held([*frame,("L",0,0,[(8,9),(12.4,9)])])[-1][3][-1][0] for frame in (roof,)]

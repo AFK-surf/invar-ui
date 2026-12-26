@@ -103,7 +103,7 @@ def _heads_and_lasso(add):
 
 def _search_and_cursor(add):
     cx, cy, r = 8.25, 6.75, 5.0
-    handle = ('L', 0, 0, [polar(cx, cy, r, 45), (14.25, 14.25)])
+    handle = ('L', 0, 0, [polar(cx, cy, r, 45), (14.25, 12.75)])
     bolt_room = disc(3.75, 11.25, 3.25)
     ring_arcs = rails(0, trim(circle_arc(cx, cy, r, 0, 360), grow(bolt_room, HALO)))
     bolt = lightning(3.75, 11.25, .85, part=1)

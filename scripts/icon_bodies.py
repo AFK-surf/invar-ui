@@ -17,7 +17,7 @@ from icon_cut import (
 from icon_geom import (
     arrowhead, belt, chain, circle_arc, circle_circle_intersect, clockwise_shell, fillet_chain, fit_box, gear_from_circles, line, polar, reaching,
     rising, valley)
-from icon_parts import bend, cloud, curve, spark, steady, yielding
+from icon_parts import bend, cloud, curve, sickle, spark, steady, yielding
 from icon_quality import HEAVIEST
 
 # ---------------------------------------------------------------- bodies
@@ -269,12 +269,14 @@ def loupe(x, y, r=2.5, hold=(14.25, 14.25), part=1):
     return [curve(part, circle_arc(x, y, r, 45, 404)), ('L', part, 0, [polar(x, y, r, 45), hold])]
 
 
-def note(x, foot, high=5.5, fall=2.5, part=1):
+def note(x, foot, high=5.5, fall=2.5, part=1, k=1):
     """One note: `x` is its stem, `foot` the middle of its head, `fall` how far its flag hangs down. The stem runs on round the
-    head, so that the two are one line at every pen: a stem that only ends in a disc looks out beside it under the bold one."""
-    head = x-1.25, foot
-    return [curve(part, fillet_chain([(x+2.5, foot-high+fall), (x, foot-high), (x, foot)], [0, .5, 0]), circle_arc(*head, 1.25, 0, 359)),
-            *dot(*head, 1.25, part)]
+    head, so that the two are one line at every pen: a stem that only ends in a disc looks out beside it under the bold one.
+    `k` makes the whole of it smaller, its head too: with a head that kept its size the stem was gone and the note a blot."""
+    high, fall, r = high*k, fall*k, round(5*k)/4
+    head = x-r, foot
+    return [curve(part, fillet_chain([(x+2.5*k, foot-high+fall), (x, foot-high), (x, foot)], [0, .5, 0]), circle_arc(*head, r, 0, 359)),
+            *dot(*head, r, part)]
 
 
 def play_mark(x, y, wide=4.25, high=5):
@@ -331,6 +333,18 @@ def little_heart(x, y, r=2, side=9, tip=.75):
     return solid(belt(left, (*valley(left[:2], r, right[:2], r, .5, -1), -.5), right, (*flank, side), foot, (2*x-flank[0], flank[1], side)))
 
 
+def ban(x, y, r=3.75, part=1):
+    """`ban` as a mark, and its solid: the disc, parted by the strike. The strike ends in the ring and not on it, or it looks out."""
+    k = (r-1)*sqrt(.5)
+    return [('C', part, 0, [(x, y), (r, 0)]), ('S', part, 0, [(x-k, y-k), (x+k, y+k)])], plates(
+        part, *apart(ease(cut(disc(x, y, r), bar((x-9, y-9), (x+9, y+9), 1.25)), .25)))
+
+
+def small_cloud(x, y, part=1):
+    """`cloud` as a mark, 6.5 x 4.5, solid."""
+    return plates(part, cloud((x-1.75, y+.75, 1.5), (x+.25, y-.5, 2), (x+1.75, y+.75, 1.5)))
+
+
 def crest(x=11.75, top=7.5, foot=15, half=3.25, R=6, tip=.75):
     """A small shield, built as the large one is: slopes to round shoulders, two equal circles, a round point."""
     side = foot-tip-sqrt((R-tip)**2-(R-half)**2)
@@ -341,6 +355,43 @@ def little_bell(x, y, part=1):
     """`bell` as a mark, 6 x 8, solid: its shoulders, its lip, and the clapper as a dot under it. `y` is a unit under the middle of its dome."""
     dome = ease(join(round_((x, y-1, 2.25), (x+2, y+1.25, .75), (x-2, y+1.25, .75)), box(x-3, y+.75, x+3, y+2.25, .75)), .25)
     return [*plates(part, dome), *dot(x, y+4, .75, part)]
+
+
+def small_moon(x, y, r=3, part=1):
+    """`moon` as a mark, solid, opening to the upper right as that does. It is the one of `cloud-moon`."""
+    return plates(part, sickle(x, y, r, r-.25, r-.5))
+
+
+def small_pin(x, y, r=2.75, eye=1.25, part=1):
+    """`map-pin` as a mark, solid, with its eye: `x`, `y` is the middle of its head. It is the one of `store-pin`."""
+    return plates(part, cut(solid(belt((x, y, r), (x, y+r+.25, .75))), disc(x, y, eye)))
+
+
+def small_camera(x, y, wide=6.25, high=3.5, part=1):
+    """`video` as a mark, solid: its box and, clear of it, the wedge of its lens."""
+    left, top, lens = x-wide/2, y-high/2, x+wide/2-1.75
+    return plates(part, box(left, top, lens-1, top+high, .75), poly(
+        [(lens, y-.75), (lens+1.75, top), (lens+1.75, top+high), (lens, y+.75)], .5))
+
+
+def small_trash(x, lid, foot, half=2.75, part=1):
+    """`trash` as a mark, its lid at `lid`, `half` its width without the ends of that: the pail is solid and stands clear of the lid. That of `trash` made smaller had walls that met."""
+    return [*plates(part, poly([(x-half, lid+1.75), (x+half, lid+1.75), (x+half-.5, foot), (x-half+.5, foot)], [.25, .25, 1, 1])),
+            pen((x-half, lid), (x+half, lid), part=part), *plates(part, box(x-1.25, lid-1.75, x+1.25, lid+.25, [.75, .75, .25, .25]))]
+
+
+def small_pushpin(x, y, reach=3.75, part=1):
+    """`pin` as a mark, solid: head, waist and guard on the diagonal, and its needle, `reach` long. `x`, `y` is
+    the middle of its waist."""
+    at = lambda u, v: (x+(u-v)*sqrt(.5), y-(u+v)*sqrt(.5))
+    bar_ = lambda u, v, side, r: poly([at(*p) for p in ((v, side), (u, side), (u, -side), (v, -side))], r)
+    body = ease(join(bar_(1.5, 2.75, 2, .5), bar_(-.75, 2, 1, .25), bar_(-1.25, 0, 2.5, .5)), .25)
+    return [*plates(part, body), pen(at(-1, 0), at(-reach, 0), part=part)]
+
+
+def medical_cross(x, y, arm=2.5, part=1):
+    """The cross of a chemist, solid: its arms are twice the pen, where a plus is a line."""
+    return plates(part, ease(join(box(x-arm, y-1, x+arm, y+1, .5), box(x-1, y-arm, x+1, y+arm, .5)), .25))
 
 
 def cursor_mark(x, y, k=.5, part=1):
@@ -472,13 +523,13 @@ PARCEL = poly([(4, 1), (12, 1), (15, 5.5), (15, 14.5), (1, 14.5), (1, 5.5)], [1,
 LID = apart(ease(cut(poly([(4, 1), (12, 1), (15, 5), (1, 5)], [1, 1, .5, .5]), bar((8, 0), (8, 9)))))
 
 
-def parcel(add, name, mark, notch, *room):
+def parcel(add, name, mark, notch, *room, at=CORNER, filled=None):
     """The parcel of `package` with a mark, that takes its `room` of the lower right corner. Its tape runs over the seam as there,
     as far as the mark leaves room. Solid, the lid is lower and the front has one round `notch`, or what is left of it over the mark is a thin arm."""
     front = cut(box(1, 6, 15, 14.5, [.5, .5, 2, 2]), notch)
     add(name, 'square', *rails(0, yielding(PARCEL, *room)), ('G', 0, 0, [(2, 6.25), (14, 6.25)]),
-        ('G', 0, 0, [(8, 2), (8, 8)]), *mark, pivots=[(8, 8), CORNER],
-        solid=(*plates(0, *LID, ease(front, .5)), *mark))
+        ('G', 0, 0, [(8, 2), (8, 8)]), *mark, pivots=[(8, 8), at],
+        solid=(*plates(0, *LID, ease(front, .5)), *(filled or mark)))
 
 
 FILE = Body('upright', PAGE, (8, 8.25), 10)
