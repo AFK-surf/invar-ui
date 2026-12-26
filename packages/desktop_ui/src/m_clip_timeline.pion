@@ -294,6 +294,15 @@ fn ClipBoard::film_drawn(self : ClipBoard) -> (Double, Double) {
   }
 }
 
+///| Whether any clip or film way on this timeline is still in flight at `at`.
+fn ClipBoard::any_going(self : ClipBoard, at : Double) -> Bool {
+  if self.film_from.goes_at(at) || self.film_to.goes_at(at) || self.head.goes_at(at) { return true }
+  for k in self.ways.keys() {
+    if self.ways.get(k) is Some(w) && (w.x.goes_at(at) || w.first.goes_at(at) || w.last.goes_at(at)) { return true }
+  }
+  false
+}
+
 ///| Every clip but what the hand holds off to where it stands now, from where it is drawn.
 fn ClipBoard::settle(self : ClipBoard) -> Unit {
   let hold = self.hold.untracked()

@@ -132,6 +132,7 @@ pub fn ClipTimeline(
     }
     clip_timeline_names(root, laned)
     let zoomed = clip_timeline_zooms(b, zoom, on_zoom)
+    let playhead_line : signals::Ref[Option[view::View]] = signals::ref_new(None)
     let _ = root.box(fn(port : view::View) -> Unit {
       b.port.v = Some(port)
       let _ = gives_way(port)
@@ -152,11 +153,29 @@ pub fn ClipTimeline(
           for l in laned { clip_timeline_lane(content, b, l, fn(bar, name) { tips.tells(tip_of(bar, name, side=TooltipSide::Above, names=true), disabled=fn() { false }) }) }
         }
         clip_timeline_tracks(content, b, look, cuts)
-        clip_timeline_playhead(content, b, ruler)
+        playhead_line.v = clip_timeline_playhead(content, b, ruler)
         if (joints, cuts) is (Some(j), Some(all)) { clip_timeline_pins(content, b, all, j, chosen, cut_focused) }
       })
       port.reacts(fn() { b.scroll.reach() }, at_start=false, fn(_most : Double) -> Unit { b.room_made() })
     })
+    // (lanes come and go inside a transition or while a clip/lane motion is already gliding: laid out once at the change,
+    // and drawn going there on the compositor alone on `Motion::Medium.enter()` in both directions — the docked timeline
+    // stays on screen and resizes in place, so keeping one critically damped tempo avoids a stiffness jump on rapid reversals)
+    m_reshape_follows_when(
+      root,
+      b.lanes,
+      fn(_was : Double, _now : Double) { desktop_tokens::Motion::Medium.enter() },
+      inside=fn() {
+        match playhead_line.v {
+          Some(line) => [line]
+          None => []
+        }
+      },
+      tells=fn() {
+        let at = root.cause_at()
+        b.any_going(at) || m_reshape_active(root, at)
+      },
+    )
     // (what the hand holds goes on under it as what is seen moves)
     root.reacts(fn() { if b.hold.get() == ClipHold::None { 0.0 } else { b.scroll.drawn_now() } }, at_start=false, fn(_x : Double) -> Unit { b.carry() })
     root.reacts(told, at_start=false, fn(now : Array[TimelineClip]) -> Unit {

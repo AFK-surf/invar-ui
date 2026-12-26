@@ -812,6 +812,7 @@ pub fn put_way_at(
   lands~ : Bool = true,
   felt~ : Bool = false,
   velocity? : Double,
+  origin_shifted~ : Bool = false,
   gives~ : Bool = true,
 ) -> Unit {
   let spec = if felt { spec } else { feel_spec(motion_feel(n), spec, if gives { reach } else { 0.0 }, tint) }
@@ -820,7 +821,7 @@ pub fn put_way_at(
   } else {
     landing(spec, from, to, velocity.unwrap_or(way.speed_at(at)), signals::untracked(fn() { n.pixel_scale() }), reach~, tint~)
   }
-  way.put_at(n, from, to, said, at, velocity?=velocity)
+  way.put_at(n, from, to, said, at, velocity?=velocity, origin_shifted~)
 }
 
 ///| `way` of `n`, which makes way for another (a row for one put in, taken out or carried past it, a well for its rows,

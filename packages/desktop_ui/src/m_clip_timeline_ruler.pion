@@ -198,9 +198,10 @@ fn clip_timeline_grip(content : view::View, b : ClipBoard) -> Unit {
 ///| The playhead over `content`: its line through the tracks and its time over it, ringed while `by`, the ruler, shows the
 ///| keyboard's focus.
 #render_thread
-fn clip_timeline_playhead(content : view::View, b : ClipBoard, by : view::View) -> Unit {
+fn clip_timeline_playhead(content : view::View, b : ClipBoard, by : view::View) -> Option[view::View] {
   let lead = desktop_tokens::clip_timeline_lead
   let way = b.head
+  let stem : signals::Ref[Option[view::View]] = signals::ref_new(None)
   let _ = content.box(fn(head : view::View) -> Unit {
     let w = head.memo(fn() { desktop_tokens::clip_timeline_tag_w(b.long()) })
     let _ = clip_timeline_put(head, x=fn() { b.lead() - w() / 2.0 }, y=0.0, w~, h=desktop_tokens::clip_timeline_line_h).height(view::Live::By(fn() { Some(desktop_tokens::clip_timeline_line_h + (b.lanes)()) })).points(view::Live::Is(false))
@@ -223,6 +224,7 @@ fn clip_timeline_playhead(content : view::View, b : ClipBoard, by : view::View) 
     })
     let line_w = desktop_tokens::clip_timeline_line_w
     let _ = head.box(fn(line : view::View) -> Unit {
+      stem.v = Some(line)
       let _ = clip_timeline_put(line, x=fn() { (w() - line_w) / 2.0 }, y=desktop_tokens::clip_timeline_line_y, w=fn() { line_w }, h=desktop_tokens::clip_timeline_line_h - desktop_tokens::clip_timeline_line_y).height(view::Live::By(fn() { Some(desktop_tokens::clip_timeline_line_h + (b.lanes)() - desktop_tokens::clip_timeline_line_y) })).points(view::Live::Is(false))
       clip_timeline_head_ground(line, round=false)
     })
@@ -234,4 +236,5 @@ fn clip_timeline_playhead(content : view::View, b : ClipBoard, by : view::View) 
       let _ = steady_line(tag, said, fn() { w() - desktop_tokens::clip_timeline_tag_pad }, style=desktop_tokens::TextStyle::Caption, weight=desktop_tokens::w_medium, ink=Ink::OnMedia, centered=true)
     })
   })
+  stem.v
 }

@@ -124,30 +124,162 @@ fn clip_timeline_seats(bars : Array[TimelineBar], long : Double) -> Array[BarSea
   out
 }
 
+///| How many rows `seats` occupy (`0` when empty).
+fn clip_timeline_seat_rows(seats : Array[BarSeat]) -> Int {
+  let mut n = 0
+  for s in seats { n = n.max(s.row + 1) }
+  n
+}
+
+///| Total extra height (points) for all lane row counts.
+fn clip_timeline_rows_tall(all : Array[Int], step : Double) -> Double {
+  let mut h = 0.0
+  for n in all { h = h + n.to_double() * step }
+  h
+}
+
 ///| `lanes` on `b`, each under the one before it, and how much taller they make it.
 fn clip_timeline_laned(b : ClipBoard, lanes : Array[TimelineLane]) -> Array[ClipLane] {
   let out : Array[ClipLane] = []
   let step = desktop_tokens::clip_timeline_lane_h + desktop_tokens::clip_timeline_lane_gap
+  let raw_rows : Array[() -> Int] = []
+  let shown_rows : Array[signals::Signal[Int]] = []
   let mut above : () -> Double = fn() { 0.0 }
   for nth, lane in lanes {
+    // (bars and seats are always live so drag, click, trim and delete never touch stale data)
     let seats = follow_once(fn() { clip_timeline_seats((lane.bars)(), b.long()) })
-    let rows = fn() {
-      let mut n = 0
-      for s in seats() { n = n.max(s.row + 1) }
-      n
-    }
+    let raw = fn() { clip_timeline_seat_rows(seats()) }
+    let shown = signals::signal(signals::untracked(raw))
+    raw_rows.push(raw)
+    shown_rows.push(shown)
+    let rows = fn() { shown.get() }
     let before = above
     out.push(ClipLane::{ lane, nth, seats, rows, y: fn() { desktop_tokens::clip_timeline_line_h + before() } })
     above = fn() { before() + rows().to_double() * step }
   }
   b.lanes = above
+  if !lanes.is_empty() {
+    let root = b.root
+    let read_raw = fn() -> Array[Int] {
+      let all : Array[Int] = []
+      for r in raw_rows { all.push(r()) }
+      all
+    }
+    let read_shown = fn() -> Array[Int] {
+      let all : Array[Int] = []
+      for s in shown_rows { all.push(s.untracked()) }
+      all
+    }
+    let commit = fn(all : Array[Int]) {
+      signals::batch(fn() {
+        for i, n in all {
+          if shown_rows[i].untracked() != n {
+            shown_rows[i].set(n)
+          }
+        }
+      })
+    }
+    let dir_was : signals::Ref[Int] = signals::ref_new(0)
+    let downs_was : signals::Ref[Int] = signals::ref_new(signals::untracked(fn() { root.window_downs() }))
+    let turned : signals::Ref[Bool] = signals::ref_new(false)
+    let off : signals::Ref[() -> Unit] = signals::ref_new(fn() { () })
+    let queued : signals::Ref[Bool] = signals::ref_new(false)
+    let want_tr : signals::Ref[Bool] = signals::ref_new(false)
+    let stop = fn() {
+      (off.v)()
+      off.v = fn() { () }
+      queued.v = false
+      want_tr.v = false
+    }
+    let _ = root.owns(stop)
+    let flush : signals::Ref[() -> Unit] = signals::ref_new(fn() { () })
+    let arm : signals::Ref[(Bool) -> Unit] = signals::ref_new(fn(_rearmed) { () })
+    flush.v = fn() {
+      let use_tr = want_tr.v
+      stop()
+      guard root.alive() else { return }
+      let latest = signals::untracked(read_raw)
+      let cur_h = clip_timeline_rows_tall(read_shown(), step)
+      let target_h = clip_timeline_rows_tall(latest, step)
+      if target_h != cur_h {
+        dir_was.v = if target_h > cur_h { 1 } else { -1 }
+        turned.v = false
+      }
+      if use_tr && target_h != cur_h && !signals::untracked(ui::reduced_motion) {
+        view::transition(fn() { commit(latest) }, within=root)
+      } else {
+        commit(latest)
+      }
+    }
+    arm.v = fn(rearmed : Bool) {
+      guard root.alive() && queued.v else { return }
+      if !rearmed && m_reshape_has_card(root) {
+        base_after_change(root, fn() { (arm.v)(true) })
+        return
+      }
+      let at = root.cause_at()
+      let end = m_reshape_ends_at(root, at)
+      if end > at {
+        (off.v)()
+        off.v = root.at_moment(end, fn() { (flush.v)() }, every=true)
+      } else {
+        (flush.v)()
+      }
+    }
+    root.reacts(read_raw, at_start=false, fn(next : Array[Int]) -> Unit {
+      let cur_h = clip_timeline_rows_tall(read_shown(), step)
+      let target_h = clip_timeline_rows_tall(next, step)
+      let downs = signals::untracked(fn() { root.window_downs() })
+      if downs != downs_was.v {
+        downs_was.v = downs
+        dir_was.v = 0
+        turned.v = false
+      }
+      if target_h == cur_h {
+        stop()
+        commit(next)
+        return
+      }
+      let dir = if target_h > cur_h { 1 } else { -1 }
+      let at = root.cause_at()
+      let active = m_reshape_active(root, at)
+      if !active || signals::untracked(ui::reduced_motion) {
+        stop()
+        turned.v = false
+        dir_was.v = dir
+        commit(next)
+        return
+      }
+      if dir == -dir_was.v && turned.v {
+        // (second+ programmatic height reversal while gliding with no new user press: hold only the lane row-count height
+        // geometry until the current glide settles, while keeping every bar's live data and interaction immediate)
+        want_tr.v = want_tr.v || root.transition_gate() || b.any_going(at) || active
+        if !queued.v {
+          queued.v = true
+          (arm.v)(false)
+        }
+        return
+      }
+      stop()
+      if dir == -dir_was.v { turned.v = true }
+      dir_was.v = dir
+      commit(next)
+    })
+    root.reacts(fn() { ui::reduced_motion() }, at_start=false, fn(on : Bool) -> Unit {
+      if on && queued.v {
+        want_tr.v = false
+        (flush.v)()
+      }
+    })
+  }
   b.bar_ends = fn() {
     let ends : Array[(Double, Double, Double, Double)] = []
     if (b.off)() { return ends }
     for l in out {
       let id = (l.lane.chosen)()
+      let cap = (l.rows)()
       for s in (l.seats)() {
-        if s.bar.id == id {
+        if s.bar.id == id && s.row < cap {
           let scale = b.scale.get()
           let wide = clip_timeline_wide(s.long, scale)
           let y = (l.y)() + s.row.to_double() * step
@@ -274,6 +406,8 @@ fn clip_timeline_bar(track : view::View, row : view::View, seat : signals::Signa
     }
   }
   let next = signals::ref_new(first)
+  let was_long = signals::ref_new(seat.untracked().long)
+  let was_seated = signals::ref_new(seat.untracked().row < signals::untracked(l.rows))
   // (live trim delta in seconds while either end is dragged, so the bar's label follows every frame)
   let trim : signals::Signal[(Double, Double)] = signals::signal((0.0, 0.0))
   let rests = fn() {
@@ -294,22 +428,74 @@ fn clip_timeline_bar(track : view::View, row : view::View, seat : signals::Signa
   let choose = fn() { if signals::untracked(lane.chosen) != id { (lane.on_choose)(id) } }
   let takes = fn(d : view::Drag, how : Int, stands : () -> Double, to : (Double) -> Unit) {
     b.takes_drag(d, fn() { ClipHold::Laid(l.nth, how, id) }, fn(at) { at - stands() }, fn() {
-      next.v = seat.untracked().bar
+      let s = seat.untracked()
+      next.v = s.bar
+      if how != 0 { w.x.put(s.bar.at) }
+      w.first.put(0.0)
+      w.last.put(0.0)
+      trim.set((0.0, 0.0))
       b.bar_to = to
       b.bar_down = tells
       b.bar_off = rests
       if how == 0 { choose() }
     })
   }
-  row.reacts(fn() { place() }, at_start=false, fn(_s : BarPlace) -> Unit {
+  let seated = fn() { place().row < (l.rows)() }
+  row.reacts(fn() { place() }, at_start=false, fn(p : BarPlace) -> Unit {
+    let old_long = was_long.v
+    was_long.v = p.long
+    let is_seated = p.row < signals::untracked(l.rows)
+    let prev_seated = was_seated.v
+    was_seated.v = is_seated
     // (changed under the hand that holds it: not what was taken hold of)
-    if mine(b.hold.untracked()) { b.call_off() } else { rests() }
+    if mine(b.hold.untracked()) {
+      b.call_off()
+      return
+    }
+    if prev_seated && is_seated && row.transition_gate() && !signals::untracked(ui::reduced_motion) {
+      let t = b.root.cause_at()
+      let scale = b.scale.untracked()
+      let x_now = w.x.value_at(t)
+      let first_now = w.first.value_at(t)
+      let last_now = w.last.value_at(t)
+      next.v = p.bar
+      trim.set((0.0, 0.0))
+      if (x_now - p.bar.at).abs() > desktop_tokens::clip_timeline_hair || w.x.goes_at(t) {
+        desktop_tokens::make_way(w.x, b.root, p.bar.at, desktop_tokens::m_clip_timeline, reach=scale, marks_turn=true)
+      } else {
+        w.x.put(p.bar.at)
+      }
+      if first_now.abs() > desktop_tokens::clip_timeline_hair || w.first.goes_at(t) {
+        desktop_tokens::make_way(w.first, b.root, 0.0, desktop_tokens::m_clip_timeline, reach=scale, marks_turn=true)
+      } else {
+        w.first.put(0.0)
+      }
+      let last_start = last_now + old_long - p.long
+      if last_start.abs() > desktop_tokens::clip_timeline_hair || w.last.goes_at(t) {
+        b.told_from(w.last, last_start, t)
+        desktop_tokens::make_way(w.last, b.root, 0.0, desktop_tokens::m_clip_timeline, reach=scale, marks_turn=true)
+      } else {
+        w.last.put(0.0)
+      }
+    } else {
+      rests()
+    }
+  })
+  row.reacts(seated, at_start=false, fn(on : Bool) -> Unit {
+    was_seated.v = on
+    if !on {
+      if mine(b.hold.untracked()) { b.call_off() } else { rests() }
+    }
+  })
+  row.reacts(fn() { ui::reduced_motion() }, at_start=false, fn(on : Bool) -> Unit {
+    if on { rests() }
   })
   let _ = row.owns(fn() { if mine(b.hold.untracked()) { b.call_off() } })
   let _ = row
   .over_logical(view::Live::By(fn() { (Some(place().row.to_double() * (h + desktop_tokens::clip_timeline_lane_gap)), None, None, Some(desktop_tokens::on_pixels(row, start() * b.scale.get()))) }))
   .width(view::Live::By(fn() { Some(wide()) }))
   .height(view::Live::Is(Some(h)))
+  .laid_nowhere(view::Live::By(fn() { !seated() }))
   .points(view::Live::Is(false))
   clip_timeline_goes(row, b, w, start)
   // (its ring whole, over those beside it, while the keys are on it)
@@ -334,7 +520,7 @@ fn clip_timeline_bar(track : view::View, row : view::View, seat : signals::Signa
       from=fn(_x : Double, _y : Double) -> Bool { !signals::untracked(b.off) },
     )
     .on_drag(whole=true, captures=true, fn(d : view::Drag) -> Unit {
-      takes(d, 0, fn() { seat.untracked().bar.at }, fn(to) {
+      takes(d, 0, fn() { w.x.value_at(row.cause_at()) }, fn(to) {
         next.v = clip_timeline_bar_carried(seat.untracked().bar, to~, fps=b.fps, long=film())
         w.x.put(next.v.at)
       })
@@ -413,13 +599,14 @@ fn clip_timeline_bar(track : view::View, row : view::View, seat : signals::Signa
         )
         name.show(fn() { words() != "" }, at_once=true, fn(on : view::View) -> Unit {
           let _ = on
+          .grow(view::Live::By(fn() { if roomy() { 0.0 } else { 1.0 } }))
           .shrink(view::Live::Is(1.0))
           .min_width(view::Live::Is(Some(0.0)))
           .height(view::Live::Is(Some(h)))
           .row(view::Live::Is(true))
           .lines_up(view::Live::Is(Some(view::Along::Middle)))
           .padding_logical(view::Live::By(fn() {
-            if roomy() { (0.0, trail, 0.0, inset) } else { (0.0, 0.0, 0.0, desktop_tokens::clip_timeline_lane_name_tight) }
+            if roomy() { (0.0, trail, 0.0, inset) } else { (0.0, desktop_tokens::clip_timeline_lane_name_tight, 0.0, desktop_tokens::clip_timeline_lane_name_tight) }
           }))
           desktop_tokens::tag_cuts_ctx.provide_is(on, true)
           if lane.wave is Some(_) || lane.picture is Some(_) { clip_timeline_name_ground(on) }
