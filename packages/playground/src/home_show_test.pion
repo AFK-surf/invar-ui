@@ -104,14 +104,22 @@ fn home_show_test_wide(t : ui::Tester, picture : String) -> Double {
   w
 }
 
-test "home photos: a photo tapped grows from its square over its own card, never past it" {
+test "home photos: a photo grows over its own card, never past it, and a tap on its square reopens it on the way back" {
   let t = home_show_test_card(home_ms_photos(), set=home_phone_set())
   let square = home_show_test_wide(t, "./photos/fjord.jpg")
   debug_assert(square > 60.0 && square < 160.0, "square \{square}")
+  let (x, y, w, h) = t.get(view::Role::Button, label="Blue hour").rect
   t.click(view::Role::Button, label="Blue hour")
   mobile_audit::walk_on(t, 120)
   let open = home_show_test_wide(t, "./photos/fjord.jpg")
   debug_assert(open > square * 2.5 && open < home_card_w + 1.0, "open \{open} from \{square}")
+  t.click(view::Role::Button, label="Close")
+  pg_test_frames(t, 9, ms=1000.0 / 60.0)
+  let back = home_show_test_wide(t, "./photos/fjord.jpg")
+  debug_assert(back > square && back < open, "still flying home: \{back} wide")
+  t.tap(x + w / 2.0, y + h / 2.0)
+  mobile_audit::walk_on(t, 120)
+  debug_assert(t.all(view::Role::Dialog).length() == 1 && home_show_test_wide(t, "./photos/fjord.jpg") == open, "a tap on the square reopens the same photo")
   t.dispose()
 }
 

@@ -115,6 +115,25 @@ test "type scale: a line of words stands as tall as what is laid out round it ta
   t.dispose()
 }
 
+test "type scale: a Markdown paragraph and an amount keep the line heights laid out for them" {
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = MarkdownView(p, source=fn() { "A paragraph" })
+    let _ = AmountDisplay(p, text=fn() { "42" })
+  })
+  for scale in [1.3, 2.0] {
+    t.set_font_scale(scale)
+    desktop_audit::walk_on(t, 30)
+    let paragraph = test_support_words(t, "A paragraph").h
+    let figure = test_support_words(t, "4").h
+    let line = (desktop_tokens::TextStyle::Body.line() + desktop_tokens::md_line_gap) * scale
+    debug_assert(test_support_near(paragraph, line, tol=0.05), "Markdown at ×\{scale}: \{paragraph} tall, expected \{line}")
+    debug_assert(test_support_near(figure, desktop_tokens::amount_hero_line * scale, tol=0.05), "amount at ×\{scale}: \{figure} tall")
+  }
+  t.set_font_scale(1.0)
+  let _ = t.frames(2, ms=16.0)
+  t.dispose()
+}
+
 test "type scale: rows of two lines grow by their lines; a person's never runs into the next, a file's stays on its card" {
   let t = test_support_tester(test_support_preset(), fn(p) {
     let _ = p.box(fn(h : view::View) -> Unit {

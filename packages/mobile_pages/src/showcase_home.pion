@@ -162,7 +162,7 @@ fn showcase_home_page(col : view::View, st : ShowcaseState, home : ShowcaseHome)
         thumb.v = Some(t)
         // (the whole card the carousel gives it, its four corners in: never taller than the carousel, cut at its foot)
         let _ = t.fill()
-        let _ = t.group_alpha(view::Live::By(fn() { if st.viewer.holds(t) { 0.0 } else { 1.0 } }))
+        let _ = t.group_alpha(view::Live::By(fn() { if st.viewer.holds(t) { 0.0 } else { 1.0 } })).takes_unseen(view::Live::Is(true))
       },
     )
   }, at_once=true)
@@ -208,7 +208,7 @@ fn showcase_home_albums(v : view::View, st : ShowcaseState) -> Unit {
             }
           })
           thumb.v = Some(t)
-          let _ = t.group_alpha(view::Live::By(fn() { if st.viewer.holds(t) { 0.0 } else { 1.0 } }))
+          let _ = t.group_alpha(view::Live::By(fn() { if st.viewer.holds(t) { 0.0 } else { 1.0 } })).takes_unseen(view::Live::Is(true))
         })
         let _ = mobile_ui::Gap(i, step=mobile_tokens::Spacing::Xl)
         let _ = mobile_ui::CoverGrid(i, count=2, columns=2, cell=fn(c, k) {
