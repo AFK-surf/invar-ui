@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { iconNames } from "../dist/generated/catalog.js";
 import { renderIconSvg } from "../dist/svg.js";
+import { drawingsOf } from "../site/drawings.mjs";
+import { motionOf, railsOf } from "../site/motion.js";
+import { plain } from "../site/views.js";
 
 // Keep the order in glyph_svg_test.pion. Both sides hash the UTF-8 (ASCII) SVG files including newlines.
 const stress =
@@ -20,6 +25,33 @@ function* variants() {
         for (const stance of ["upright", "leaning"]) yield { corner, stroke, fill, stance };
 }
 const load = async (name) => (await import("../dist/generated/data/" + name + ".js")).icon;
+
+async function checkDrawings() {
+  const read = (path) => readFileSync(new URL(path, import.meta.url));
+  const { byId, index, blob, numbers } = drawingsOf(read("../../../packages/invar_icons/src/data.pion").toString());
+  assert.equal(numbers, read("../site/motion.numbers").toString().trim(), "rebuild the site engine with motion.py");
+  // Compare the page's static drawings with the Python generator's independent decoder.
+  const rail = railsOf(index, blob);
+  const ids = new Map(byId.filter(Boolean).map((row) => [row.name, row.id]));
+  let filled = 0;
+  for (const name of iconNames) {
+    const icon = await load(name);
+    assert.equal(rail(ids.get(name)), icon.rail, name);
+    if (icon.filled) {
+      assert.equal(rail(ids.get(name + "-filled")), icon.filled.rail, name + "-filled");
+      filled++;
+    }
+  }
+  assert.equal(ids.size, iconNames.length + filled);
+  // These adjacent drawings contain high bytes. UTF-8 encoding changes both the points and the second offset.
+  const motion = await motionOf(gunzipSync(read("../site/motion.wasm.gz")), index, blob);
+  for (const [name, expected] of [["arrow-down", "7f3e9129eb5dbc88"], ["arrow-left", "3683360c1bc2e72b"]]) {
+    const actual = createHash("sha256").update(motion(name, 16, plain)).digest("hex").slice(0, 16);
+    assert.equal(actual, expected, name);
+  }
+  console.log("Site drawings", iconNames.length, "filled", filled, "and motion OK");
+}
+
 if (process.argv[2] === "--pion-dump") {
   const dump = readFileSync(process.argv[3], "utf8");
   const expected = dump.match(/<svg [\s\S]*?<\/svg>\n/g);
@@ -55,6 +87,7 @@ if (process.argv[2] === "--pion-dump") {
   assert.equal(index, expected.length);
   assert.equal(miss, 0);
 } else {
+  await checkDrawings();
   let hash = 0xcbf29ce484222325n,
     count = 0;
   function add(icon, options) {

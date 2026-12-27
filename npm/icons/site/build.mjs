@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { build, transform } from "esbuild";
+import { drawingsOf } from "./drawings.mjs";
 import { motionOf, railsOf } from "./motion.js";
 import { parts as sections } from "./parts/index.js";
 import { reel } from "./parts/film.js";
@@ -25,61 +26,9 @@ const icons = await Promise.all(
 const set = { groups: catalog.iconGroups, icons: catalog.iconNames.map((name, i) => [name, catalog.iconGroupOf[i], catalog.iconWords[i]]) };
 // The drawings go once, as the engine has them: the still ones are cut out of them, and the motion is told them whole.
 const source = read("invar_icons/src/data.pion", packages).toString();
-const unescape = (s) =>
-  s.replace(/\\u\{([0-9a-f]+)\}|\\(.)/g, (_, code, c) => (code ? String.fromCharCode(parseInt(code, 16)) : c));
-const drawnRows = new Map();
-const byId = [];
-for (const m of source.matchAll(
-  /^pub fn (\w+)\(\) -> Icon \{ icon_drawn\((\d+), "([a-z0-9-]+)", "((?:[^"\\]|\\.)*)"(?:, mass=(\d+))?\) \}$/gm,
-)) {
-  const [, fnName, idStr, name, rawRail, massStr] = m;
-  const id = Number(idStr);
-  const rail = unescape(rawRail);
-  drawnRows.set(fnName, { id, name, rail });
-  byId[id] = { id, name, rail, solid: 0, mass: massStr ? Number(massStr) : -1, baseId: -1 };
-}
-for (const m of source.matchAll(
-  /^pub fn (\w+)\(\) -> Icon \{ icon_solid\((\w+)\(\), (\d+), "([a-z0-9-]+)"\) \}$/gm,
-)) {
-  const [, , baseFn, idStr, name] = m;
-  const id = Number(idStr);
-  const base = drawnRows.get(baseFn);
-  if (!base) throw new Error(`orphan filled drawing in data.pion: ${name}`);
-  byId[id] = { id, name, rail: base.rail, solid: 1, mass: -1, baseId: base.id };
-}
-// (numbered otherwise since the engine was built, an icon would turn into another as it moves)
-const numbersSrc = byId.map((r) => (r ? `${r.id}:${r.name}:${r.solid}:${r.mass}:${r.baseId}` : "")).join("\n") + "\n";
-const numbers = createHash("sha256").update(numbersSrc).digest("hex");
+const { index, blob, numbers } = drawingsOf(source);
 if (numbers !== read("motion.numbers").toString().trim())
-  throw new Error("the icons are numbered anew: build the engine again with npm/icons/site/motion.py (see README.md)");
-const railAt = new Map();
-const blobParts = [];
-let blobLen = 0;
-const indexParts = [];
-const enc89 = (n) => String.fromCharCode(35 + n);
-for (let id = 0; id < byId.length; id++) {
-  const r = byId[id];
-  if (!r) {
-    indexParts.push("####");
-    continue;
-  }
-  let offset = railAt.get(r.rail);
-  if (offset === undefined) {
-    offset = blobLen;
-    railAt.set(r.rail, offset);
-    blobParts.push(r.rail);
-    blobLen += r.rail.length;
-  }
-  const v = offset + 1;
-  const d2 = v % 89;
-  const q1 = (v - d2) / 89;
-  const d1 = q1 % 89;
-  const q2 = (q1 - d1) / 89;
-  const d0 = q2 % 89;
-  const hi = (q2 - d0) / 89;
-  indexParts.push(enc89(d0) + enc89(d1) + enc89(d2) + enc89((hi << 1) | r.solid));
-}
-const [index, blob] = [indexParts.join(""), blobParts.join("")];
+  throw new Error("the drawing format or numbering changed: rebuild the engine with npm/icons/site/motion.py (see README.md)");
 const rail = railsOf(index, blob);
 const idOf = new Map();
 for (let id = 0; id < index.length / 4; id++) if (!idOf.has(rail(id))) idOf.set(rail(id), id);

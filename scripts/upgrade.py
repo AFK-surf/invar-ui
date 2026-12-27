@@ -57,18 +57,13 @@ UI_DEP_NAMES = ("desktop_ui", "mobile_ui", "desktop_tokens", "mobile_tokens")
 
 
 def load_icon_fns():
-    """Load `icon-name -> pion_fn_name` from `packages/invar_icons/src/named.pion` beside this script."""
-    named = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "packages", "invar_icons", "src", "named.pion")
-    if not os.path.isfile(named):
+    """Read the generated functions, including the ones for solid drawings."""
+    data = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "packages", "invar_icons", "src", "data.pion")
+    if not os.path.isfile(data):
         return {}
-    out = {}
-    pat = re.compile(r'^\s*"([^"]+)"\s*=>\s*Some\((\w+)\(\)\)\s*$')
-    with open(named, encoding="utf-8") as f:
-        for line in f:
-            m = pat.match(line)
-            if m:
-                out[m.group(1)] = m.group(2)
-    return out
+    pat = re.compile(r'^pub fn (\w+)\(\) -> Icon \{ icon_(?:drawn|solid)\([^"]*"([a-z0-9-]+)"')
+    with open(data, encoding="utf-8") as f:
+        return {m[2]: m[1] for line in f if (m := pat.match(line))}
 
 
 ICON_FNS = load_icon_fns()

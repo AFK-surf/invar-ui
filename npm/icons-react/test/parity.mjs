@@ -21,6 +21,13 @@ const allPkg = await import(pathToFileURL(resolve(allDir, "index.mjs")).href);
 const { catalog } = loadIconCatalog();
 const byName = new Map(catalog.map((c) => [c.name, c]));
 
+// A printable reference independent of the catalog used to build the packages. The packed
+// record has high bytes, and its solid variant shares the drawing.
+const circle = "%%%##A5&N0N0N0N0&/#%##EQEQA5##C%$&##:4F(B<MYOg>P";
+assert.deepEqual(byName.get("check-circle").icon, {
+  name: "check-circle", rail: circle, solid: false, filled: { rail: circle, solid: true },
+});
+
 function extractPathsFromSvg(markup) {
   const paths = [];
   for (const m of markup.matchAll(/<path\s+([^>]+?)\/?\s*>/g)) {
@@ -58,7 +65,7 @@ function assertGeometryMatches(markup, expected, label) {
 
 let comparisons = 0;
 
-// 1. Compare ALL 2,406 icons in ALL 7 CI static variant packages against renderIconData (no silent skips!)
+// 1. Compare every icon in all seven CI static variant packages against renderIconData.
 const spotCheckIcons = [
   "home",
   "arrow-right",
