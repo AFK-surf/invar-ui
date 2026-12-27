@@ -1262,6 +1262,41 @@ test "clip timeline: a hundred clips in sight, one chosen, cut and carried tells
   t.dispose()
 }
 
+///| How many effects run as one of `n` clips in sight is cut in two, the last but one (`late`) or the second. What is read
+///| out of each is as it stands then.
+fn clip_timeline_test_cut_wakes(n : Int, late~ : Bool) -> Int {
+  let film = clip_timeline_test_long(n)
+  let s = clip_timeline_test_of(film)
+  let t = clip_timeline_test_scene(s)
+  let at = if late { n - 2 } else { 1 }
+  let cut = film.copy()
+  cut[at] = TimelineClip::{ ..film[at], to: 6.0 }
+  cut.insert(at + 1, TimelineClip::new("cut", "", from=7.0, to=12.0, whole=16.0))
+  let ran = signals::effects_said()
+  s.clips.set(cut)
+  let woken = signals::effects_said() - ran
+  desktop_audit::walk_on(t, 60)
+  let said : Map[String, String] = Map::new()
+  for b in t.all(view::Role::Button) { said.set(b.label, b.value) }
+  let clock = desktop_tokens::clip_timeline_clock
+  let mut from = 0.0
+  for i, c in cut {
+    let to = from + c.length()
+    let name = if c.name == "" { "Clip \{i + 1}" } else { c.name }
+    assert_eq(said.get(name), Some("\{clock(from)} to \{clock(to)}, \{i + 1} of \{n + 1}"))
+    from = to
+  }
+  t.dispose()
+  woken
+}
+
+test "clip timeline: a clip cut in two tells those before it how many there are, those after it where they stand, and no more" {
+  let (few, many) = (clip_timeline_test_cut_wakes(20, late=true), clip_timeline_test_cut_wakes(60, late=true))
+  debug_assert(many > few && many - few < 40 * 2, "\{few} effects with 18 clips before it, \{many} with 58")
+  let (few, many) = (clip_timeline_test_cut_wakes(20, late=false), clip_timeline_test_cut_wakes(60, late=false))
+  debug_assert(many > few && many - few < 40 * 4, "\{few} effects with 18 clips after it, \{many} with 58")
+}
+
 test "clip timeline: one clip as wide as a wide window, cut in two, put in order, trimmed and played faster, tells few" {
   // (the Tester stops at a write heard by too many)
   let whole = TimelineClip::new("a", "Fjord", from=0.0, to=12.0, whole=12.0)

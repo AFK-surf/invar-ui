@@ -13,13 +13,50 @@ import "signals"
 import "ui"
 import "view"
 
-///| A clip as its row takes it: where it begins (s), its place, how many there are.
+///| Where a clip made stands: where it begins (s), which one of the film's it is (from 1).
 #derive(Eq)
-struct ClipSeat {
-  clip : TimelineClip
+struct ClipStand {
+  id : String
   start : Double
   nth : Int
-  count : Int
+}
+
+///| Where the clips made stand, each told of its own alone: what is cut out of the film moves those after it and tells none
+///| before it, however many are in sight.
+struct ClipStands {
+  kept : signals::KeyedList[String, ClipStand]
+  // (how many the film has: all of them say it, told to them as one broadcast)
+  count : signals::Computed[Int]
+}
+
+///| Where the clips of `b` at the places `made` stand, for `v`.
+fn clip_timeline_stands(v : view::View, b : ClipBoard, made : () -> Array[Int]) -> ClipStands {
+  let kept = v.keyed_by(
+    fn() -> Array[ClipStand] {
+      let clips = (b.clips)()
+      let starts = (b.starts)()
+      let out : Array[ClipStand] = []
+      for i in made() {
+        if i < clips.length() { out.push(ClipStand::{ id: clips[i].id, start: starts[i], nth: i + 1 }) }
+      }
+      out
+    },
+    fn(s : ClipStand) -> String { s.id },
+  )
+  let count = signals::computed(fn(_was : Option[Int]) -> Int { (b.clips)().length() })
+  count.set_broadcast(true)
+  let _ = v.owns(fn() { count.dispose() })
+  ClipStands::{ kept, count }
+}
+
+///| Where the clip `id` of `b` stands (followed); taken away, where it stood last.
+fn ClipStands::of(self : ClipStands, b : ClipBoard, id : String) -> () -> ClipStand {
+  let i = b.place(id)
+  let last = signals::ref_new(ClipStand::{ id, start: if i < 0 { 0.0 } else { signals::untracked(b.starts)[i] }, nth: i + 1 })
+  fn() {
+    if self.kept.get(id) is Some(s) { last.v = s }
+    last.v
+  }
 }
 
 ///| Which clip is chosen, carried, or held by an end, by its `id`: a clip is told of its own alone, however many are in
@@ -130,7 +167,7 @@ fn clip_timeline_made(b : ClipBoard, focused : () -> String, chosen : () -> Stri
   out
 }
 
-///| `v`, laid out where `seat` has its clip, drawn where `w` has it.
+///| `v`, laid out where its clip begins (`start`, s), drawn where `w` has it.
 fn clip_timeline_goes(v : view::View, b : ClipBoard, w : ClipWays, start : () -> Double) -> Unit {
   let _ = desktop_tokens::moved_by_way(
     v,
@@ -171,6 +208,8 @@ fn clip_timeline_tracks(content : view::View, b : ClipBoard, look : ClipLook, cu
       view::GroundShape::{ dx: from, dy: 0.0, dw: (b.film_to.shown(ground) - b.long()) * scale - from, dh: 0.0, corners: None }
     })
   })
+  let made = content.memo(fn() { clip_timeline_made(b, fn() { look.focused.get() }, look.chosen) })
+  let stands = clip_timeline_stands(content, b, made)
   let _ = content.box(fn(track : view::View) -> Unit {
     let _ = clip_timeline_put(track, x=fn() { b.lead() }, y=desktop_tokens::clip_timeline_picture_y, w=fn() { b.long() * b.scale.get() }, h=desktop_tokens::clip_timeline_sound_y + desktop_tokens::clip_timeline_sound_h - desktop_tokens::clip_timeline_picture_y)
     let marks = ClipMarks::{
@@ -178,22 +217,18 @@ fn clip_timeline_tracks(content : view::View, b : ClipBoard, look : ClipLook, cu
       carried: track.selected(fn() { match b.hold.get() { Whole(id) => Some(id); _ => None } }),
       cut: track.selected(fn() { match b.hold.get() { End(id, _) => Some(id); _ => None } }),
     }
-    let made = track.memo(fn() { clip_timeline_made(b, fn() { look.focused.get() }, look.chosen) })
     track.each(
-      fn() -> Array[ClipSeat] {
+      fn() -> Array[TimelineClip] {
         let clips = (b.clips)()
-        let starts = (b.starts)()
-        let out : Array[ClipSeat] = []
+        let out : Array[TimelineClip] = []
         for i in made() {
-          if i < clips.length() {
-            out.push(ClipSeat::{ clip: clips[i], start: starts[i], nth: i + 1, count: clips.length() })
-          }
+          if i < clips.length() { out.push(clips[i]) }
         }
         out
       },
-      fn(s : ClipSeat) -> String { s.clip.id },
+      fn(c : TimelineClip) -> String { c.id },
       at_once=true,
-      fn(row : view::View, seat : signals::Signal[ClipSeat]) -> Unit { clip_timeline_row(track, row, seat, b, look, marks) },
+      fn(row : view::View, clip : signals::Signal[TimelineClip]) -> Unit { clip_timeline_row(track, row, clip, stands, b, look, marks) },
     )
     // (one stop of Tab, the arrows from clip to clip; with Alt they carry the one they are on)
     let _ = track.on_focused_key(fn(k : view::Key) -> Bool {
@@ -222,24 +257,23 @@ fn clip_timeline_tracks(content : view::View, b : ClipBoard, look : ClipLook, cu
   let _ = content.box(fn(ends : view::View) -> Unit {
     let _ = clip_timeline_put(ends, x=fn() { b.lead() }, y=desktop_tokens::clip_timeline_picture_y, w=fn() { b.long() * b.scale.get() }, h=desktop_tokens::clip_timeline_picture_h).points(view::Live::Is(false))
     ends.each(
-      fn() -> Array[ClipSeat] {
+      fn() -> Array[TimelineClip] {
         let id = (look.chosen)()
-        let clips = (b.clips)()
-        for i, c in clips {
-          if c.id == id {
-            return [ClipSeat::{ clip: c, start: (b.starts)()[i], nth: i + 1, count: clips.length() }]
-          }
+        for c in (b.clips)() {
+          if c.id == id { return [c] }
         }
         []
       },
-      fn(s : ClipSeat) -> String { s.clip.id },
+      fn(c : TimelineClip) -> String { c.id },
       at_once=true,
-      fn(both : view::View, seat : signals::Signal[ClipSeat]) -> Unit {
-        let w = b.ways_of(both, seat.untracked().clip)
-        let _ = clip_timeline_put(both, x=fn() { desktop_tokens::on_pixels(both, seat.get().start * b.scale.get()) }, y=0.0, w=fn() { clip_timeline_wide(seat.get().clip.length(), b.scale.get()) }, h=desktop_tokens::clip_timeline_picture_h).points(view::Live::Is(false))
-        clip_timeline_goes(both, b, w, fn() { seat.get().start })
+      fn(both : view::View, clip : signals::Signal[TimelineClip]) -> Unit {
+        let first = clip.untracked()
+        let w = b.ways_of(both, first)
+        let stand = stands.of(b, first.id)
+        let _ = clip_timeline_put(both, x=fn() { desktop_tokens::on_pixels(both, stand().start * b.scale.get()) }, y=0.0, w=fn() { clip_timeline_wide(clip.get().length(), b.scale.get()) }, h=desktop_tokens::clip_timeline_picture_h).points(view::Live::Is(false))
+        clip_timeline_goes(both, b, w, fn() { stand().start })
         for last in [false, true] {
-          clip_timeline_end(both, seat, b, w, look, last)
+          clip_timeline_end(both, clip, stand, b, w, look, last)
         }
       },
     )
@@ -247,17 +281,18 @@ fn clip_timeline_tracks(content : view::View, b : ClipBoard, look : ClipLook, cu
 }
 
 ///| The clip's name as it is read out: its own, else its place.
-fn clip_timeline_name(v : view::View, s : ClipSeat) -> String {
-  if s.clip.name == "" { (words_here(v).timeline.clip)(s.nth) } else { s.clip.name }
+fn clip_timeline_name(v : view::View, c : TimelineClip, stand : () -> ClipStand) -> String {
+  if c.name == "" { (words_here(v).timeline.clip)(stand().nth) } else { c.name }
 }
 
 ///| One clip.
 #render_thread
-fn clip_timeline_row(track : view::View, row : view::View, seat : signals::Signal[ClipSeat], b : ClipBoard, look : ClipLook, marks : ClipMarks) -> Unit {
-  let id = seat.untracked().clip.id
-  let w = b.ways_of(row, seat.untracked().clip)
-  let start = fn() { seat.get().start }
-  let long = row.memo(fn() { seat.get().clip.length() })
+fn clip_timeline_row(track : view::View, row : view::View, clip : signals::Signal[TimelineClip], stands : ClipStands, b : ClipBoard, look : ClipLook, marks : ClipMarks) -> Unit {
+  let id = clip.untracked().id
+  let w = b.ways_of(row, clip.untracked())
+  let stand = stands.of(b, id)
+  let start = fn() { stand().start }
+  let long = row.memo(fn() { clip.get().length() })
   let wide = fn() { clip_timeline_wide(long(), b.scale.get()) }
   let chosen = fn() { (marks.chosen)(id) }
   let held = fn() { (marks.carried)(id) }
@@ -267,7 +302,7 @@ fn clip_timeline_row(track : view::View, row : view::View, seat : signals::Signa
   let _ = clip_timeline_put(row, x=fn() { desktop_tokens::on_pixels(row, start() * b.scale.get()) }, y=0.0, w=wide, h=sound_y + desktop_tokens::clip_timeline_sound_h).points(view::Live::Is(false))
   clip_timeline_goes(row, b, w, start)
   // (how fast it is played turns every thumbnail it has, however many: told to them as one broadcast)
-  let paced = signals::computed(fn(_was : Option[Double]) -> Double { seat.get().clip.speed })
+  let paced = signals::computed(fn(_was : Option[Double]) -> Double { clip.get().speed })
   paced.set_broadcast(true)
   let _ = row.owns(fn() { paced.dispose() })
   let speed = fn() { paced.get() }
@@ -276,7 +311,7 @@ fn clip_timeline_row(track : view::View, row : view::View, seat : signals::Signa
   // as a whole one comes in sight; while an end of it is held, all that end may uncover)
   let cutting = fn() { (marks.cut)(id) }
   let within = fn(every : Double) -> (Int, Int) {
-    let c = seat.get().clip
+    let c = clip.get()
     let per = per()
     let (from, to) = (b.seen)()
     guard per > 0.0 && per.is_finite() && c.length() > 0.0 else { return (0, 0) }
@@ -287,7 +322,7 @@ fn clip_timeline_row(track : view::View, row : view::View, seat : signals::Signa
     if hi <= lo { (0, 0) } else { ((lo / every).floor().to_int(), (hi / every).ceil().to_int()) }
   }
   // (where `x` along what it was taken from stands in the row)
-  let along = fn(x : Double) -> Double { x - seat.get().clip.from * per() }
+  let along = fn(x : Double) -> Double { x - clip.get().from * per() }
   let made : signals::Ref[Option[view::View]] = signals::ref_new(None)
   let _ = row.box(fn(grip : view::View) -> Unit {
     let _ = clip_timeline_put(grip, x=fn() { 0.0 }, y=0.0, w=wide, h~)
@@ -310,10 +345,10 @@ fn clip_timeline_row(track : view::View, row : view::View, seat : signals::Signa
       let _ = clip_timeline_put(face, x=fn() { 0.0 }, y=0.0, w=wide, h~)
       let _ = pressable_bind(
         face,
-        label=fn() { clip_timeline_name(face, seat.get()) },
+        label=fn() { clip_timeline_name(face, clip.get(), stand) },
         value=fn() {
-          let s = seat.get()
-          (words_here(face).timeline.stands)(desktop_tokens::clip_timeline_clock(s.start), desktop_tokens::clip_timeline_clock(s.start + s.clip.length()), s.nth, s.count)
+          let s = stand()
+          (words_here(face).timeline.stands)(desktop_tokens::clip_timeline_clock(s.start), desktop_tokens::clip_timeline_clock(s.start + long()), s.nth, stands.count.get())
         },
         description=fn() { desktop_tokens::clip_timeline_speed_said(speed()) },
         on_press=fn() { look.choose(id) },
@@ -329,8 +364,8 @@ fn clip_timeline_row(track : view::View, row : view::View, seat : signals::Signa
       face.reacts(fn() { face.focused() }, at_start=false, fn(on : Bool) -> Unit {
         if on {
           look.focused.set(id)
-          let s = seat.untracked()
-          if face.focus_shown() { b.show(s.start, s.start + s.clip.length()) }
+          let at = signals::untracked(start)
+          if face.focus_shown() { b.show(at, at + clip.untracked().length()) }
         }
       })
       // (its thumbnails, each `clip_timeline_cell` wide from the beginning of what it was taken from)
@@ -431,7 +466,7 @@ fn clip_timeline_row(track : view::View, row : view::View, seat : signals::Signa
       })
       clip_timeline_bars(bars, fn() {
         let (lo, hi) = window()
-        let c = seat.get().clip
+        let c = clip.get()
         clip_timeline_loud(loud.get(), if c.whole.is_finite() { c.whole } else { c.to }, per(), lo, hi, every, along(0.0))
       })
     })
@@ -558,11 +593,11 @@ fn clip_timeline_loud(sound : ClipSound, whole : Double, per : Double, lo : Int,
 ///| One end of the clip chosen, its last where `last`: dragged, it cuts the clip there, or gives back what was cut; the
 ///| keys and a screen reader move it a frame.
 #render_thread
-fn clip_timeline_end(both : view::View, seat : signals::Signal[ClipSeat], b : ClipBoard, w : ClipWays, look : ClipLook, last : Bool) -> Unit {
-  let id = seat.untracked().clip.id
+fn clip_timeline_end(both : view::View, clip : signals::Signal[TimelineClip], stand : () -> ClipStand, b : ClipBoard, w : ClipWays, look : ClipLook, last : Bool) -> Unit {
+  let id = clip.untracked().id
   let (hit, face_w, h) = (desktop_tokens::clip_timeline_end_hit, desktop_tokens::clip_timeline_end_w, desktop_tokens::clip_timeline_picture_h)
   let what = ClipHold::End(id, last)
-  let wide = fn() { clip_timeline_wide(seat.get().clip.length(), b.scale.get()) }
+  let wide = fn() { clip_timeline_wide(clip.get().length(), b.scale.get()) }
   // (how far out past the clip the two stand where it is too short to hold both)
   let out = fn(t : Double) -> Double {
     let drawn = signals::untracked(wide) + (w.last.value_at(t) - w.first.value_at(t)) * b.scale.untracked()
@@ -578,7 +613,7 @@ fn clip_timeline_end(both : view::View, seat : signals::Signal[ClipSeat], b : Cl
   }
   // (its own keys: so far along the film, told at once)
   let by = fn(d : Double) {
-    let c = seat.untracked().clip
+    let c = clip.untracked()
     let cut = clip_timeline_trimmed(c, last~, by=d, fps=b.fps)
     if cut != (c.from, c.to) {
       (b.on_trim)(id, cut.0, cut.1)
@@ -604,18 +639,18 @@ fn clip_timeline_end(both : view::View, seat : signals::Signal[ClipSeat], b : Cl
     .cursor(view::Live::By(fn() { Some(if (b.off)() { view::Cursor::Arrow } else { view::Cursor::ResizeX }) }))
     .focusable(view::Live::By(fn() { !(b.off)() }), keys=0, keeps=true)
     .says(view::Live::By(fn() {
-      let s = seat.get()
+      let c = clip.get()
       let words = words_here(end).timeline
-      let name = clip_timeline_name(end, s)
-      let at = s.start + (if last { s.clip.length() } else { 0.0 })
-      let now = if last { s.clip.to } else { s.clip.from }
-      let most = if s.clip.whole.is_finite() && s.clip.whole > now { s.clip.whole } else { now }
+      let name = clip_timeline_name(end, c, stand)
+      let at = stand().start + (if last { c.length() } else { 0.0 })
+      let now = if last { c.to } else { c.from }
+      let most = if c.whole.is_finite() && c.whole > now { c.whole } else { now }
       Some(view::said(view::Role::Slider, label=(if last { words.end_of } else { words.start_of })(name), value=desktop_tokens::clip_timeline_clock(at), range=(0.0, now, most), actions=[view::Action::Increment, view::Action::Decrement], disabled=(b.off)()))
     }))
     .on_step(fn(n : Int) { if !signals::untracked(b.off) { by(n.to_double() / b.fps) } })
     .on_drag(whole=true, captures=true, fn(d : view::Drag) -> Unit {
       b.takes_drag(d, fn() { what }, fn(at) { at }, fn() {
-        let c = seat.untracked().clip
+        let c = clip.untracked()
         (b.on_trimming)(Some(b.cut_frame(id, c.speed, last)))
       })
     })
