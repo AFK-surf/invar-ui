@@ -86,7 +86,7 @@ def typography(add):
     touch = min((circle_line_tangent(hub, r, tip, side) for side in (-1, 1)), key=lambda p: p[0])
     way = bearing(hub, touch)
     for n, figure in ((4, (_s(1, (12, top), (9.5, 10.75), (14.25, 10.75)), _s(1, (12.75, 8.5), (12.75, foot)))),
-                      (5, [(kind, 1, side, run) for kind, _, side, run in five(10, foot, 4.25, foot-top, r)]),
+                      (5, [(kind, 1, side, run) for kind, _, side, run in five(12.125, foot, foot-top)]),
                       (6, (curve(1, line(tip, touch), circle_arc(*hub, r, way, way-360)),))):
         add(f'doc-heading-{n}', 'square', *letter, *figure)
 

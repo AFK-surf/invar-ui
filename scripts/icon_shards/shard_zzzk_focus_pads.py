@@ -19,7 +19,7 @@ def skips(add):
     for name, left, x in (('back', True, 4.5), ('forward', False, 5)):
         run, head = round_arrow(start=188, left=left)
         way = ('U', 1, 0, run), ('S', 1, 0, head)
-        add(name+'-5', 'disc', *five(6, 14.25, 4, 6, 2), *way, pivots=[(8, 8)]*2)
+        add(name+'-5', 'disc', *five(8, 14.25, 6), *way, pivots=[(8, 8)]*2)
         add(name+'-30', 'disc', *three(x), ('U', 0, 0, stadium((x+5.75, 10.25), (x+5.75, 12.25), 2)), *way, pivots=[(8, 8)]*2)
 
 
