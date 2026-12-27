@@ -146,12 +146,41 @@ pub let tabbar_docked_h : Double = 49.0
 ///|
 pub let tabbar_label_gap : Double = sp_2
 
+///| A floating tab bar with labels under its glyphs uses a `20pt` glyph (`g_20`) flush above its Caption 1 line and a
+///| `1.5pt` bottom bias (`|up - down| = 1.5pt <= 2pt`), lifting the label's foot clear of the capsule's `28pt` corner
+///| arcs while keeping the capsule vertically balanced and leaving icon-only floating bars and docked bars unchanged.
+pub let tabbar_labeled_glyph : Double = g_20
+
+///|
+pub let tabbar_labeled_bias : Double = 1.5
+
 ///| How far a tab's name keeps from its tab's sides: in the floating bar as far in as it stays on the pill under it, whose
 ///| ends are round; in a docked one, where nothing stands under it, a step off the next tab's.
 pub let tabbar_name_side : Double = sp_6
 
 ///|
 pub let tabbar_docked_name_side : Double = sp_4
+
+///| How far the first and last tabs' names in a floating bar keep from their tab's sides at drawn size `size` (points):
+///| at least `tabbar_name_side`, rounded up to a half-point so `2 * side` stays an integer tab width, and far enough in
+///| from the capsule's round ends (`tab_h / 2`) that a label's bottom corner (reserving `1pt` below the line box's foot
+///| for descenders, Arabic/CJK overhang and pixel rounding) stays `sp_4` clear of the corner arc.
+pub fn tabbar_name_end_side(size : Double) -> Double {
+  let r = tab_h / 2.0
+  let line = TextStyle::Caption1.line() * size / TextStyle::Caption1.size()
+  let box_foot = (tab_h + tabbar_labeled_bias - tabbar_labeled_glyph - line) / 2.0
+  // (real fonts can drop below the line box's foot — Latin descenders sit on it, Arabic up to ~0.8pt below — plus
+  // sub-pixel rounding; reserve 1pt below box_foot and keep strict 4.05pt clearance so 4pt holds with zero slack)
+  let iy = box_foot - 1.0
+  let dy = r - iy
+  let reach = r - sp_4 - 0.05
+  let need = if dy >= reach {
+    r - tabbar_inset
+  } else {
+    ((r - (reach * reach - dy * dy).sqrt() - tabbar_inset) * 2.0).ceil() / 2.0
+  }
+  if need > tabbar_name_side { need } else { tabbar_name_side }
+}
 
 ///| How large a floating tab's name is drawn at most (points): its glyph and its line of words as tall as the pill.
 pub let tabbar_name_most : Double = TextStyle::Caption1.size() * (tabbar_pill_h - tabbar_glyph - tabbar_label_gap) / TextStyle::Caption1.line()

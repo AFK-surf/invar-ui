@@ -3,9 +3,11 @@
 ///|
 ///| The capsule stands `28pt` in from the screen's left (on a window wider than a phone a phone's width, centred:
 ///| `mobile_tokens::tabbar_fit`) and `foot_of` above its foot, its tabs sharing its width alike,
-///| each a `24pt` Medium glyph, its name said to a screen reader and, where asked for (`labels`), drawn under the glyph
-///| (Caption 1). A name drawn is never cut: they are all as large as the widest of them has room for, the bar coming nearer
-///| the screen's sides for them first, and where one would be cut even at the library's own size none is drawn. One pill
+///| each a `24pt` Medium glyph (`20pt` with `0pt` gap and `1.5pt` bottom bias where `labels` is on), its name said
+///| to a screen reader and, where asked for (`labels`), drawn under the glyph
+///| (Caption 1). A name drawn is never cut and stays clear of the capsule's round ends: they are all as large as the
+///| widest of them has room for, the bar coming nearer the screen's sides for them first, and where one would be cut or
+///| crowd an end's corner arc even at the library's own size none is drawn. One pill
 ///| grey capsule `48pt` tall stands `4pt` in under the chosen tab. As another is chosen the pill lifts
 ///| (`tabbar_lift_scale`, past the capsule's inset) and flies to it on `m_tabbar_fly`, drawn a little stretched along its way as fast as it goes, landing with a slight
 ///| overshoot and settling back to rest; each glyph's ink follows how near the pill is drawn, and a glyph the lifted
@@ -275,14 +277,21 @@ pub fn TabBar(
     .lies_along(view::Live::Is(view::Lies::End))
     let all_room = base_overlay_size(parent)
     let room = fn() { all_room().0 - mobile_tokens::safe_left(lane) - mobile_tokens::safe_right(lane) }
-    let names = tabbar_names(lane, items, words, most=mobile_tokens::tabbar_name_most, room=fn(all) {
-      mobile_tokens::tabbar_tab_most(room(), all, action is Some(_), hit_of(lane)) - 2.0 * mobile_tokens::tabbar_name_side
-    })
+    let names = tabbar_names(
+      lane,
+      items,
+      words,
+      most=mobile_tokens::tabbar_name_most,
+      room=fn(all) { mobile_tokens::tabbar_tab_most(room(), all, action is Some(_), hit_of(lane)) },
+      side=fn(i, all, size) {
+        if i == 0 || i == all - 1 { mobile_tokens::tabbar_name_end_side(size) } else { mobile_tokens::tabbar_name_side }
+      },
+    )
     // (its sides, its circle's gap and size: as far in as a narrow screen (what holds it, a phone's frame in a wide
     // window too) still gives every tab a finger's least, and its name)
     let fit = fn() {
-      let (_, widest) = names()
-      mobile_tokens::tabbar_fit(room(), n(), action is Some(_), hit_of(lane), tab=if widest > 0.0 { widest + 2.0 * mobile_tokens::tabbar_name_side } else { 0.0 })
+      let (_, tab) = names()
+      mobile_tokens::tabbar_fit(room(), n(), action is Some(_), hit_of(lane), tab~)
     }
     let _ = lane.padding(view::Live::By(fn() {
       let (side, _, _) = fit()
@@ -569,7 +578,17 @@ pub fn TabBar(
             let idx = signals::untracked(at)
             let t = rg.item(slot, fn() { idx }, fn() { item().label }, fn(t : view::View, _it : headless::RadioItem) -> Unit {
               let _ = t.says_over(fn(s : view::Said) -> view::Said { view::Said::{ ..s, value: badge_said(t, (item().badge)()) } })
-              let _ = gives_way(t).height(view::Live::Is(Some(mobile_tokens::tab_h))).center()
+              let glyph_size = if words { mobile_tokens::tabbar_labeled_glyph } else { mobile_tokens::tabbar_glyph }
+              if words {
+                let _ = gives_way(t)
+                .height(view::Live::Is(Some(mobile_tokens::tab_h)))
+                .center()
+                .padding(view::Live::By(fn() {
+                  if names().0 > 0.0 { (0.0, 0.0, 0.0, mobile_tokens::tabbar_labeled_bias) } else { (0.0, 0.0, 0.0, 0.0) }
+                }))
+              } else {
+                let _ = gives_way(t).height(view::Live::Is(Some(mobile_tokens::tab_h))).center()
+              }
               focus_ring_capsule(t, mobile_tokens::tabbar_pill_h, tall=mobile_tokens::tab_h)
               let lit = fn() { slide.lit(t, idx) }
               let _ = t.box(fn(g : view::View) -> Unit {
@@ -588,9 +607,9 @@ pub fn TabBar(
                     hold_lift()
                   }
                 })
-                let pressed = pressable_way_on(g, fn() { pressable_held(target) }, reach=mobile_tokens::tabbar_glyph * (mobile_tokens::tabbar_tab_pop - 1.0) / 2.0, tint=fn() { 0.0 })
+                let pressed = pressable_way_on(g, fn() { pressable_held(target) }, reach=glyph_size * (mobile_tokens::tabbar_tab_pop - 1.0) / 2.0, tint=fn() { 0.0 })
                 let _ = g
-                .fixed(mobile_tokens::tabbar_glyph, mobile_tokens::tabbar_glyph)
+                .fixed(glyph_size, glyph_size)
                 .points(view::Live::Is(false))
                 .scale(view::Live::By(fn() {
                   if ui::reduced_motion() {
@@ -608,12 +627,12 @@ pub fn TabBar(
                   let over = slide.lit(g, idx) * mobile_tokens::tabbar_lift_up(lift_shown(g))
                   1.0 + (mobile_tokens::tabbar_tab_pop - 1.0) * (if k > over { k } else { over })
                 }), moves_besides=false)
-                let _ = Glyph(g, name=signals::untracked(item).icon, size=mobile_tokens::tabbar_glyph, weight=.Medium, filled=fn() { selected() == idx }, ink_by=fn() {
+                let _ = Glyph(g, name=signals::untracked(item).icon, size=glyph_size, weight=.Medium, filled=fn() { selected() == idx }, ink_by=fn() {
                   mobile_tokens::theme(g).ink
                 })
                 // (ringed in what is under it: the capsule, the pill as it comes under the tab; of glass no ring, what is
                 // under it the glass, of no one colour)
-                badge_corner(g, kind=fn() { (item().badge)() }, box=mobile_tokens::tabbar_glyph, words=false, ring_by=fn() {
+                badge_corner(g, kind=fn() { (item().badge)() }, box=glyph_size, words=false, ring_by=fn() {
                   let th = mobile_tokens::theme(g)
                   if liquid_drawn(g) {
                     return mobile_tokens::with_alpha(th.floating, 0.0)
@@ -623,7 +642,7 @@ pub fn TabBar(
               })
               // (its name under its glyph, where it is asked for: the ink as the pill comes under it, grey away)
               if words {
-                tabbar_name(t, fn() { item().label }, names, mobile_tokens::tabbar_name_side, fn() {
+                tabbar_name(t, fn() { item().label }, names, mobile_tokens::tabbar_name_side, 0.0, fn() {
                   let th = mobile_tokens::theme(t)
                   mobile_tokens::lerp_color(th.ink2, th.ink, lit())
                 })
@@ -693,28 +712,38 @@ fn tabbar_make_key(i : Int, item : TabItem) -> String {
   "\{i} \{item.icon.name}"
 }
 
-///| How large the names of a bar's tabs are drawn in `v` (points as drawn) and how wide the widest of them is then
-///| (followed, worked out once a change): all of one size, as large as the reader's size of words has Caption 1 and `most`
-///| at most, smaller by half points where one of them is wider than `room` (told how many tabs there are), never under
-///| the library's own size. `(0, 0)`, none drawn: one would be cut even so, or `said` is off.
-fn tabbar_names(v : view::View, items : () -> Array[TabItem], said : Bool, most~ : Double = 1.0e9, room~ : (Int) -> Double) -> () -> (Double, Double) {
+///| How large the names of a bar's tabs are drawn in `v` (points as drawn) and how wide a tab needs to be for the
+///| widest of them with its side insets (`side(i, all, size)`) (followed, worked out once a change): all of one size,
+///| as large as the reader's size of words has Caption 1 and `most` at most, smaller by half points where one of them
+///| needs more than `room` (told how many tabs there are), never under the library's own size. `(0, 0)`, none drawn:
+///| one would be cut even so, or `said` is off.
+fn tabbar_names(
+  v : view::View,
+  items : () -> Array[TabItem],
+  said : Bool,
+  most~ : Double = 1.0e9,
+  room~ : (Int) -> Double,
+  side~ : (Int, Int, Double) -> Double,
+) -> () -> (Double, Double) {
   if !said {
     return fn() { (0.0, 0.0) }
   }
   let style = mobile_tokens::TextStyle::Caption1
   let fitted = signals::computed(fn(_was : Option[(Double, Double)]) -> (Double, Double) {
     let all = items()
-    if all.length() == 0 {
+    let len = all.length()
+    if len == 0 {
       return (0.0, 0.0)
     }
-    let room = room(all.length())
+    let room = room(len)
     let asked = mobile_tokens::style_size_of(v, style).min(most)
     let least = asked.min(style.size())
     let mut size = asked
     while true {
       let mut widest = 0.0
-      for item in all {
-        widest = widest.max(words_drawn_w(v, item.label, style, mobile_tokens::w_choice, size))
+      for i, item in all {
+        let need = words_drawn_w(v, item.label, style, mobile_tokens::w_choice, size) + 2.0 * side(i, len, size)
+        widest = widest.max(need)
       }
       if widest <= room {
         return (size, widest)
@@ -729,16 +758,16 @@ fn tabbar_names(v : view::View, items : () -> Array[TabItem], said : Bool, most~
   fn() { fitted.get() }
 }
 
-///| A tab's name under its glyph in `t`, on one line `side` in from the tab's sides, as large as its bar's names are
-///| (`tabbar_names`; none made where they have not the room), in `ink_by`.
-fn tabbar_name(t : view::View, label : () -> String, names : () -> (Double, Double), side : Double, ink_by : () -> Int64) -> Unit {
+///| A tab's name under its glyph in `t`, on one line `side` in from the tab's sides and `gap` under its glyph, as large
+///| as its bar's names are (`tabbar_names`; none made where they have not the room), in `ink_by`.
+fn tabbar_name(t : view::View, label : () -> String, names : () -> (Double, Double), side : Double, gap : Double, ink_by : () -> Int64) -> Unit {
   t.show(fn() { names().0 > 0.0 }, at_once=true, contents=true, fn(at : view::View) -> Unit {
     let style = mobile_tokens::TextStyle::Caption1
     let name = Label(at, text=label, style~, weight=mobile_tokens::w_choice, lines=Lines::One, centered=true, ink_by~)
     // (as large as they all fit)
     let _ = words_drawn_at(name, style, mobile_tokens::w_choice, fn() { names().0 })
     .fills_across(view::Live::Is(true))
-    .margin(view::Live::Is((side, mobile_tokens::tabbar_label_gap, side, 0.0)))
+    .margin(view::Live::Is((side, gap, side, 0.0)))
     .points(view::Live::Is(false))
   })
 }
@@ -802,9 +831,13 @@ fn tabbar_docked(
     let _ = lane.over(view::Live::Is(true)).points(view::Live::Is(false)).lies_along(view::Live::Is(view::Lies::End))
     let all_room = base_overlay_size(parent)
     let room = fn() { all_room().0 - mobile_tokens::safe_left(lane) - mobile_tokens::safe_right(lane) }
-    let names = tabbar_names(lane, items, words, room=fn(all) {
-      room() / (all + (if action is Some(_) { 1 } else { 0 })).to_double() - 2.0 * mobile_tokens::tabbar_docked_name_side
-    })
+    let names = tabbar_names(
+      lane,
+      items,
+      words,
+      room=fn(all) { room() / (all + (if action is Some(_) { 1 } else { 0 })).to_double() },
+      side=fn(_i, _all, _size) { mobile_tokens::tabbar_docked_name_side },
+    )
     let _ = lane.box(fn(bar : view::View) -> Unit {
       let canvas = fn() { mobile_tokens::theme(bar).canvas }
       let _ = surface(bar, SurfaceKind::Canvas, fill_by=fn() { frosted_ground(bar, canvas) })
@@ -872,7 +905,7 @@ fn tabbar_docked(
                 glyph(face)
               }
               if words {
-                tabbar_name(face, fn() { item().label }, names, mobile_tokens::tabbar_docked_name_side, ink)
+                tabbar_name(face, fn() { item().label }, names, mobile_tokens::tabbar_docked_name_side, mobile_tokens::tabbar_label_gap, ink)
               }
             })
           })

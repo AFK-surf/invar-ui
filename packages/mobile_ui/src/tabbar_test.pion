@@ -863,7 +863,7 @@ test "tabbar: its tabs' names stand under their glyphs where asked for, all of o
     (false, 375.0, 5, true, 1.0, 0.0),
     (false, 430.0, 5, true, 1.0, 12.0),
     (false, 430.0, 5, false, 1.3, 15.6),
-    (false, 390.0, 5, false, 1.3, 15.1),
+    (false, 390.0, 5, false, 1.3, 14.1),
     (false, 430.0, 3, false, 1.6, 16.5),
     (false, 430.0, 3, false, 2.0, 16.5),
     (false, 390.0, 3, true, 0.85, 12.0),
@@ -903,7 +903,19 @@ test "tabbar: its tabs' names stand under their glyphs where asked for, all of o
     debug_assert(t.all(view::Role::Tab, label="Payments").length() == 1, "\{what}: said to a screen reader all the same")
     if !docked {
       let hit = mobile_tokens::hit(mobile_tokens::MobilePlatform::Ios)
-      let tab = if size > 0.0 { (8.0 * size / 2.0).ceil() + 2.0 * mobile_tokens::tabbar_name_side } else { 0.0 }
+      let mut tab = 0.0
+      if size > 0.0 {
+        let tabs = t.all(view::Role::Tab)
+        for i, it in tabs {
+          let s = if i == 0 || i == tabs.length() - 1 {
+            mobile_tokens::tabbar_name_end_side(size)
+          } else {
+            mobile_tokens::tabbar_name_side
+          }
+          let need = (it.label.length().to_double() * size / 2.0).ceil() + 2.0 * s
+          tab = tab.max(need)
+        }
+      }
       let (side, _, _) = mobile_tokens::tabbar_fit(w, n, action, hit, tab~)
       debug_assert((tabbar_test_capsule(t).x - side).abs() < 0.01, "\{what}: the capsule at \{tabbar_test_capsule(t).x}, not \{side}")
     }
@@ -1207,4 +1219,89 @@ test "tabbar: a tab tells the count on it, floating and docked; one with a dot t
     debug_assert(mobile_audit::told_lines(t).contains("Tab|My issues||"), "none left")
     t.dispose()
   }
+}
+
+test "tabbar: floating bar with labels keeps first and last labels clear of the capsule's corners across widths, Dynamic Type, type scales, asymmetric sets, Android and CJK" {
+  let icons = [invar_icons::gauge(), invar_icons::layers(), invar_icons::send(), invar_icons::home(), invar_icons::settings()]
+  let sets : Array[(String, Array[String], Bool)] = [
+    ("both-ends", ["Overview", "Proxies", "Requests", "Tailnet", "Settings"], true),
+    ("first-widest", ["Overview", "Home", "Chat", "Docs", "More"], true),
+    ("last-widest", ["Home", "Chat", "Docs", "More", "Settings"], true),
+    ("cjk", ["首页概览", "代理", "请求", "节点", "系统设置"], false),
+  ]
+  for set in sets {
+    let (tag, labels, expect_visible_at_390) = set
+    let items : Array[TabItem] = []
+    for i in 0..<labels.length() {
+      items.push(TabItem::new(labels[i], icon=icons[i]))
+    }
+    let platforms : Array[(Int, Bool)] = if tag == "both-ends" || tag == "cjk" {
+      [(1, false), (2, true)]
+    } else {
+      [(1, false)]
+    }
+    for plat in platforms {
+      let (platform, android) = plat
+      let darks : Array[Bool] = if tag == "both-ends" && !android { [false, true] } else { [false] }
+      for dark in darks {
+        for w in [320.0, 390.0, 430.0] {
+          let chosen = signals::signal(0)
+          let scale_sig = signals::signal(1.0)
+          let t = ui::Tester::tree(w~, h=852.0, platform~, dark~, fn(root : view::View) {
+            tabbar_test_screen(root, dark, android, fn(p : view::View) {
+              mobile_tokens::provide_type_scale(p, fn() { scale_sig.get() })
+              let _ = TabBar(p, items=fn() { items }, selected=fn() { chosen.get() }, on_select=fn(i) { chosen.set(i) }, labels=true)
+            })
+          })
+          for font_scale in [1.0, 1.3, 1.6] {
+            t.set_font_scale(font_scale)
+            for ts in [0.84, 0.88, 1.0] {
+              scale_sig.set(ts)
+              let _ = t.frames(3, ms=16.0)
+              let what = "floating 5-tab \{tag} android=\{android} dark=\{dark} w=\{w} dt=\{font_scale} ts=\{ts}"
+              let mut seen = 0
+              for tab in t.all(view::Role::Tab) {
+                let (x, y, tw, th) = tab.rect
+                for d in t.drawn() {
+                  if d.words == tab.label && d.y >= y - 0.01 {
+                    seen = seen + 1
+                    let side = mobile_tokens::tabbar_name_side
+                    let measured = ui::host_words_measure(d.words, d.words_look, -1.0, font_scale).0
+                    debug_assert(measured <= d.w + 0.01, "\{what}: \{tab.label} measured \{measured}pt > box \{d.w}pt")
+                    debug_assert(d.w <= tw - 2.0 * side + 0.01, "\{what}: \{tab.label} box \{d.w} exceeds tab \{tw}")
+                    debug_assert(d.x >= x + side - 0.01 && d.x + d.w <= x + tw - side + 0.01, "\{what}: \{tab.label} overflows tab bounds")
+                    debug_assert(d.y + d.h <= y + th - mobile_tokens::tabbar_inset + 0.01, "\{what}: \{tab.label} under the pill's foot")
+                  }
+                }
+              }
+              if expect_visible_at_390 && w >= 390.0 {
+                debug_assert(seen == 5, "\{what}: expected 5 visible labels, saw \{seen}")
+              }
+              debug_assert(seen == 0 || seen == 5, "\{what}: partial label visibility \{seen}")
+              mobile_audit::assert_mobile_native(t, android~, label=what)
+              mobile_audit::assert_idle_quiet(t, label=what)
+            }
+          }
+          t.dispose()
+        }
+      }
+    }
+  }
+  // (middle tabs keep standard tabbar_name_side without paying end-tab corner clearance: catches applying end_side to middle tabs)
+  let mid_labels = ["Home", "Payments", "Chat", "Docs", "Me"]
+  let mid_items : Array[TabItem] = []
+  for i in 0..<mid_labels.length() {
+    mid_items.push(TabItem::new(mid_labels[i], icon=icons[i]))
+  }
+  let tm = ui::Tester::tree(w=390.0, h=852.0, platform=1, dark=false, fn(root : view::View) {
+    tabbar_test_screen(root, false, false, fn(p : view::View) {
+      let _ = TabBar(p, items=fn() { mid_items }, selected=fn() { 0 }, on_select=fn(_i) { () }, labels=true)
+    })
+  })
+  let _ = tm.frames(3, ms=16.0)
+  let hit = mobile_tokens::hit(mobile_tokens::MobilePlatform::Ios)
+  let expected_tab = (8.0 * 12.0 / 2.0).ceil() + 2.0 * mobile_tokens::tabbar_name_side
+  let (expected_x, _, _) = mobile_tokens::tabbar_fit(390.0, 5, false, hit, tab=expected_tab)
+  debug_assert((tabbar_test_capsule(tm).x - expected_x).abs() < 0.01, "middle-widest capsule x \{tabbar_test_capsule(tm).x}, expected \{expected_x}")
+  tm.dispose()
 }
