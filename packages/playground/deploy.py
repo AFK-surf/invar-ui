@@ -394,7 +394,25 @@ async function retryLoad(fn,canRetry=()=>true,delays=[250,750]){{
   }}
   throw err;
 }}
-const importMod=u=>retryLoad(n=>import(bust(u,n)),e=>e?.name!=="SyntaxError");
+const FETCH_TIMEOUT_MS=30000;
+const BOOT_HINT_MS=1200;
+const withTimeout=(fn,ms=FETCH_TIMEOUT_MS)=>{{
+  let ac=null,tm=0,to=false,ab=false;
+  const te=()=>{{const e=Error("Loading timed out after "+Math.round(ms/1000)+"s");e.timedOut=true;return e}};
+  const cancel=()=>{{ab=true;try{{ac?.abort()}}catch{{}}}};
+  const abortP=new Promise((_,rej)=>{{
+    if(typeof AbortController==="function")ac=new AbortController();
+    tm=setTimeout(()=>{{
+      to=true;
+      rej(te());
+      cancel();
+    }},ms);
+  }});
+  return Promise.race([Promise.resolve().then(()=>fn(ac?ac.signal:undefined,()=>to||ab)),abortP])
+    .catch(err=>{{if(!to)cancel();throw to?te():err}})
+    .finally(()=>{{tm&&clearTimeout(tm)}});
+}};
+const importMod=u=>retryLoad(n=>withTimeout(()=>import(bust(u,n)),FETCH_TIMEOUT_MS),e=>e?.name!=="SyntaxError"&&!e?.timedOut);
 
 function loadScript(url,timeoutMs){{
   return new Promise((res,rej)=>{{
@@ -411,7 +429,7 @@ function loadScript(url,timeoutMs){{
     }};
     s.onload=()=>fin(true);
     s.onerror=()=>fin(false,Error("Failed to load "+url));
-    if(timeoutMs)tm=setTimeout(()=>fin(false,Error("timeout "+url)),timeoutMs);
+    if(timeoutMs)tm=setTimeout(()=>{{const e=Error("timeout "+url);e.timedOut=true;fin(false,e)}},timeoutMs);
     (D.head||D.documentElement).appendChild(s);
   }});
 }}
@@ -428,13 +446,14 @@ async function loadHostAndWgpu(){{
       p.webgpuSource="fallback";
     }}
   }}
-  await retryLoad(n=>loadScript(bust(M.host.u,n),0));
+  await retryLoad(n=>loadScript(bust(M.host.u,n),FETCH_TIMEOUT_MS),e=>!e?.timedOut);
   return "http";
 }}
 
-async function fetchDeltaBytes(dInfo,signal){{
+async function fetchDeltaBytes(dInfo,signal,expired){{
   const tryOne=async(url,decompress)=>{{
     const res=await fetch(url,signal?{{signal}}:undefined);
+    if(expired?.()||signal?.aborted)throw Error("aborted");
     if(!res.ok)throw Error("HTTP "+res.status);
     if(decompress&&hasDS&&res.body){{
       const ab=await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
@@ -448,7 +467,7 @@ async function fetchDeltaBytes(dInfo,signal){{
     return new Uint8Array(ab);
   }};
   if(hasDS&&dInfo.gz){{
-    try{{return await tryOne(dInfo.gz,true)}}catch(e){{if(signal?.aborted)throw e}}
+    try{{return await tryOne(dInfo.gz,true)}}catch(e){{if(expired?.()||signal?.aborted)throw e}}
   }}
   return tryOne(dInfo.u,false);
 }}
@@ -456,31 +475,207 @@ async function fetchDeltaBytes(dInfo,signal){{
 let pendingCacheSave=null;
 const wasmRe=/\\/invar_playground\\.[0-9a-f]{{12}}\\.wasm$/;
 
-async function compileWasmResponse(res,t0){{
+const concatChunks=(chunks,len)=>{{
+  if(chunks.length===1&&chunks[0].byteLength===len)return chunks[0];
+  const out=new Uint8Array(len);
+  let off=0;
+  for(const c of chunks){{out.set(c,off);off+=c.byteLength}}
+  return out;
+}};
+const xhrFetchWithStall=(url,ms=FETCH_TIMEOUT_MS,total=0)=>new Promise((res,rej)=>{{
+  const xhr=new XMLHttpRequest();
+  let tm=0,stalled=false,done=false;
+  const te=()=>{{const e=Error("Loading timed out after "+Math.round(ms/1000)+"s");e.timedOut=true;return e}};
+  const clear=()=>{{if(tm){{clearTimeout(tm);tm=0}}}};
+  const fail=e=>{{if(done)return;done=true;clear();rej(e)}};
+  const bump=()=>{{
+    clear();
+    tm=setTimeout(()=>{{
+      stalled=true;
+      const e=te();
+      fail(e);
+      try{{xhr.abort()}}catch{{}}
+    }},ms);
+  }};
+  try{{
+    xhr.open("GET",url,true);
+    xhr.responseType="arraybuffer";
+  }}catch(e){{rej(e);return}}
+  xhr.onreadystatechange=()=>{{
+    if(done||xhr.readyState!==2)return;
+    if(xhr.status&&(xhr.status<200||xhr.status>=300)){{
+      const e=Error("HTTP "+xhr.status);e.httpStatus=xhr.status;
+      fail(e);
+      try{{xhr.abort()}}catch{{}}
+      return;
+    }}
+    bump();
+  }};
+  xhr.onprogress=ev=>{{
+    if(done||stalled)return;
+    bump();
+    if(total&&ev?.loaded)em({{phase:"fetch",loaded:Math.min(ev.loaded,total),total,progress:Math.min(1,ev.loaded/total)}});
+  }};
+  xhr.onload=()=>{{
+    if(done)return;
+    if(stalled){{fail(te());return}}
+    if(xhr.status<200||xhr.status>=300){{
+      const e=Error("HTTP "+xhr.status);e.httpStatus=xhr.status;
+      fail(e);
+      return;
+    }}
+    done=true;
+    clear();
+    res(new Uint8Array(xhr.response));
+  }};
+  xhr.onerror=()=>fail(stalled?te():Error("Failed to load "+url));
+  xhr.onabort=()=>fail(stalled?te():Error("aborted"));
+  bump();
+  try{{xhr.send()}}catch(e){{fail(e)}}
+}});
+const readReaderWithStall=(reader,ac,ms=FETCH_TIMEOUT_MS,total=0)=>new Promise((res,rej)=>{{
+  let tm=0,stalled=false,done=false,loaded=0;
+  const chunks=[];
+  const te=()=>{{const e=Error("Loading timed out after "+Math.round(ms/1000)+"s");e.timedOut=true;return e}};
+  const clear=()=>{{if(tm){{clearTimeout(tm);tm=0}}}};
+  const fail=e=>{{if(done)return;done=true;clear();rej(stalled?te():e)}};
+  const bump=()=>{{
+    clear();
+    tm=setTimeout(()=>{{
+      stalled=true;
+      const e=te();
+      try{{reader.cancel?.(e)?.catch?.(()=>{{}})}}catch{{}}
+      try{{ac?.abort(e)}}catch{{}}
+      fail(e);
+    }},ms);
+  }};
+  const pump=()=>{{
+    if(done)return;
+    bump();
+    Promise.resolve().then(()=>reader.read()).then(r=>{{
+      if(done)return;
+      if(stalled){{fail(te());return}}
+      if(r.done){{
+        const bytes=concatChunks(chunks,loaded);
+        done=true;
+        clear();
+        res(bytes);
+        return;
+      }}
+      const v=r.value;
+      if(v&&v.byteLength){{
+        const u=v instanceof Uint8Array?v:new Uint8Array(v.buffer||v,v.byteOffset||0,v.byteLength);
+        chunks.push(u);
+        loaded+=u.byteLength;
+        if(total)em({{phase:"fetch",loaded:Math.min(loaded,total),total,progress:Math.min(1,loaded/total)}});
+      }}
+      pump();
+    }}).catch(fail);
+  }};
+  pump();
+}});
+const canStreamFetch=()=>{{
+  if(typeof Response!=="function")return true;
+  try{{return !!new Response("").body?.getReader}}catch{{return false}}
+}};
+const fetchWithStall=(url,init,ms=FETCH_TIMEOUT_MS,total=0)=>{{
+  if(!canStreamFetch()&&typeof XMLHttpRequest==="function"){{
+    return xhrFetchWithStall(url,ms,total).then(bytes=>({{bytes,stalled:()=>false,err:()=>Error("timeout"),stop:()=>{{}},done:()=>{{}}}}));
+  }}
+  let ac=typeof AbortController==="function"?new AbortController():null;
+  let tm=0,stalled=false,loaded=0,tsCtrl=null,rejHead=null;
+  const te=()=>{{const e=Error("Loading timed out after "+Math.round(ms/1000)+"s");e.timedOut=true;return e}};
+  const clear=()=>{{if(tm){{clearTimeout(tm);tm=0}}}};
+  const headP=new Promise((_,rej)=>{{rejHead=rej}});
+  const bump=()=>{{
+    clear();
+    tm=setTimeout(()=>{{
+      stalled=true;
+      const e=te();
+      try{{tsCtrl?.error(e)}}catch{{}}
+      try{{ac?.abort(e)}}catch{{}}
+      rejHead?.(e);
+    }},ms);
+  }};
+  const opts=ac?Object.assign({{}},init,{{signal:ac.signal}}):init;
+  bump();
+  return Promise.race([Promise.resolve().then(()=>fetch(url,opts)),headP]).then(res=>{{
+    clear();
+    rejHead=null;
+    if(!res.ok){{const e=Error("HTTP "+res.status);e.httpStatus=res.status;throw e}}
+    if(res.body&&typeof res.body.pipeThrough==="function"&&typeof TransformStream==="function"&&typeof Response==="function"){{
+      try{{
+        const ts=new TransformStream({{
+          start(ctrl){{tsCtrl=ctrl}},
+          transform(chunk,ctrl){{
+            if(stalled){{ctrl.error(te());return}}
+            bump();
+            loaded+=chunk?.byteLength||0;
+            if(total)em({{phase:"fetch",loaded:Math.min(loaded,total),total,progress:Math.min(1,loaded/total)}});
+            ctrl.enqueue(chunk);
+          }},
+          flush(){{clear();tsCtrl=null}}
+        }});
+        const outRes=new Response(res.body.pipeThrough(ts),{{status:res.status,statusText:res.statusText,headers:res.headers}});
+        bump();
+        return {{res:outRes,stalled:()=>stalled,err:te,stop:clear,done:()=>{{clear();if(stalled)throw te()}}}};
+      }}catch(err){{
+        clear();
+        tsCtrl=null;
+        if(typeof res.body?.getReader!=="function"||res.body.locked)throw err;
+      }}
+    }}
+    if(typeof res.body?.getReader==="function"){{
+      return readReaderWithStall(res.body.getReader(),ac,ms,total).then(bytes=>({{bytes,stalled:()=>false,err:te,stop:()=>{{}},done:()=>{{}}}}));
+    }}
+    if(typeof XMLHttpRequest==="function"){{
+      try{{ac?.abort()}}catch{{}}
+      return xhrFetchWithStall(url,ms,total).then(bytes=>({{bytes,stalled:()=>false,err:te,stop:()=>{{}},done:()=>{{}}}}));
+    }}
+    return {{res,stalled:()=>stalled,err:te,stop:clear,done:()=>{{clear();if(stalled)throw te()}}}};
+  }},err=>{{clear();rejHead=null;throw stalled?te():err}});
+}};
+async function compileWasmResponse(res,t0,isStalled){{
   const k=N();
   const ct=res.headers?.get?.("content-type")||"";
   let mod;
   if(W.compileStreaming&&/^\\s*application\\/wasm/.test(ct)){{
     const fb=res.clone?.();
-    try{{mod=await W.compileStreaming(res)}}catch{{if(fb)res=fb}}
+    try{{
+      mod=await W.compileStreaming(res);
+      fb?.body?.cancel?.().catch?.(()=>{{}});
+    }}catch(err){{
+      if(err?.timedOut||isStalled?.()){{fb?.body?.cancel?.().catch?.(()=>{{}});throw err}}
+      if(fb)res=fb;
+    }}
   }}
   if(!mod){{
     const ab=await res.arrayBuffer();
+    if(isStalled?.())throw Error("aborted");
     p.wasmBytes=ab.byteLength;
     mod=await W.compile(ab);
   }}
   return {{mod,compileMs:N()-k,fetchMs:k-t0}};
 }}
 
-const canRetryWasm=e=>e?.httpStatus!==404;
+const canRetryWasm=e=>e?.httpStatus!==404&&!e?.timedOut;
 const sha256Hex=async buf=>{{
   const d=await Y.crypto.subtle.digest("SHA-256",buf);
   return Array.from(new Uint8Array(d),b=>b.toString(16).padStart(2,"0")).join("");
 }};
 async function fetchAndCompileWasm(url,init,t0){{
-  const res=await fetch(url,init);
-  if(!res.ok){{const e=Error("HTTP "+res.status);e.httpStatus=res.status;throw e}}
-  return compileWasmResponse(res,t0);
+  const fh=await fetchWithStall(url,init,FETCH_TIMEOUT_MS,M.wasm.b);
+  try{{
+    if(fh.bytes){{
+      const k=N();
+      p.wasmBytes=fh.bytes.byteLength;
+      const mod=await W.compile(fh.bytes);
+      return {{mod,compileMs:N()-k,fetchMs:k-t0}};
+    }}
+    const out=await compileWasmResponse(fh.res,t0,fh.stalled);
+    fh.done();
+    return out;
+  }}catch(e){{fh.stop();throw fh.stalled()?fh.err():e}}
 }}
 
 // 0.05ms synchronous localStorage dispatch (zero caches.open on hot/cold critical path):
@@ -491,15 +686,17 @@ async function fetchAndCompileWasm(url,init,t0){{
 async function loadWasm(){{
   const t0=N();
   if(customWasm){{
-    const res=await fetch(customWasm);
-    if(!res.ok)throw Error("HTTP "+res.status);
-    p.wasmSource="custom";
-    const ab=await res.arrayBuffer();
-    p.wasmBytes=ab.byteLength;
-    p.wireBytes+=ab.byteLength;
-    const k=N();
-    const mod=await W.compile(ab);
-    return {{mod,fetchMs:k-t0,compileMs:N()-k}};
+    const fh=await fetchWithStall(customWasm,undefined,FETCH_TIMEOUT_MS,0);
+    try{{
+      const ab=fh.bytes||await fh.res.arrayBuffer();
+      fh.done();
+      const k=N();
+      const mod=await W.compile(ab);
+      p.wasmSource="custom";
+      p.wasmBytes=ab.byteLength;
+      p.wireBytes+=ab.byteLength;
+      return {{mod,fetchMs:k-t0,compileMs:N()-k}};
+    }}catch(e){{fh.stop();throw fh.stalled()?fh.err():e}}
   }}
   const key=abs(M.wasm.u);
   p.wasmBytes=M.wasm.b;
@@ -514,20 +711,29 @@ async function loadWasm(){{
       return out;
     }}catch(firstErr){{
       try{{
-        const cache=await openCache();
-        const hit=cache&&await cache.match(key);
-        if(hit&&hit.ok){{
-          const ab=await hit.arrayBuffer();
+        const ab=await withTimeout(async(_sig,expired)=>{{
+          const cache=await openCache();
+          if(expired()||!cache)return null;
+          const hit=await cache.match(key);
+          if(expired()||!hit||!hit.ok)return null;
+          const buf=await hit.arrayBuffer();
+          if(expired())return null;
           if(M.wasm.sha){{
             if(!Y.crypto?.subtle)throw Error("Cannot verify cached wasm");
-            if(await sha256Hex(ab)!==M.wasm.sha){{
+            const got=await sha256Hex(buf);
+            if(expired())return null;
+            if(got!==M.wasm.sha){{
               cache.delete(key).catch(()=>{{}});
               throw Error("Cache sha mismatch");
             }}
           }}
+          if(expired())return null;
+          return buf;
+        }},10000);
+        if(ab){{
           const k=N();
-          p.wasmBytes=ab.byteLength;
           const mod=await W.compile(ab);
+          p.wasmBytes=ab.byteLength;
           p.wasmSource="cache-fallback";
           return {{mod,compileMs:N()-k,fetchMs:k-t0}};
         }}
@@ -542,64 +748,64 @@ async function loadWasm(){{
 
   // 2. Cross-version SFDELTA1 incremental upgrade (when old base is cached in CacheStorage)
   if(M.deltas&&Object.keys(M.deltas).length&&Y.crypto?.subtle){{
-    const cache=await openCache();
-    if(cache){{
-      try{{
+    try{{
+      const dRes=await withTimeout(async(signal,expired)=>{{
+        const cache=await openCache();
+        if(expired()||!cache)return null;
         let oldReq=null,old12=null;
         if(saved&&M.deltas[saved]){{
           const cand=abs("./invar_playground."+saved+".wasm");
           const hit=await cache.match(cand);
+          if(expired())throw Error("aborted");
           if(hit&&hit.ok){{oldReq=cand;old12=saved}}
         }}
         if(!oldReq){{
           const ks=await cache.keys();
+          if(expired())throw Error("aborted");
           for(const req of ks){{
             const m=req.url.match(/\\/invar_playground\\.([0-9a-f]{{12}})\\.wasm$/);
             if(m&&m[1]!==M.wasm.h&&M.deltas[m[1]]){{oldReq=req;old12=m[1];break}}
           }}
         }}
-        if(oldReq&&old12){{
-          const dInfo=M.deltas[old12];
-          const ac=new AbortController();
-          const timer=setTimeout(()=>ac.abort(Error("Delta timeout")),15000);
+        if(!oldReq||!old12)return null;
+        const dInfo=M.deltas[old12];
+        const [oldRes,dMod,deltaBytes]=await Promise.all([
+          cache.match(oldReq),
+          import(M.deltaMod.u),
+          fetchDeltaBytes(dInfo,signal,expired),
+        ]);
+        if(expired()||signal?.aborted)throw Error("aborted");
+        if(!oldRes)throw Error("Missing cached base");
+        const oldBuf=new Uint8Array(await oldRes.arrayBuffer());
+        if(expired()||signal?.aborted)throw Error("aborted");
+        const patched=await dMod.applyWasmDelta(oldBuf,deltaBytes,{{expectedSha256:M.wasm.sha}});
+        if(expired()||signal?.aborted)throw Error("aborted");
+        return {{cache,patched,fetchMs:N()-t0,deltaBytes:dInfo.gzB||deltaBytes.byteLength}};
+      }},15000);
+      if(dRes){{
+        const k=N();
+        const mod=await W.compile(dRes.patched);
+        p.wasmSource="delta";
+        p.deltaBytes=dRes.deltaBytes;
+        p.wasmBytes=dRes.patched.byteLength;
+        p.wireBytes+=p.deltaBytes;
+        pendingCacheSave=async()=>{{
           try{{
-            const [oldRes,dMod,deltaBytes]=await Promise.all([
-              cache.match(oldReq),
-              import(M.deltaMod.u),
-              fetchDeltaBytes(dInfo,ac.signal),
-            ]);
-            const oldBuf=new Uint8Array(await oldRes.arrayBuffer());
-            clearTimeout(timer);
-            const patched=await dMod.applyWasmDelta(oldBuf,deltaBytes,{{expectedSha256:M.wasm.sha}});
-            const fetchMs=N()-t0;
-            const k=N();
-            const mod=await W.compile(patched);
-            const compileMs=N()-k;
-            p.wasmSource="delta";
-            p.deltaBytes=dInfo.gzB||deltaBytes.byteLength;
-            p.wasmBytes=patched.byteLength;
-            p.wireBytes+=p.deltaBytes;
-            pendingCacheSave=async()=>{{
-              try{{
-                await cache.put(key,new Response(patched,{{headers:{{"Content-Type":"application/wasm"}}}}));
-                await cleanPrefix(cache,key,wasmRe);
-                Y.localStorage?.setItem(LS_WH,M.wasm.h);
-              }}catch{{}}
-            }};
-            return {{mod,fetchMs,compileMs}};
-          }}catch{{clearTimeout(timer)}}
-        }}
-      }}catch{{}}
-    }}
+            await dRes.cache.put(key,new Response(dRes.patched,{{headers:{{"Content-Type":"application/wasm"}}}}));
+            await cleanPrefix(dRes.cache,key,wasmRe);
+            Y.localStorage?.setItem(LS_WH,M.wasm.h);
+          }}catch{{}}
+        }};
+        return {{mod,fetchMs:dRes.fetchMs,compileMs:N()-k}};
+      }}
+    }}catch{{}}
   }}
 
-  // 3. Cold load: direct compileStreaming(fetch(M.wasm.u)) at t=0 (native gzip/br + V8 WASM code cache), behind home's
-  // pictures on the line: a tenth of its size, and what is seen first
+  // 3. Cold load: direct compileStreaming(fetch(M.wasm.u)) at t=0 (native gzip/br + V8 WASM code cache)
   let wasmLoadedUrl=M.wasm.u;
-  const wasmInit=route==="home"&&M.shell?{{priority:"low"}}:undefined;
   const out=await retryLoad(n=>{{
     wasmLoadedUrl=bust(M.wasm.u,n);
-    return fetchAndCompileWasm(wasmLoadedUrl,wasmInit,t0);
+    return fetchAndCompileWasm(wasmLoadedUrl,undefined,t0);
   }},canRetryWasm);
   p.wasmSource="http";
   p.wireBytes+=M.wasm.gzB||M.wasm.b;
@@ -651,7 +857,7 @@ const maybeReloadStale=async()=>{{
       if(typeof AbortController==="function")ac=new AbortController();
       tm=setTimeout(()=>{{try{{ac?.abort()}}catch{{}}rej(Error("timeout"))}},3000);
     }});
-    const res=await Promise.race([fetch("./manifest.json",ac?{{cache:"no-store",signal:ac.signal}}:{{cache:"no-store"}}),abortP]);
+    const res=await Promise.race([Promise.resolve().then(()=>fetch("./manifest.json",ac?{{cache:"no-store",signal:ac.signal}}:{{cache:"no-store"}})),abortP]);
     if(!res.ok)return false;
     const live=await Promise.race([res.json(),abortP]);
     const stale=["host","rt","bridge","wasm"].some(k=>live?.[k]?.h&&M[k]?.h&&live[k].h!==M[k].h);
@@ -686,19 +892,49 @@ const showErr=(title,msg)=>{{
 }};
 
 const HERO_DESK={{en:"Desktop Components",zh:"桌面组件库",ko:"데스크톱 컴포넌트",ja:"デスクトップコンポーネント",de:"Desktop-Komponenten",es:"Componentes de escritorio"}};
+const LOAD_TXT={{en:"Loading\u2026",zh:"\u52a0\u8f7d\u4e2d\u2026",ko:"\ubd88\ub7ec\uc624\ub294 \uc911\u2026",ja:"\u8aad\u307f\u8fbc\u307f\u4e2d\u2026",de:"Wird geladen\u2026",es:"Cargando\u2026"}};
 
 const startApp=async()=>{{
   const heroEl=D.getElementById("pg-hero");
   if(heroEl){{const hm=route==="desktop"?HERO_DESK:HERO;if(hm[lang])heroEl.textContent=hm[lang];}}
-  const on=(t,f,c)=>Y.addEventListener(t,f,c),off=(t,f,c)=>Y.removeEventListener(t,f,c);
+  const loadEl=D.getElementById("pg-load");
+  if(loadEl&&LOAD_TXT[lang])loadEl.textContent=LOAD_TXT[lang];
+  const on=(t,f,c)=>Y.addEventListener?.(t,f,c),off=(t,f,c)=>Y.removeEventListener?.(t,f,c);
   const C=Object.assign({{errorTitle:"Failed to load",stoppedTitle:"This page stopped after an error."}},Y.__invarBootConfig||{{}});
-  const se=e=>{{if(Y.__invarReady)return;const m=""+(e?.message||e);Y.__bootError=""+(e?.stack||e);em({{phase:"error",message:m,error:e}});showErr(C.errorTitle,m)}};
-  const stp=e=>{{showErr(C.stoppedTitle,""+(e?.message||e))}};
-  const isW=x=>[W.RuntimeError,W.CompileError,W.LinkError].some(c=>x instanceof c);
-  const oe=e=>{{if(isW(e.error))se(e.error||e.message||e)}};
-  const or=e=>{{if(isW(e.reason))se(e.reason)}};
+  let hintTm=0;
+  const hintEvs=["touchstart","pointerdown","wheel"];
+  const clearHint=()=>{{
+    if(hintTm){{clearTimeout(hintTm);hintTm=0;}}
+    for(const ev of hintEvs)off(ev,showHint,true);
+  }};
+  const showHint=()=>{{
+    if(Y.__invarReady||D.getElementById("pg-err"))return;
+    const sh=D.getElementById("pg-shell");
+    if(sh)sh.classList?.add?.("pg-busy");
+    clearHint();
+  }};
+  const hideHint=()=>{{clearHint();D.getElementById("pg-shell")?.classList?.remove?.("pg-busy")}};
+  hintTm=setTimeout(showHint,BOOT_HINT_MS);
+  for(const ev of hintEvs)on(ev,showHint,{{capture:true,passive:true}});
+  let errRec=false,errFatal=false;
+  const se=(e,rec=false)=>{{
+    if(Y.__invarReady)return;
+    if(errFatal&&rec)return;
+    if(!rec)errFatal=true;
+    errRec=rec;
+    hideHint();
+    const m=""+(e?.message||e);
+    Y.__bootError=""+(e?.stack||e);
+    em({{phase:"error",message:m,error:e}});
+    if(Y.__invarReady&&rec&&!errFatal)return;
+    showErr(C.errorTitle,m);
+  }};
+  const stp=e=>{{errFatal=true;errRec=false;hideHint();showErr(C.stoppedTitle,""+(e?.message||e))}};
+  const deferErr=(e,val,rec)=>{{if(!e?.defaultPrevented)setTimeout(()=>{{if(!e?.defaultPrevented&&!Y.__invarReady)se(val,rec)}},0)}};
+  const oe=e=>{{if(e?.error||e?.message)deferErr(e,e.error||e.message,true)}};
+  const or=e=>{{deferErr(e,e?.reason||e,true)}};
   on("error",oe);on("unhandledrejection",or);
-  on("invar:fatal",e=>Y.__invarReady?queueMicrotask(()=>e.defaultPrevented||stp(e.detail?.error)):se(e.detail?.error));
+  on("invar:fatal",e=>queueMicrotask(()=>{{if(!e?.defaultPrevented)(Y.__invarReady?stp:se)(e.detail?.error)}}));
   em({{phase:"fetch",loaded:0,total:0,progress:null}});
   try{{
     let hostSrc,rtMod,bridgeMod,wasmRes;
@@ -737,6 +973,8 @@ const startApp=async()=>{{
       onFirstFrame(d){{
         p.firstFrameMs=d;p.navToFirstFrameMs=F(N());p.memoryMB=mb();
         Y.__invarReady=!0;delete Y.__bootError;
+        hideHint();
+        if(errRec&&!errFatal){{errRec=false;D.getElementById("pg-err")?.remove?.();}}
         try{{Y.sessionStorage?.removeItem?.(SS_RL)}}catch{{}}
         off("error",oe);off("unhandledrejection",or);
         dropShell();
@@ -805,6 +1043,11 @@ else startApp();
         '#c{width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}'
         '#ime{left:0;top:0;width:2px;height:20px;opacity:0;padding:0;border:0;resize:none;white-space:pre;overflow:hidden;font-size:16px;color:#0000;background:0;outline:0;pointer-events:none}'
         '#pg-shell{z-index:1;display:flex;background:var(--bg);pointer-events:none}'
+        '#pg-bar{position:fixed;left:0;right:0;top:0;height:2px;overflow:hidden;opacity:0;transition:opacity .18s ease;z-index:2}'
+        '#pg-bar:before{content:"";position:absolute;inset:0;width:42%;background:var(--ac);animation:pg-sl 1.15s cubic-bezier(.4,0,.2,1) infinite}'
+        '@keyframes pg-sl{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}'
+        f'#pg-load{{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);padding:6px 14px;border-radius:999px;background:var(--cd);border:1px solid var(--ce);color:var(--i2);font-size:12px;font-weight:500;letter-spacing:{TRACKING_EM[12]};line-height:1.2;box-shadow:0 4px 16px rgba(0,0,0,.08);opacity:0;transition:opacity .18s ease;z-index:2}}'
+        '#pg-shell.pg-busy #pg-bar,#pg-shell.pg-busy #pg-load{opacity:1}'
         '.pg-s{width:256px;flex:0 0 256px;padding:8px 10px 0;display:flex;flex-direction:column}'
         ':root[data-side="0"] .pg-s{display:none}'
         f'.pg-sh{{height:38px;padding:0 7.5px;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;letter-spacing:{TRACKING_EM[14]}}}'
@@ -860,6 +1103,7 @@ else startApp();
         f'.pg-er{{height:32px;padding:0 16px;border-radius:999px;border:1px solid var(--ed);background:var(--cd);color:var(--ik);font-family:inherit;font-weight:500;font-size:13px;letter-spacing:{TRACKING_EM[13]};line-height:1;cursor:pointer}}'
         '</style></head><body><canvas id="c"></canvas><textarea id="ime"></textarea>'
         '<div id="pg-shell" aria-hidden="true">'
+        '<div id="pg-bar"></div><div id="pg-load">Loading\u2026</div>'
         '<div class="pg-hm"><div class="pg-sh"><span class="pg-mk"><i></i></span><span>Invar</span></div><div class="pg-hw"></div><div class="pg-hb"></div><div class="pg-hn"></div></div>'
         '<aside class="pg-s"><div class="pg-sh"><span class="pg-mk"><i></i></span><span>Invar</span></div>'
         '<div class="pg-sb"><span>Search...</span><span>⌘K</span></div>'
