@@ -211,6 +211,28 @@ test "preset: the tab bar's fit gives every tab a finger's least however narrow,
       }
     }
   }
+  // (the first and last tabs' label inset clears the floating capsule's 28pt corner arc across all legal Caption1 sizes,
+  // rounded up to half-points so `2 * side` keeps an integer tab width, and never produces NaN at the max size)
+  debug_assert(tabbar_name_end_side(TextStyle::Caption1.size()) == 8.5, "end side at 12pt: \{tabbar_name_end_side(TextStyle::Caption1.size())}")
+  debug_assert(tabbar_name_end_side(tabbar_name_most) == 13.0, "end side at max size: \{tabbar_name_end_side(tabbar_name_most)}")
+  let mut prev_end = tabbar_name_side
+  for size in [TextStyle::Caption1.size(), 13.5, 15.0, tabbar_name_most] {
+    let side = tabbar_name_end_side(size)
+    debug_assert(!side.is_nan() && side >= prev_end, "end side non-decreasing at \{size}: \{side} vs \{prev_end}")
+    debug_assert(((side * 2.0) - (side * 2.0).floor()).abs() < 0.001, "end side half-point at \{size}: \{side}")
+    let line = TextStyle::Caption1.line() * size / TextStyle::Caption1.size()
+    let box_foot = (tab_h + tabbar_labeled_bias - tabbar_labeled_glyph - line) / 2.0
+    let iy = box_foot - 1.0
+    let r = tab_h / 2.0
+    let ix = tabbar_inset + side
+    if iy > sp_4 {
+      let clear = r - ((r - ix) * (r - ix) + (r - iy) * (r - iy)).sqrt()
+      debug_assert(clear >= sp_4, "corner clearance at size \{size}: \{clear}pt < \{sp_4}pt")
+    } else {
+      debug_assert(ix >= r - 0.01, "end side past corner arc at size \{size}: \{ix}pt < \{r}pt")
+    }
+    prev_end = side
+  }
 }
 
 test "preset: every choice changes only what it says (cta, roundness, finish, faces) and the native floor holds" {

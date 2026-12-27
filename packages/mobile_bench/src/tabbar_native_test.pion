@@ -1,0 +1,53 @@
+///| Native-font (`ui::Live`) regression test for floating `TabBar` label corner clearance and width bounds across
+///| Latin descenders, CJK, and RTL Arabic at 3× scale.
+
+import "mobile_audit"
+
+test "tabbar native: floating labels clear capsule corners with real native fonts across Latin, CJK and RTL Arabic" {
+  host::install()
+  if !film::init_offscreen(430.0, 852.0, 3.0) {
+    return
+  }
+  let icons = [invar_icons::gauge(), invar_icons::layers(), invar_icons::send(), invar_icons::home(), invar_icons::settings()]
+  let cases : Array[(String, Array[String], Bool, Double)] = [
+    ("both", ["Overview", "Proxies", "Requests", "Tailnet", "Settings"], false, 390.0),
+    ("activity", ["Activity", "Home", "Chat", "Docs", "Trending"], false, 390.0),
+    ("cjk", ["首页概览", "代理", "请求", "节点", "系统设置"], false, 390.0),
+    ("arabic", ["الرئيسية", "بحث", "عرض", "ملف", "الإعدادات"], true, 390.0),
+  ]
+  for c in cases {
+    let (tag, labels, rtl, w) = c
+    let items : Array[mobile_ui::TabItem] = []
+    for i, label in labels {
+      items.push(mobile_ui::TabItem::new(label, icon=icons[i]))
+    }
+    let live = ui::Live::{ host: host::native_host(), turn: fn() { () } }
+    let t = ui::Tester::tree(w~, h=852.0, scale=3.0, platform=1, live~, fn(root : view::View) {
+      let _ = root.box(fn(p : view::View) {
+        mobile_tokens::provide_theme(p, fn() { false })
+        mobile_tokens::provide_platform(p, mobile_tokens::MobilePlatform::Ios)
+        mobile_tokens::provide_safe_area(p, 59.0, 34.0)
+        mobile_tokens::provide_type_scale(p, fn() { 0.88 })
+        let _ = p.fill().dir(view::Live::Is(Some(if rtl { view::Direction::Rtl } else { view::Direction::Ltr }))).ground(view::Live::By(fn() { mobile_tokens::theme(p).canvas }))
+        let chosen = if rtl { 4 } else { 0 }
+        let _ = mobile_ui::TabBar(p, items=fn() { items }, selected=fn() { chosen }, on_select=fn(_i) { () }, labels=true)
+      })
+    })
+    t.set_font_scale(1.3)
+    let _ = t.frames(3, ms=16.0)
+    let mut seen = 0
+    for tab in t.all(view::Role::Tab) {
+      for d in t.drawn() {
+        if d.words == tab.label {
+          seen = seen + 1
+          let measured = ui::host_words_measure(d.words, d.words_look, -1.0, 1.3).0
+          debug_assert(measured <= d.w + 0.01, "native \{tag}: \{tab.label} measured \{measured}pt > box \{d.w}pt")
+        }
+      }
+    }
+    debug_assert(seen == 5, "native \{tag}: expected 5 visible labels at \{w}pt, saw \{seen}")
+    mobile_audit::assert_mobile_native(t, label="native floating 5-tab \{tag}")
+    mobile_audit::assert_idle_quiet(t, label="native floating 5-tab \{tag}")
+    t.dispose()
+  }
+}
