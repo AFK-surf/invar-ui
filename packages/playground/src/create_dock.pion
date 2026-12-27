@@ -40,8 +40,11 @@ let dock_card_r : Double = dock_r - dock_pad
 ///| The room at a card's sides.
 let dock_inner_x : Double = 12.0
 
-///| An axis's card: twelve of them, Menu and the four buttons at the foot stand whole in a 900pt window.
-let dock_axis_h : Double = 38.0
+///| An axis's card: its two lines (33pt) with as much room over and under them as its corner is round.
+let dock_axis_h : Double = 48.0
+
+///| Menu's card, of one line.
+let dock_menu_h : Double = 40.0
 
 ///| The room over and under a group, and between two cards of one.
 let dock_group_y : Double = 7.0
@@ -49,7 +52,7 @@ let dock_group_y : Double = 7.0
 ///|
 let dock_card_gap : Double = 5.0
 
-///| The desktop dock in `parent`: fills its height (scrolls only on viewports shorter than ~850pt).
+///| The desktop dock in `parent`: fills its height; the cards a window has no room for scroll between Menu and the foot.
 pub fn create_dock(parent : view::View, st : St) -> Unit {
   let _ = parent.box(fn(d : view::View) {
     desktop_tokens::provide_suite(d, dock_look, faces=site_faces)
@@ -128,7 +131,7 @@ fn dock_menu(parent : view::View, st : St) -> Unit {
     feel=desktop_ui::PressFeel::None,
     trigger=fn(b) {
       dock_card_look(b)
-      let _ = b.height(view::Live::Is(Some(34.0)))
+      let _ = b.height(view::Live::Is(Some(dock_menu_h)))
       let _ = desktop_ui::Label(b, text=fn() { st.tr("Menu", "菜单") }, weight=desktop_tokens::w_medium, lines=desktop_ui::Lines::One)
       spring(b)
       let _ = b.box(fn(slot : view::View) {
