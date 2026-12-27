@@ -14,8 +14,7 @@
 ///|   where the card would leave the window, or, where it cannot, the card kept in and the option as near as it comes
 ///|   (`select_item_aligned`). Arrows over its list's ends show while it scrolls that way, and scroll it on while the
 ///|   pointer rests on them.
-///| - `Popper` (the default, as every other card a control opens): under the trigger (over it where there is no room below), at least as wide as it, so
-///|   what was chosen, a list's filter say, stays seen while another is picked.
+///| - `Popper` (the default, as every other card a control opens): under the trigger (over it where there is no room below), at least as wide as it, clamped to whole rows from its trigger's current projected frame, window safe areas, and kept-away region (`view::place_beside`); what was chosen, a list's filter say, stays seen while another is picked.
 ///|
 ///| Each option stands in a row as tall as the trigger, a fixed-width tick column at its start (the tick before the one
 ///| chosen) and as much room at its end; a group's label (`SelectOption`'s `group`) over its first option, in a smaller
@@ -445,10 +444,13 @@ fn select_row_of(options : Array[SelectOption], rows : Array[SelectRow], value :
 ///| list's own top and foot there is none, and its first and last rows go right to the edge.
 fn select_scroll_for(r : SelectRow, at : Double, view_h : Double, total : Double, cap~ : Double = 0.0) -> Double {
   let most = if total > view_h { total - view_h } else { 0.0 }
-  let to = if r.top - cap < at {
-    r.top - cap
-  } else if r.top + r.h + cap > at + view_h {
-    r.top + r.h + cap - view_h
+  let eff_cap = cap.min(((view_h - r.h) / 2.0).max(0.0))
+  let to = if r.h >= view_h {
+    r.top
+  } else if r.top - eff_cap < at {
+    r.top - eff_cap
+  } else if r.top + r.h + eff_cap > at + view_h {
+    r.top + r.h + eff_cap - view_h
   } else {
     at
   }
@@ -1135,6 +1137,7 @@ fn select_in(
   style : Option[SelectStyle],
   open? : signals::Signal[Bool],
   lead? : (view::View, String) -> Unit,
+  rows_shown? : Int,
 ) -> view::View {
   let disabled = pressable_off(parent, disabled)
   let open = open.unwrap_or(signals::signal(false))
@@ -1162,14 +1165,20 @@ fn select_in(
     let _ = natural_w(root, least=if ghost { 0.0 } else { desktop_tokens::picker_min_w })
     let look = fn() -> SelectListLook {
       let th = desktop_tokens::theme(root)
-      match style {
+      let base = match style {
         Some(st) => SelectListLook::{ ..SelectListLook::radix(th, st.size.measures(), st.content, st.high_contrast), rows_shown: st.rows_shown }
         None => SelectListLook::classic(th)
+      }
+      match rows_shown {
+        Some(n) if n > 0 => SelectListLook::{ ..base, rows_shown: n }
+        _ => base
       }
     }
     let ids = select_ids(root, options)
     let rows = root.memo(fn() { select_rows(options(), ids=ids(), look=look(), detail_h=desktop_tokens::style_line_of(root, select_detail_style)) })
     let was = signals::ref_new(signals::untracked(rows))
+    let was_view_h = signals::ref_new(0.0)
+    let was_cap = signals::ref_new(0.0)
     let close = fn() { open.set(false) }
     let card_pad = match style {
       Some(st) => st.size.measures().content_pad
@@ -1177,12 +1186,142 @@ fn select_in(
     }
     // (one viewport for layout, positioning, the keys and the scroll arrows)
     let room = base_overlay_size(root.tree.root(), held=root)
-    let height = fn(rs : Array[SelectRow]) -> Double {
-      let available = (room().1 - 2.0 * (desktop_tokens::dropdown_edge + card_pad)).max(0.0)
-      let l = look()
+    let trigger_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+    // (where a popper's trigger stands in the window: projected `(ax, ay, aw, ah)` for `beside` plus unscaled layout width `lw` matching `m_dropdown`)
+    let trigger_rect : signals::Signal[Option[(Double, Double, Double, Double, Double)]] = signals::signal(None)
+    let lead_w = signals::signal(0.0)
+    let widths = SelectWidths::new()
+    let max_opt_h = root.memo(fn() {
+      let mut m = look().row_h
+      for r in rows() {
+        match r.kind {
+          SelectOpt(_) => if r.h > m { m = r.h }
+          _ => ()
+        }
+      }
+      m
+    })
+    let card_holds_w = root.memo(fn() {
+      select_list_w(root, widths, rows(), look(), lead_w.get(), desktop_tokens::dropdown_max_w)
+    })
+    let sync_band = fn() {
+      if !aligned_on {
+        match trigger_ref.v {
+          Some(trigger) =>
+          match root.tree.beside_place_of(trigger.id()) {
+            Some((ax, ay, lw, lh, s)) => {
+              let aw = lw * s
+              let ah = lh * s
+              if ah > 0.0 {
+                let next = Some((ax, ay, aw, ah, lw))
+                if trigger_rect.untracked() != next {
+                  trigger_rect.set(next)
+                }
+              }
+            }
+            None => ()
+          }
+          None => ()
+        }
+      }
+    }
+    // (clamped list height for a popper card using window safe areas, a full-width top `kept_away` band, and
+    // `view::place_beside` as the single source of truth for non-band `kept_away` avoidance)
+    let popper_fit = fn(
+      rs : Array[SelectRow],
+      rect : Option[(Double, Double, Double, Double, Double)],
+      vw : Double,
+      vh : Double,
+      clear : (Double, Double, Double, Double),
+      away : Option[(Double, Double, Double, Double)],
+      l : SelectListLook,
+      tracked : Bool,
+    ) -> Double {
+      let (clear_top, _, clear_bottom, _) = clear
+      let eff_top = match (away, rect) {
+        (Some((_, oy, _, oh)), Some((_, ay, _, _, _))) if root.tree.kept_away_band() && oh > 0.0 && ay >= oy + oh => clear_top.max(oy + oh)
+        _ => clear_top
+      }
+      let win_avail = (vh - eff_top - clear_bottom - 2.0 * (desktop_tokens::dropdown_edge + card_pad)).max(0.0)
+      let raw_side = match rect {
+        Some((_, ay, _, ah, _)) => {
+          let below = (vh - clear_bottom) - (ay + ah) - desktop_tokens::dropdown_gap - desktop_tokens::dropdown_edge - 2.0 * card_pad
+          let above = (ay - eff_top) - desktop_tokens::dropdown_gap - desktop_tokens::dropdown_edge - 2.0 * card_pad
+          win_avail.min(below.max(above))
+        }
+        None => win_avail
+      }
+      if rect is Some(_) && raw_side <= 0.0 {
+        return raw_side
+      }
+      let available = raw_side.max(0.0)
       let wanted = select_view_h(rs, look=l)
-      // (a short window: stop at a whole row so the arrow never cuts through the next label)
-      if wanted <= available { wanted } else if available < l.row_h { available } else { (available / l.row_h).floor() * l.row_h }
+      let mut h = if wanted <= available { wanted } else if available < l.row_h { available } else { (available / l.row_h).floor() * l.row_h }
+      match (away, rect) {
+        (Some(o), Some((ax, ay, aw, ah, lw))) if !root.tree.kept_away_band() && h > 0.0 && l.row_h > 0.0 => {
+          let min_w = if style is None { desktop_tokens::dropdown_min_w } else { 0.0 }
+          let max_w = desktop_tokens::dropdown_max_w
+          let holds_w = if tracked { card_holds_w() } else { signals::untracked(card_holds_w) }
+          let least = holds_w.min(max_w).max(min_w)
+          let room_w = vw - 2.0 * desktop_tokens::dropdown_edge
+          // (`m_dropdown`'s card width uses the unscaled anchor layout width `lw`)
+          let w_raw = lw.max(least)
+          let cw = if room_w > 0.0 && w_raw > room_w { room_w } else { w_raw }
+          let is_rtl = (if tracked { start_side(root) } else { signals::untracked(fn() { start_side(root) }) }) > 0.5
+          while h > 0.0 {
+            let h_card = h + 2.0 * card_pad
+            let (px, py, _) = view::place_beside(
+              (ax, ay, aw, ah),
+              cw,
+              h_card,
+              vw,
+              vh,
+              side=view::Side::Bottom,
+              along=view::Along::Start,
+              offset=desktop_tokens::dropdown_gap,
+              padding=desktop_tokens::dropdown_edge,
+              rtl=is_rtl,
+              clear~,
+              away=o,
+            )
+            let overlaps = px < ax + aw - 0.5 && ax + 0.5 < px + cw && py < ay + ah - 0.5 && ay + 0.5 < py + h_card
+            if !overlaps {
+              return h
+            }
+            h = h - l.row_h
+          }
+          0.0
+        }
+        _ => h
+      }
+    }
+    let has_popper_room = fn() -> Bool {
+      if aligned_on {
+        return true
+      }
+      let rect = trigger_rect.untracked()
+      if rect is None {
+        return true
+      }
+      let (vw, vh) = signals::untracked(room)
+      let clear = signals::untracked(fn() { root.tree.root().clear() })
+      let away = signals::untracked(fn() { root.tree.kept_away_now() })
+      popper_fit(signals::untracked(rows), rect, vw, vh, clear, away, signals::untracked(look), false) > 0.0
+    }
+    let height = fn(rs : Array[SelectRow]) -> Double {
+      let (vw, vh) = room()
+      let l = look()
+      if aligned_on {
+        let available = (vh - 2.0 * (desktop_tokens::dropdown_edge + card_pad)).max(0.0)
+        let wanted = select_view_h(rs, look=l)
+        // (a short window: stop at a whole row so the arrow never cuts through the next label)
+        if wanted <= available { wanted } else if available < l.row_h { available } else { (available / l.row_h).floor() * l.row_h }
+      } else {
+        let rect = trigger_rect.get()
+        let clear = root.tree.root().clear()
+        let away = root.tree.kept_away_now()
+        popper_fit(rs, rect, vw, vh, clear, away, l, true).max(0.0)
+      }
     }
     let viewport = root.memo(fn() { height(rows()) })
     // (how much wider than its trigger an item-aligned card stands: its words line up with the trigger's)
@@ -1195,13 +1334,12 @@ fn select_in(
         _ => 0.0
       }
     }
-    let trigger_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
     // (how far in from an end with an arrow the keys' row is kept: past the arrow, and a row's worth at the least, so the
     // list comes to rest on whole rows and the one at its other end is never cut through its words)
     let cap = fn() -> Double {
       match style {
         Some(st) => {
-          let row = look().row_h
+          let row = max_opt_h()
           let arrow = st.size.measures().scroll_h
           let spare = (viewport() - row) / 2.0
           if spare < arrow { 0.0 } else { row.max(arrow).min(spare) }
@@ -1259,9 +1397,18 @@ fn select_in(
     // (opened, by its trigger or by its caller's `open`: the keys on the chosen option, scrolled into sight, laid over
     // the trigger where it is item-aligned)
     let prepare = fn() {
+      sync_band()
+      if !has_popper_room() {
+        close()
+        return
+      }
       let rs = signals::untracked(rows)
       let at = start()
+      let view_h = signals::untracked(viewport)
+      let end_cap = cap()
       was.v = rs
+      was_view_h.v = view_h
+      was_cap.v = end_cap
       active.set(at)
       typeahead.reset()
       if aligned_on && at < 0 {
@@ -1271,12 +1418,19 @@ fn select_in(
       } else if aligned_on {
         base_after_change(root, fn() { align(at) })
       } else if at >= 0 {
-        let view_h = signals::untracked(viewport)
-        sc.put(select_scroll_for(rs[at], 0.0, view_h, select_rows_h(rs), cap=cap()))
+        sc.put(select_scroll_for(rs[at], 0.0, view_h, select_rows_h(rs), cap=end_cap))
       }
     }
-    // (ask only as it opens: a list temporarily empty while open keeps its place)
-    let can_open = fn() { options().length() > 0 }
+    // (ask only as it opens: a list temporarily empty while open keeps its place; refuse a popper with no net room)
+    let can_open = fn() {
+      if options().length() == 0 {
+        return false
+      }
+      if !aligned_on {
+        sync_band()
+      }
+      has_popper_room()
+    }
     let trigger = picker_trigger(root, open, view::SaidPopup::Listbox, label~, value=shown_text, filled=fn() { !empty() }, disabled~, can=can_open, on_open=prepare, face=fn(b, off, _clears) {
       match style {
         Some(st) => select_trigger_face(b, st, shown_text, empty, icon, fn() { open.get() }, off, lead~, value~)
@@ -1368,24 +1522,63 @@ fn select_in(
       }
     }
     // (its options changed under it: the keys kept on the option they were on, else on one it holds, and that row in
-    // sight where it was, clear of an arrow that comes with them; a list scrolled away from it by hand stays where it is)
+    // sight where it was, clear of an arrow that comes with them; a list scrolled away from it by hand stays where it is.
+    // Registered before `viewport` so `seen` reads the pre-update `was_view_h`/`was_cap`.)
     root.reacts(rows, fn(rs : Array[SelectRow]) -> Unit {
       let had = active.untracked()
       let old = was.v
       let seen = open.untracked() && had >= 0 && had < old.length() && {
         let at = signals::untracked(fn() { sc.drawn_now() })
-        let view_h = signals::untracked(fn() { height(old) })
-        (select_scroll_for(old[had], at, view_h, select_rows_h(old), cap=cap()) - at).abs() <= 0.25
+        (select_scroll_for(old[had], at, was_view_h.v, select_rows_h(old), cap=was_cap.v) - at).abs() <= 0.25
       }
+      was_view_h.v = signals::untracked(viewport)
+      was_cap.v = signals::untracked(cap)
       select_active_follows(signals::untracked(options), rs, was, active)
       if seen {
         // (once the list holds its rows where they were)
         let _ = root.after_layout(fn() { go(active.untracked()) })
       }
     }, at_start=false)
+    // (single invariant: an open, measured, non-empty popper closes whenever its viewport drops to zero for any reason,
+    // including restoring wide options after a transiently empty list where `viewport` stays 0 -> 0)
+    if !aligned_on {
+      root.reacts(fn() { open.get() && trigger_rect.get() is Some(_) && rows().length() > 0 && viewport() <= 0.0 }, fn(should_close : Bool) -> Unit {
+        if should_close {
+          close()
+        }
+      }, at_start=false)
+    }
+    // (keep `was_view_h`/`was_cap` synced once `was.v` matches the current rows; when a non-zero viewport change shrinks
+    // or shifts room without changing `rows` — e.g. `lead` widening past a non-band `kept_away` box — check visibility
+    // against the previous bounds and reposition the active row without interrupting manual scroll-away)
+    root.reacts(viewport, fn(vh : Double) -> Unit {
+      let rs = signals::untracked(rows)
+      if !physical_equal(rs, was.v) {
+        return
+      }
+      let had = active.untracked()
+      let seen = open.untracked() && vh > 0.0 && had >= 0 && had < rs.length() && was_view_h.v > 0.0 && {
+        let at = signals::untracked(fn() { sc.drawn_now() })
+        (select_scroll_for(rs[had], at, was_view_h.v, select_rows_h(rs), cap=was_cap.v) - at).abs() <= 0.25
+      }
+      was_view_h.v = vh
+      was_cap.v = signals::untracked(cap)
+      if seen {
+        go(had)
+      }
+    }, at_start=false)
+    // (safe-area or kept-away changes while a popper is open re-sync its trigger rect and keep the active row in sight)
+    if !aligned_on {
+      root.reacts(fn() { (root.tree.root().clear(), root.tree.kept_away_now()) }, fn(_c : ((Double, Double, Double, Double), Option[(Double, Double, Double, Double)])) -> Unit {
+        if open.untracked() {
+          sync_band()
+          if signals::untracked(viewport) > 0.0 {
+            go(active.untracked())
+          }
+        }
+      }, at_start=false)
+    }
     // (how much room the widest of its options' leads takes, known once they are laid out)
-    let lead_w = signals::signal(0.0)
-    let widths = SelectWidths::new()
     let d = dropdown(
       trigger,
       open=fn() { open.get() },
@@ -1402,7 +1595,7 @@ fn select_in(
       },
       widen=fn() { widen(trigger) },
       // (as wide as its widest option, however narrow its trigger: no option's words cut short of `dropdown_max_w`)
-      holds=fn() { select_list_w(root, widths, rows(), look(), lead_w.get(), desktop_tokens::dropdown_max_w) },
+      holds=fn() { card_holds_w() },
       // (Radix's select and the system's pop-up: the list is there at once and gone at once, no way in or out)
       instant=true,
       aligned?=if aligned_on { Some(fn() { aligned_at.get() }) } else { None },
@@ -1413,6 +1606,8 @@ fn select_in(
           // (its options may have changed under it: over the one chosen now; with none left, under its trigger)
           let at = start()
           if at >= 0 { align(at) } else { aligned_at.set(None) }
+        } else {
+          sync_band()
         }
         go(active.untracked())
       },
@@ -1522,8 +1717,10 @@ fn select_in(
 ///| Radix Themes' `Select`: `size` (`S2`, `32` tall, by default), its trigger's look `variant` (`Surface` by default), its
 ///| card's highlight `content_variant` (`Solid` by default), `high_contrast` inks, its trigger's corners `radius` (its
 ///| size's where unsaid; `SurfaceRadius::Capsule` for round ends, `Step(Radius::None)` square), its card `position`ed
-///| under the trigger (`Popper`, by default) or with its chosen option over it (`ItemAligned`). `open`, where given,
-///| says whether its card is open (and opens or closes it). `lead`, where given, puts what stands before an option's
+///| under the trigger (`Popper`, by default) or with its chosen option over it (`ItemAligned`). `rows_shown` says how
+///| many options' worth the card shows before scrolling (when positive, including in a `PropertyList`; omitted or `<= 0`
+///| keeps the default: `desktop_tokens::select_rows_shown`, or `desktop_tokens::dropdown_rows_shown` in a `PropertyList`).
+///| `open`, where given, says whether its card is open (and opens or closes it). `lead`, where given, puts what stands before an option's
 ///| words for its value (a theme's swatch, `ThemeSwatchChip`; a person's face) in each option's row and in the trigger
 ///| before the chosen one's. In a `PropertyList` it is its value alone, whatever `size` and `variant` say.
 #render_thread
@@ -1542,15 +1739,17 @@ pub fn Select(
   position~ : SelectPosition = SelectPosition::Popper,
   radius? : SurfaceRadius,
   high_contrast~ : Bool = false,
+  rows_shown? : Int,
   open? : signals::Signal[Bool],
   lead? : (view::View, String) -> Unit,
 ) -> view::View {
   let label = field_name_of(parent, label)
   if row_bare(parent) {
-    return select_in(parent, options, value, on_change, label, placeholder, icon, disabled, None, open?=open, lead?=lead)
+    return select_in(parent, options, value, on_change, label, placeholder, icon, disabled, None, open?=open, lead?=lead, rows_shown?=rows_shown)
   }
-  let style = SelectStyle::{ size, variant, content: content_variant, position, radius, high_contrast, rows_shown: desktop_tokens::select_rows_shown }
-  select_in(parent, options, value, on_change, label, placeholder, icon, disabled, Some(style), open?=open, lead?=lead)
+  let shown = match rows_shown { Some(n) if n > 0 => n; _ => desktop_tokens::select_rows_shown }
+  let style = SelectStyle::{ size, variant, content: content_variant, position, radius, high_contrast, rows_shown: shown }
+  select_in(parent, options, value, on_change, label, placeholder, icon, disabled, Some(style), open?=open, lead?=lead, rows_shown?=Some(shown))
 }
 
 ///| The compact select a toolbar or a form's dense row holds: a field-like trigger in the well grey a small control

@@ -365,8 +365,10 @@ test "tree view: two rows in the same order, the second moved into the first, ma
   // (the same ids in the same order, beta now inside alpha)
   view::transition(fn() { nodes.set([TreeNode::new("a", "alpha", glyph=invar_icons::folder(), children=[TreeNode::new("b", "beta", glyph=invar_icons::file())])]) })
   desktop_audit::walk_on(t, 60)
+  let a1 = test_support_words(t, "alpha")
   let b1 = test_support_words(t, "beta")
-  surfaces_support_check(test_support_near(b1.x - a0.x, desktop_tokens::tree_indent, tol=0.5), "beta one level in: \{b1.x - a0.x}")
+  surfaces_support_check(test_support_near(a1.x - a0.x, desktop_tokens::tree_lead + desktop_tokens::tree_gap, tol=0.5), "alpha gains chevron room: \{a1.x - a0.x}")
+  surfaces_support_check(test_support_near(b1.x - a1.x, desktop_tokens::tree_indent, tol=0.5), "beta one level in: \{b1.x - a1.x}")
   surfaces_support_check(t.all(view::Role::Button, label="Collapse alpha").length() == 1, "alpha's chevron")
   let items = t.all(view::Role::TreeItem)
   surfaces_support_check(items.length() == 2 && items[0].expanded == Some(true), "alpha said open over beta")
@@ -1280,4 +1282,153 @@ fn tree_view_test_close_wakes(under : Int) -> Int {
 test "tree view: a row that only goes to another place is told its place alone, not what it says and draws" {
   let (few, many) = (tree_view_test_close_wakes(4), tree_view_test_close_wakes(14))
   debug_assert(many > few && many - few <= 10 * 3, "\{few} effects with 4 rows under it, \{many} with 14")
+}
+
+test "tree view: a flat tree omits the empty chevron slot so its icon centers on a nested chevron and its label aligns with a nested label, then restores the slot when children appear" {
+  let flat = signals::signal_by([
+    TreeNode::new("overview", "Overview", glyph=invar_icons::file(), badge="3"),
+    TreeNode::new("activity", "Activity", glyph=invar_icons::file_text(), badge="1"),
+  ], same=fn(_a, _b) { false })
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(col : view::View) -> Unit {
+      let _ = col.width(view::Live::Is(Some(280.0)))
+      let _ = TreeView(col, nodes=fn() { flat.get() }, expanded=fn() { [] }, on_expand=fn(_ids) { () }, selected=fn() { "" }, on_select=fn(_id) { () }, label=fn() { "Flat" })
+      let _ = TreeView(col, nodes=fn() {
+        [TreeNode::new("group", "Group", children=[TreeNode::new("item", "Item")])]
+      }, expanded=fn() { [] }, on_expand=fn(_ids) { () }, selected=fn() { "" }, on_select=fn(_id) { () }, label=fn() { "Nested" })
+    })
+  })
+  desktop_audit::walk_on(t, 20)
+  let flat_w = test_support_words(t, "Overview")
+  let nested_w = test_support_words(t, "Group")
+  debug_assert(test_support_near(flat_w.x, nested_w.x, tol=0.5), "flat label x=\{flat_w.x} != nested label x=\{nested_w.x}")
+  let mut flat_icon_cx = -1.0
+  for d in t.drawn() {
+    if d.shapes.length() > 0 && test_support_near(d.w, desktop_tokens::tree_glyph) && d.y < flat_w.y + flat_w.h && d.y + d.h > flat_w.y {
+      flat_icon_cx = d.x + d.w / 2.0
+    }
+  }
+  let mut chev_cx = -1.0
+  for d in t.drawn() {
+    if d.shapes.length() > 0 && test_support_near(d.w, desktop_tokens::tree_chevron) && d.y < nested_w.y + nested_w.h && d.y + d.h > nested_w.y {
+      chev_cx = d.x + d.w / 2.0
+    }
+  }
+  debug_assert(flat_icon_cx >= 0.0 && chev_cx >= 0.0, "missing leading icon (\{flat_icon_cx}) or chevron (\{chev_cx})")
+  debug_assert(test_support_near(flat_icon_cx, chev_cx, tol=0.5), "flat icon center \{flat_icon_cx} != chevron center \{chev_cx}")
+  // (dynamically adding a child switches the tree back to reserving the chevron slot)
+  view::transition(fn() {
+    flat.set([
+      TreeNode::new("overview", "Overview", glyph=invar_icons::file(), badge="3"),
+      TreeNode::new("activity", "Activity", glyph=invar_icons::file_text(), badge="1", children=[TreeNode::new("sub", "Sub")]),
+    ])
+  })
+  desktop_audit::walk_on(t, 30)
+  let flat_w2 = test_support_words(t, "Overview")
+  debug_assert(test_support_near(flat_w2.x - flat_w.x, desktop_tokens::tree_lead + desktop_tokens::tree_gap, tol=0.5), "overview did not shift for chevron slot: \{flat_w.x} -> \{flat_w2.x}")
+  // (removing the last child switches the tree back to omitting the chevron slot)
+  view::transition(fn() {
+    flat.set([
+      TreeNode::new("overview", "Overview", glyph=invar_icons::file(), badge="3"),
+      TreeNode::new("activity", "Activity", glyph=invar_icons::file_text(), badge="1"),
+    ])
+  })
+  desktop_audit::walk_on(t, 30)
+  let flat_w3 = test_support_words(t, "Overview")
+  debug_assert(test_support_near(flat_w3.x, flat_w.x, tol=0.5), "overview did not shift back when children removed: \{flat_w3.x} != \{flat_w.x}")
+  t.dispose()
+}
+
+test "tree view: hovering ⋯ draws a concentric radius matching the row corner in Compact, Standard, Spacious, and Lyra" {
+  let suites = [
+    ("default", desktop_tokens::SuitePreset::default()),
+    ("lyra", desktop_tokens::SuitePreset::{ ..desktop_tokens::SuitePreset::default(), style: desktop_tokens::DesktopStyle::Lyra }),
+  ]
+  for suite in suites {
+    let (suite_name, preset) = suite
+    let th = desktop_tokens::Theme::from_preset(preset)
+    for density in [desktop_tokens::TreeDensity::Compact, desktop_tokens::TreeDensity::Standard, desktop_tokens::TreeDensity::Spacious] {
+      let t = test_support_tester(signals::signal(preset), fn(p) {
+        let _ = p.box(fn(holder : view::View) -> Unit {
+          let _ = holder.width(view::Live::Is(Some(280.0)))
+          let _ = TreeView(
+            holder,
+            nodes=fn() { [TreeNode::new("docs", "docs", glyph=invar_icons::folder(), badge="12")] },
+            expanded=fn() { [] },
+            on_expand=fn(_ids) { () },
+            selected=fn() { "docs" },
+            on_select=fn(_id) { () },
+            label=fn() { "Files" },
+            density~,
+            entries=fn(_id) { [MenuEntry::item("Rename", on_press=fn() { () })] },
+          )
+        })
+      })
+      desktop_audit::walk_on(t, 30)
+      let (rx, ry) = test_support_mid_of(t, view::Role::TreeItem, "docs")
+      t.move_to(rx, ry)
+      desktop_audit::walk_on(t, 30)
+      let (bx, by, bw, bh) = t.get(view::Role::Button, label="More options, docs").rect
+      t.move_to(bx + bw / 2.0, by + bh / 2.0)
+      desktop_audit::walk_on(t, 30)
+      let inset = ((density.row_h() - desktop_tokens::ControlStep::Xs.metrics().h) / 2.0).max(0.0)
+      let expected_r = desktop_tokens::concentric(th.corner(desktop_tokens::r_s), inset)
+      let mut found = false
+      for d in t.drawn() {
+        if test_support_near(d.x, bx, tol=0.5) && test_support_near(d.y, by, tol=0.5) && test_support_near(d.w, bw, tol=0.5) && test_support_near(d.h, bh, tol=0.5) && (d.ground & 0xFFL) > 0L {
+          found = true
+          debug_assert(test_support_near(d.radius, expected_r, tol=0.25), "\{suite_name} \{density.name()}: ⋯ radius \{d.radius} != concentric \{expected_r}")
+        }
+      }
+      debug_assert(found, "\{suite_name} \{density.name()}: hovered ⋯ ground not drawn")
+      desktop_audit::assert_desktop_native(t, label="⋯ concentric \{suite_name} \{density.name()}")
+      t.dispose()
+    }
+  }
+}
+
+test "tree view: switching suite density updates the ⋯ concentric radius from the live row and button rects" {
+  let preset = signals::signal(desktop_tokens::SuitePreset::default())
+  let t = test_support_tester(preset, fn(p) {
+    let _ = p.box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(280.0)))
+      let _ = TreeView(
+        holder,
+        nodes=fn() { [TreeNode::new("docs", "docs", glyph=invar_icons::folder(), badge="12")] },
+        expanded=fn() { [] },
+        on_expand=fn(_ids) { () },
+        selected=fn() { "docs" },
+        on_select=fn(_id) { () },
+        label=fn() { "Files" },
+        density=desktop_tokens::TreeDensity::Spacious,
+        entries=fn(_id) { [MenuEntry::item("Rename", on_press=fn() { () })] },
+      )
+    })
+  })
+  let check = fn(stage : String, expected : Double) {
+    desktop_audit::walk_on(t, 30)
+    let (_, _, _, rh) = t.get(view::Role::TreeItem, label="docs").rect
+    let (rx, ry) = test_support_mid_of(t, view::Role::TreeItem, "docs")
+    t.move_to(rx, ry)
+    desktop_audit::walk_on(t, 30)
+    let (bx, by, bw, bh) = t.get(view::Role::Button, label="More options, docs").rect
+    t.move_to(bx + bw / 2.0, by + bh / 2.0)
+    desktop_audit::walk_on(t, 30)
+    let th = desktop_tokens::Theme::from_preset(preset.get())
+    let inset = ((rh - bh) / 2.0).max(0.0)
+    let want = desktop_tokens::concentric(th.corner(desktop_tokens::r_s), inset)
+    debug_assert(test_support_near(want, expected, tol=0.01), "\{stage}: derived concentric \{want} != \{expected} (rh=\{rh}, bh=\{bh})")
+    let mut found = false
+    for d in t.drawn() {
+      if test_support_near(d.x, bx, tol=0.5) && test_support_near(d.y, by, tol=0.5) && test_support_near(d.w, bw, tol=0.5) && test_support_near(d.h, bh, tol=0.5) && (d.ground & 0xFFL) > 0L {
+        found = true
+        debug_assert(test_support_near(d.radius, want, tol=0.25), "\{stage}: ⋯ radius \{d.radius} != concentric \{want}")
+      }
+    }
+    debug_assert(found, "\{stage}: hovered ⋯ ground not drawn")
+  }
+  check("standard", 2.0)
+  preset.set(desktop_tokens::SuitePreset::{ ..preset.get(), density: desktop_tokens::Density::Compact })
+  check("compact", 4.0)
+  t.dispose()
 }
