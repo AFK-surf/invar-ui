@@ -234,6 +234,97 @@ test "audit: a layered lift's shadows cut by a box that clips round it are caugh
   }
 }
 
+///| A card `w` by `h` that casts a shadow.
+fn audit_test_raised(p : view::View, w : Double, h : Double) -> Unit {
+  let _ = p.box(fn(card : view::View) -> Unit {
+    let _ = card.fixed(w, h).radius(view::Live::Is(12.0)).ground(view::Live::Is(0xFFFFFFFFL)).shadow(view::Live::Is((8.0, 4.0, 0x0000003FL)))
+  })
+}
+
+///| A card `w` wide and 300 high that clips, with a list that scrolls in its top `tall`, `wide` wide, of eight raised cards 60 apart: the
+///| fifth as wide as `fifth`.
+fn audit_test_list_in_a_card(p : view::View, w : Double, wide : Double, tall : Double, fifth : Double, below~ : (view::View) -> Unit) -> Unit {
+  let _ = p.box(fn(card : view::View) -> Unit {
+    let _ = card.fixed(w, 300.0).clips(view::Live::Is(true))
+    let _ = card.box(fn(well : view::View) -> Unit {
+      let _ = well.fixed(wide, tall)
+      let _ = ui::scroll_box(well, bar=false, fn(list : view::View) -> Unit {
+        let _ = list.gap(view::Live::Is(20.0)).padding(view::Live::Is((24.0, 24.0, 0.0, 24.0)))
+        for i in 0..<8 { audit_test_raised(list, if i == 4 { fifth } else { 100.0 }, 40.0) }
+      })
+    })
+    below(card)
+  })
+}
+
+test "audit: a shadow is cut only where it is drawn: not by a card past the list that scrolled it away, nor by a column past the row that did" {
+  // (whether a raised card stands at the very foot of the first card, below its list: that one's is cut)
+  for low in [false, true] {
+    let t = ui::Tester::tree(w=960.0, h=460.0, fn(root : view::View) {
+      let _ = root.box(fn(page : view::View) -> Unit {
+        let _ = page.fill().row(view::Live::Is(true)).gap(view::Live::Is(60.0)).ground(view::Live::Is(0xF5F6F8FFL)).padding(view::Live::Is((80.0, 80.0, 80.0, 80.0)))
+        // out of sight below the list the fifth is wider than the card, and stands across its foot
+        audit_test_list_in_a_card(page, 240.0, 280.0, 240.0, 260.0, below=fn(card) {
+          if low {
+            let _ = card.box(fn(foot : view::View) -> Unit {
+              let _ = foot.fixed(240.0, 60.0).padding(view::Live::Is((24.0, 20.0, 0.0, 0.0)))
+              audit_test_raised(foot, 80.0, 40.0)
+            })
+          }
+        })
+        // a list as large as its card: the fifth stands across the foot of both
+        audit_test_list_in_a_card(page, 200.0, 200.0, 300.0, 100.0, below=fn(_) { () })
+        // a row that scrolls across in a column that scrolls down: the second stands across the end of both
+        let _ = page.box(fn(side : view::View) -> Unit {
+          let _ = side.fixed(240.0, 300.0)
+          let _ = ui::scroll_box(side, bar=false, fn(column : view::View) -> Unit {
+            let _ = ui::scroll_row(column, bar=false, fn(row : view::View) -> Unit {
+              let _ = row.row(view::Live::Is(true)).gap(view::Live::Is(12.0)).padding(view::Live::Is((16.0, 24.0, 16.0, 24.0)))
+              for _ in 0..<6 { audit_test_raised(row, 140.0, 80.0) }
+            })
+          })
+        })
+      })
+    })
+    let _ = t.frames(2, ms=16.0)
+    for moved in [false, true] {
+      if moved {
+        // (then the first stands across the top of both, and across their start)
+        t.wheel(480.0, 200.0, 40.0)
+        t.wheel_with(800.0, 140.0, 60.0, 0.0, 0)
+        walk_on(t, 40)
+      }
+      let faults = shadow_cut_faults(t, t.drawn())
+      debug_assert(faults.length() == (if low { 1 } else { 0 }), "low \{low}, moved \{moved}: \{faults.join(" | ")}")
+    }
+    t.dispose()
+  }
+}
+
+test "audit: what cuts at its top and foot alone cuts no shadow at its sides, and leaves it to what holds it to cut there" {
+  // (cuts at its top and its foot alone, or on every side; how far down it the raised card stands; whether a card that cuts on every
+  // side holds it; whether the shadow is cut)
+  for c in [(false, 24.0, false, true), (true, 24.0, false, false), (true, 0.0, false, true), (true, 24.0, true, true)] {
+    let (down, above, held, cut) = c
+    let t = ui::Tester::tree(w=960.0, h=640.0, fn(root : view::View) {
+      let _ = root.box(fn(page : view::View) -> Unit {
+        let _ = page.fill().ground(view::Live::Is(0xF5F6F8FFL)).padding(view::Live::Is((80.0, 80.0, 80.0, 80.0)))
+        let _ = page.box(fn(card : view::View) -> Unit {
+          let _ = card.fixed(400.0, 240.0).clips(view::Live::Is(held))
+          let _ = card.box(fn(body : view::View) -> Unit {
+            let _ = body.fixed(400.0, 240.0).clips(view::Live::Is(true), down=down).padding(view::Live::Is((0.0, above, 0.0, 0.0)))
+            audit_test_raised(body, 140.0, 40.0)
+          })
+        })
+      })
+    })
+    let _ = t.frames(2, ms=16.0)
+    let faults = shadow_cut_faults(t, t.drawn())
+    debug_assert(faults.length() == (if cut { 1 } else { 0 }), "down \{down}, \{above} from the top, held \{held}: \{faults.join(" | ")}")
+    t.dispose()
+  }
+}
+
 ///| A line of words `w` wide, wrapped to at most `most` lines where that is over 1.
 fn audit_test_words(p : view::View, words : String, w : Double, most~ : Int = 1) -> Unit {
   let _ = p.box(fn(v : view::View) -> Unit {
