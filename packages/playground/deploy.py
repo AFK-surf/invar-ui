@@ -396,9 +396,20 @@ async function retryLoad(fn,canRetry=()=>true,delays=[250,750]){{
 }}
 const FETCH_TIMEOUT_MS=30000;
 const BOOT_HINT_MS=1200;
+const ERR_TXT={{
+  title:{{en:"Failed to load",zh:"加载失败",ko:"불러오지 못했습니다",ja:"読み込みに失敗しました",de:"Laden fehlgeschlagen",es:"No se pudo cargar"}},
+  stopped:{{en:"This page stopped after an error.",zh:"页面因错误已停止运行。",ko:"오류로 인해 이 페이지가 중지되었습니다.",ja:"エラーが発生したため、このページは停止しました。",de:"Diese Seite wurde nach einem Fehler angehalten.",es:"Esta página se detuvo tras un error."}},
+  reload:{{en:"Reload",zh:"重新加载",ko:"새로고침",ja:"再読み込み",de:"Neu laden",es:"Recargar"}},
+  timeout:{{en:"Loading timed out after {{s}}s",zh:"加载超时（{{s}} 秒）",ko:"{{s}}초 후 불러오기 시간이 초과되었습니다",ja:"{{s}}秒後に読み込みがタイムアウトしました",de:"Zeitüberschreitung beim Laden nach {{s}} s",es:"Tiempo de carga agotado tras {{s}} s"}}
+}};
+const errTxt=(k,s)=>{{
+  const m=ERR_TXT[k],t=m[lang]||m.en;
+  return s===undefined?t:t.replace("{{s}}",String(s));
+}};
+const mkTimeoutErr=ms=>{{const e=Error(errTxt("timeout",Math.round(ms/1000)));e.timedOut=true;return e}};
 const withTimeout=(fn,ms=FETCH_TIMEOUT_MS)=>{{
   let ac=null,tm=0,to=false,ab=false;
-  const te=()=>{{const e=Error("Loading timed out after "+Math.round(ms/1000)+"s");e.timedOut=true;return e}};
+  const te=()=>mkTimeoutErr(ms);
   const cancel=()=>{{ab=true;try{{ac?.abort()}}catch{{}}}};
   const abortP=new Promise((_,rej)=>{{
     if(typeof AbortController==="function")ac=new AbortController();
@@ -485,7 +496,7 @@ const concatChunks=(chunks,len)=>{{
 const xhrFetchWithStall=(url,ms=FETCH_TIMEOUT_MS,total=0)=>new Promise((res,rej)=>{{
   const xhr=new XMLHttpRequest();
   let tm=0,stalled=false,done=false;
-  const te=()=>{{const e=Error("Loading timed out after "+Math.round(ms/1000)+"s");e.timedOut=true;return e}};
+  const te=()=>mkTimeoutErr(ms);
   const clear=()=>{{if(tm){{clearTimeout(tm);tm=0}}}};
   const fail=e=>{{if(done)return;done=true;clear();rej(e)}};
   const bump=()=>{{
@@ -536,7 +547,7 @@ const xhrFetchWithStall=(url,ms=FETCH_TIMEOUT_MS,total=0)=>new Promise((res,rej)
 const readReaderWithStall=(reader,ac,ms=FETCH_TIMEOUT_MS,total=0)=>new Promise((res,rej)=>{{
   let tm=0,stalled=false,done=false,loaded=0;
   const chunks=[];
-  const te=()=>{{const e=Error("Loading timed out after "+Math.round(ms/1000)+"s");e.timedOut=true;return e}};
+  const te=()=>mkTimeoutErr(ms);
   const clear=()=>{{if(tm){{clearTimeout(tm);tm=0}}}};
   const fail=e=>{{if(done)return;done=true;clear();rej(stalled?te():e)}};
   const bump=()=>{{
@@ -584,7 +595,7 @@ const fetchWithStall=(url,init,ms=FETCH_TIMEOUT_MS,total=0)=>{{
   }}
   let ac=typeof AbortController==="function"?new AbortController():null;
   let tm=0,stalled=false,loaded=0,tsCtrl=null,rejHead=null;
-  const te=()=>{{const e=Error("Loading timed out after "+Math.round(ms/1000)+"s");e.timedOut=true;return e}};
+  const te=()=>mkTimeoutErr(ms);
   const clear=()=>{{if(tm){{clearTimeout(tm);tm=0}}}};
   const headP=new Promise((_,rej)=>{{rejHead=rej}});
   const bump=()=>{{
@@ -883,8 +894,10 @@ const showErr=(title,msg)=>{{
     el=D.createElement("div");
     el.id="pg-err";
     el.setAttribute("role","alert");
-    el.innerHTML='<div class="pg-ec"><div class="pg-et"></div><div class="pg-em"></div><button class="pg-er" type="button">Reload</button></div>';
-    el.querySelector(".pg-er").onclick=()=>{{try{{Y.sessionStorage?.removeItem?.(SS_RL)}}catch{{}}K.reload()}};
+    el.innerHTML='<div class="pg-ec"><div class="pg-et"></div><div class="pg-em"></div><button class="pg-er" type="button"></button></div>';
+    const btn=el.querySelector(".pg-er");
+    btn.textContent=errTxt("reload");
+    btn.onclick=()=>{{try{{Y.sessionStorage?.removeItem?.(SS_RL)}}catch{{}}K.reload()}};
     D.body?.appendChild(el);
   }}
   el.querySelector(".pg-et").textContent=title;
@@ -900,7 +913,7 @@ const startApp=async()=>{{
   const loadEl=D.getElementById("pg-load");
   if(loadEl&&LOAD_TXT[lang])loadEl.textContent=LOAD_TXT[lang];
   const on=(t,f,c)=>Y.addEventListener?.(t,f,c),off=(t,f,c)=>Y.removeEventListener?.(t,f,c);
-  const C=Object.assign({{errorTitle:"Failed to load",stoppedTitle:"This page stopped after an error."}},Y.__invarBootConfig||{{}});
+  const C=Object.assign({{errorTitle:errTxt("title"),stoppedTitle:errTxt("stopped")}},Y.__invarBootConfig||{{}});
   let hintTm=0;
   const hintEvs=["touchstart","pointerdown","wheel"];
   const clearHint=()=>{{
