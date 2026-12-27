@@ -60,3 +60,42 @@ fn icon_solid(icon : Icon, id : Int, name : String) -> Icon {
 fn icon_drawn(id : Int, name : String, rail : String, mass~ : Int = -1) -> Icon {
   Icon::{ id, name, rail, solid: false, mass, base_id: -1 }
 }
+
+///| The icon of a name known only as the app runs. This reaches the entire set. Call the individual functions
+///| wherever possible so the compiler can leave out the other drawings.
+pub fn icon_named(name : String) -> Option[Icon] {
+  let solid = name.ends_with("-filled")
+  let n = if solid { name.length() - 7 } else { name.length() }
+  let mut lo = 0
+  let mut hi = named_rails.length()
+  while lo < hi {
+    let mid = (lo + hi) / 2
+    let row = 7 * mid
+    let start = icon_name_start(row)
+    let size = icon_name_start(row + 7) - start
+    let mut i = 0
+    while i < n && i < size && name[i] == named_letters[start + i] { i = i + 1 }
+    if i == n && i == size {
+      let base = icon_index_word(row + 3)
+      let mass = icon_index_word(row + 5) - 1
+      if !solid { return Some(icon_drawn(base, name, named_rails[mid], mass~)) }
+      if mass < 0 { return None }
+      return Some(Icon::{ id: mass, name, rail: named_rails[mid], solid: true, mass: -1, base_id: base })
+    }
+    if i == size || (i < n && named_letters[start + i] < name[i]) {
+      lo = mid + 1
+    } else {
+      hi = mid
+    }
+  }
+  None
+}
+
+///| Each sorted name has a three-byte offset followed by two two-byte IDs. The solid ID is stored plus one.
+fn icon_name_start(row : Int) -> Int {
+  icon_index_word(row) + 65536 * named_index[row + 2]
+}
+
+fn icon_index_word(at : Int) -> Int {
+  named_index[at] + 256 * named_index[at + 1]
+}

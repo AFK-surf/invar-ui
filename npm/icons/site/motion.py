@@ -32,8 +32,8 @@ INSTEAD = {
 }''',
     'desktop_icon_pack': '\n\n'.join(f'fn {n}() -> String {{ "" }}' for n in OTHERS),
 }
-START = re.compile(r'^(pub |fn |let |struct |enum |type |trait |impl |extern )')
-NAME = re.compile(r'^(?:pub )?(?:priv )?(?:let|fn|struct|enum|type|extern "C" fn)\s+(?:mut )?(?:([A-Za-z_]\w*)::)?([A-Za-z_]\w*)')
+START = re.compile(r'^(pub |fn |let |val struct |struct |enum |type |trait |impl |extern )')
+NAME = re.compile(r'^(?:pub )?(?:priv )?(?:let|fn|val struct|struct|enum|type|extern "C" fn)\s+(?:mut )?(?:([A-Za-z_]\w*)::)?([A-Za-z_]\w*)')
 # (a `signals::Ref` is a plain cell: it asks for no view)
 VIEW = re.compile(r'\b(view|signals(?!::(?:Ref|ref_new)\b)|ui|ui_context|headless|hostapi|player|text|pixels)::')
 
@@ -89,7 +89,8 @@ def closure(names, methods):
             used |= set(re.findall(r'(?:\.|::)([a-z_]\w*)', code))
             for other, name in re.findall(r'\b([a-z_]+)::([A-Za-z_]\w*)', code):
                 need((other, name))
-            for name in sorted(set(re.findall(r'(?<![:.\w])([A-Za-z_]\w*)', code))):
+            # A field initializer such as x:invar_coord(...) calls a local function. Only :: qualifies a name.
+            for name in sorted(set(re.findall(r'(?<![.\w])(?<!::)([A-Za-z_]\w*)', code))):
                 need((package, name))
         for key in sorted(seen & methods.keys()):
             for name, text, code in methods[key]:
@@ -131,7 +132,8 @@ def parse_icon_meta():
         by_id[iid] = (iid, name, 1, -1, drawn_rows[base_fn])
     max_id = max(by_id)
     rows = [by_id.get(i) for i in range(max_id + 1)]
-    numbers_src = '\n'.join(
+    # Include the drawing format so a cached engine cannot read a different encoding under the same IDs.
+    numbers_src = 'packed-v1\n' + '\n'.join(
         f'{r[0]}:{r[1]}:{r[2]}:{r[3]}:{r[4]}' if r else '' for r in rows
     ) + '\n'
     return rows, numbers_src

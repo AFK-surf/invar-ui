@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { build as esbuild } from "esbuild";
+import { pionDrawings, unpackRail } from "../../icons/src/rails.mjs";
 import {
   CI_SLUGS,
   CLASSIC_SLUGS,
@@ -49,25 +50,11 @@ export function loadIconCatalog() {
 
   const ids = new Map();
   const rails = new Map();
-  const byFn = new Map();
-  const drawnRe =
-    /^pub fn (\w+)\(\) -> Icon \{ icon_drawn\((\d+), "([a-z0-9-]+)", ("(?:[^"\\]|\\.)*")(?:\s*,\s*mass=(\d+))?\) \}$/gm;
-  for (const m of dataSrc.matchAll(drawnRe)) {
-    const [, fnName, iconId, name, railLit] = m;
-    const rail = JSON.parse(railLit.replaceAll("\\u{40}", "@"));
-    ids.set(name, Number(iconId));
-    rails.set(name, { rail, solid: false });
-    byFn.set(fnName, rail);
+  for (const row of pionDrawings(dataSrc)) {
+    if (!row) continue;
+    ids.set(row.name, row.id);
+    rails.set(row.name, { rail: unpackRail(row.rail), solid: !!row.solid });
   }
-  const solidRe = /^pub fn (\w+)\(\) -> Icon \{ icon_solid\((\w+)\(\), (\d+), "([a-z0-9-]+)"\) \}$/gm;
-  for (const m of dataSrc.matchAll(solidRe)) {
-    const [, , baseFn, iconId, name] = m;
-    const baseRail = byFn.get(baseFn);
-    if (baseRail === undefined) throw new Error(`Orphan filled drawing in data.pion: ${name}`);
-    ids.set(name, Number(iconId));
-    rails.set(name, { rail: baseRail, solid: true });
-  }
-  if (ids.size === 0) throw new Error("Missing icon_drawn entries in data.pion");
   const sharedNames = parsePionLiteral(packSrc, "pack_names", "array");
   for (let i = 0; i < sharedNames.length; i++) {
     assert.equal(ids.get(sharedNames[i]), i, `Shared icon id mismatch for ${sharedNames[i]}`);

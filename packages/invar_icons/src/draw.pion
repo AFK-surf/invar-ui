@@ -1,6 +1,6 @@
 import "paint"
 
-///| All fields are printable ASCII. Offsets take three bytes, coordinates two.
+///| Two printable digits for a fixed field in a header or a pivot.
 fn invar_word(b : String,i : Int) -> Int {
   (b[i]-35)*89+b[i+1]-35
 }
@@ -10,32 +10,58 @@ fn invar_points(b : String,i : Int) -> Int {
   (b[i+2]-35)/16*89+b[i+3]-35
 }
 
-///| Where the run after the one at `i` begins. The points of a drawn curve have before them which of its pieces are straight
-///| lines (how many, then six to a letter), of which only the end is written, and after them which of its bends are corners.
+///| The run length includes the header and corners. Its low bit says whether a side follows the header.
+///| Skipping another part or style does not read any of its points.
 fn invar_after(b : String,i : Int) -> Int {
-  let n=invar_points(b,i)
-  let j=i+6+4*n
-  if (b[i]-35)%8!=1 {return j}
-  let j=j+1+(n+14)/18-8*(b[i+6]-35)
-  j+1+3*(b[j]-35)
+  i+invar_word(b,i+4)/2
 }
 
-///| The points of the drawn curve of `n` points whose record goes on at `at`, each `grid` times as far from `middle` as it is written, with
-///| where the record goes on after them.
+fn invar_run_side(b : String,i : Int) -> Int {
+  if invar_word(b,i+4)%2==0 {0}else{invar_word(b,i+6)}
+}
+
+///| Last integer point and position in this run. Each run starts at the same origin on both axes.
+val struct InvarPoint {
+  x : Int
+  y : Int
+  at : Int
+}
+
+fn invar_first(at : Int) -> InvarPoint {
+  InvarPoint::{ x:3840,y:3840,at }
+}
+
+///| A quarter unit of the drawing grid takes one byte, as does repeating the last coordinate.
+///| Every other coordinate is a 13-bit delta, seven bits then six, biased to keep common values printable.
+fn invar_coord(b : String,i : Int,previous : Int) -> Int {
+  let code=b[i]
+  if code<99 {return (code-35+8)*96}
+  if code==99 {return previous}
+  (previous+(code-112)*64+b[i+1]-35) & 8191
+}
+
+fn invar_next(b : String,p : InvarPoint) -> InvarPoint {
+  let j=p.at+(if b[p.at]<100 {1}else{2})
+  let at=j+(if b[j]<100 {1}else{2})
+  InvarPoint::{ x:invar_coord(b,p.at,p.x),y:invar_coord(b,j,p.y),at }
+}
+
+///| The curve begins with six straight-piece flags per byte. For a straight piece only the end is stored.
+///| The corners follow the last point.
 fn invar_curve_points(b : String,at : Int,n : Int,grid : Double,middle : (Double,Double)) -> (Array[Double],Int) {
   let pts=Array::make(2*n,0.0)
-  let x=fn(i : Int){middle.0+(invar_word(b,i).to_double()/256.0-15.0)*grid}
-  let y=fn(i : Int){middle.1+(invar_word(b,i).to_double()/256.0-15.0)*grid}
-  let mut i=at+1+(n+14)/18
-  pts[0]=x(i)
-  pts[1]=y(i+2)
-  i=i+4
+  let x=fn(u : Int){middle.0+(u.to_double()/256.0-15.0)*grid}
+  let y=fn(v : Int){middle.1+(v.to_double()/256.0-15.0)*grid}
+  let mut point=invar_next(b,invar_first(at+(n+14)/18))
+  pts[0]=x(point.x)
+  pts[1]=y(point.y)
   let mut bits=0
   for k in 0..<((n-1)/3) {
-    bits=if k%6==0 {b[at+1+k/6]-35}else{bits/2}
+    bits=if k%6==0 {b[at+k/6]-35}else{bits/2}
     let q=6*k
     if bits%2==1 {
-      let (u,v)=(x(i),y(i+2))
+      point=invar_next(b,point)
+      let (u,v)=(x(point.x),y(point.y))
       let (h,w)=((u-pts[q])/3.0,(v-pts[q+1])/3.0)
       pts[q+2]=pts[q]+h
       pts[q+3]=pts[q+1]+w
@@ -43,16 +69,15 @@ fn invar_curve_points(b : String,at : Int,n : Int,grid : Double,middle : (Double
       pts[q+5]=v-w
       pts[q+6]=u
       pts[q+7]=v
-      i=i+4
     } else {
       for p in 0..<3 {
-        pts[q+2+2*p]=x(i+4*p)
-        pts[q+3+2*p]=y(i+4*p+2)
+        point=invar_next(b,point)
+        pts[q+2+2*p]=x(point.x)
+        pts[q+3+2*p]=y(point.y)
       }
-      i=i+12
     }
   }
-  (pts,i)
+  (pts,point.at)
 }
 
 ///| How far an icon moves from the middle of its square to stand in its optical middle, in units of the 24-unit grid.
@@ -94,7 +119,7 @@ fn invar_spread(icon : Icon,part : Int,pen : Double,solid : Bool) -> Double {
   let mut i=8+4*(b[0]-35)
   for _ in 0..<(b[1]-35) {
     // (what is there in the other look alone says nothing about this one)
-    if (b[i+2]-35)%16==part && ![3,if solid {1}else{2}].contains(invar_when(b[i+1]-35)) && ((b[i+1]-35)%12!=5 || invar_word(b,i+4)!=0) {return 1.0}
+    if (b[i+2]-35)%16==part && ![3,if solid {1}else{2}].contains(invar_when(b[i+1]-35)) && ((b[i+1]-35)%12!=5 || invar_run_side(b,i)!=0) {return 1.0}
     i=invar_after(b,i)
   }
   (span-pen*0.5)/(span-1.125)
@@ -1318,7 +1343,7 @@ pub fn invar_clearance(icon : Icon, level~ : Int=3) -> Double {
   let b=icon.rail
   let mut i=8+4*(b[0]-35)
   for _ in 0..<(b[1]-35) {
-    if invar_primitive(b[i]-35)==Cut {return invar_word(b,i+4).to_double()/256.0*invar_grid_ratio((b[2]-35)%2==1,level)}
+    if invar_primitive(b[i]-35)==Cut {return invar_run_side(b,i).to_double()/256.0*invar_grid_ratio((b[2]-35)%2==1,level)}
     i=invar_after(b,i)
   }
   0.0
@@ -2052,9 +2077,10 @@ pub fn invar_draw(icon : Icon, scale : Double, ink : Int64, width : Double, look
     let role : InvarRole=match (b[i+1]-35)%12 {0=>Shell;1=>Rail;2=>Symbol;3=>Spot;4=>Rim;5=>Axis;6=>Strike;7=>BreakAt;8=>Ring;9=>InsetMark;10=>InsetDot;_=>OpenOutlineClosedFill}
     let component=(b[i+2]-35)%16
     let n=invar_points(b,i)
-    let side=invar_word(b,i+4).to_double()/256.0*grid
-    let base=i+6
-    i=invar_after(b,i)
+    let size=invar_word(b,i+4)
+    let side=if size%2==0 {0.0}else{invar_word(b,i+6).to_double()/256.0*grid}
+    let base=i+6+2*(size%2)
+    i=i+size/2
     if n<2 || when==(if filled {1}else{2}) || (when==3 && !toned) || (tag%32>=16 && part<0 && placed is None) || (part>=0 && part!=component) { continue }
     if filled && role==Shell {body=true}
     let strokes=invar_row(rows,if sharp {component}else{0})
@@ -2066,9 +2092,11 @@ pub fn invar_draw(icon : Icon, scale : Double, ink : Int64, width : Double, look
       bends=at
       p
     } else {Array::make(2*n,0.0)}
+    let mut point=invar_first(base)
     for j in 0..<(if primitive==Cubic {0}else{n}) {
-      let u=invar_word(b,base+4*j).to_double()
-      let v=invar_word(b,base+4*j+2).to_double()
+      point=invar_next(b,point)
+      let u=point.x.to_double()
+      let v=point.y.to_double()
       let field=if leg {if j==0 || j==n-1 {0}else{1+(j-1)%3}}else{1+j%3}
       if primitive==Arc && field==3 {
         pts[2*j]=(u/1920.0-2.0)*3.141592653589793

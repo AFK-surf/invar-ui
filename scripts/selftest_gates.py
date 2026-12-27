@@ -1984,7 +1984,7 @@ def test_upgrade_turns_names():
 
 
 def test_icon_treeshake_gate():
-    """Static + content-level wasm32 3-icon tree-shaking RED/GREEN counterexamples."""
+    """Static and content-level tree-shaking counterexamples for native and wasm32 builds."""
     # 1. Static RED/GREEN
     with tempfile.TemporaryDirectory(prefix="treeshake_static_") as td:
         root = Path(td)
@@ -2025,25 +2025,26 @@ def test_icon_treeshake_gate():
         faults = check_icon_treeshake.static_faults(str(root))
         assert len(faults) == 1 and "[ICON_BULK_REF]" in faults[0], faults
 
-    # 2. Content-level wasm32 probe RED/GREEN against this repository
+    # 2. Content-level probes. Native and wasm32 can retain different globals.
     repo_root = str(Path(SCRIPT_DIR).parent)
-    faults_green, size_green = check_icon_treeshake.wasm_probe_faults(repo_root)
-    assert faults_green == [] and size_green > 0, (faults_green, size_green)
+    for native in (False, True):
+        faults_green, size_green = check_icon_treeshake.probe_faults(repo_root, native=native)
+        assert faults_green == [] and size_green > 0, (faults_green, size_green)
 
-    # RED 1: adding a 4th icon (`umbrella`) MUST be caught by payload content scan
-    faults_4th, _ = check_icon_treeshake.wasm_probe_faults(
-        repo_root, extra_body="total = total + draw_one(invar_icons::umbrella())"
-    )
-    assert len(faults_4th) == 1 and "[ICON_PROBE_LEAK]" in faults_4th[0] and "umbrella" in faults_4th[0], faults_4th
+        # RED 1: adding a 4th icon (`umbrella`) MUST be caught by payload content scan
+        faults_4th, _ = check_icon_treeshake.probe_faults(
+            repo_root, native=native, extra_body="total = total + draw_one(invar_icons::umbrella())"
+        )
+        assert len(faults_4th) == 1 and "[ICON_PROBE_LEAK]" in faults_4th[0] and "umbrella" in faults_4th[0], faults_4th
 
-    # RED 2: calling `icon_named` MUST be caught with >2000 leaked icons
-    faults_named, _ = check_icon_treeshake.wasm_probe_faults(
-        repo_root,
-        extra_body='match invar_icons::icon_named("umbrella") { Some(ic) => total = total + draw_one(ic); None => () }',
-    )
-    assert len(faults_named) == 1 and "[ICON_PROBE_LEAK]" in faults_named[0], faults_named
-    m_leaked = re.search(r"(\d+) unused icon\(s\) leaked", faults_named[0])
-    assert m_leaked and int(m_leaked.group(1)) > 2000, faults_named
+        # RED 2: calling `icon_named` MUST be caught with >2000 leaked icons
+        faults_named, _ = check_icon_treeshake.probe_faults(
+            repo_root, native=native,
+            extra_body='match invar_icons::icon_named("umbrella") { Some(ic) => total = total + draw_one(ic); None => () }',
+        )
+        assert len(faults_named) == 1 and "[ICON_PROBE_LEAK]" in faults_named[0], faults_named
+        m_leaked = re.search(r"(\d+) unused icon\(s\) leaked", faults_named[0])
+        assert m_leaked and int(m_leaked.group(1)) > 2000, faults_named
 
 
 def main():
@@ -2094,7 +2095,7 @@ def main():
         ("upgrade.py puts words and lists in functions where the compiler asks for one", test_upgrade_puts_right),
         ("upgrade.py writes the name a gone one of mobile_ui took, and leaves what no other does", test_upgrade_turns_names),
         ("upgrade.py converts icon literals to invar_icons values, idempotent, dynamic strings untouched", test_upgrade_icons_by_value),
-        ("icon tree-shaking gate (ICON_FULL_TABLE, ICON_TOP_LEVEL_INIT, 3-icon wasm32 probe RED/GREEN)", test_icon_treeshake_gate),
+        ("icon tree-shaking gate (ICON_FULL_TABLE, ICON_TOP_LEVEL_INIT, 3-icon wasm32 and native probes RED/GREEN)", test_icon_treeshake_gate),
         ("gates.sh --native-only runs the playground's own tests in every scope on macOS and no others, red where one is", test_gates_run_the_playground_tests),
         ("gates.sh --native-only builds, then tests, in main's two steps, on macOS with the whole workspace alone", test_gates_native_only_phases),
         ("gates.sh --ci-test runs the guide beside the tests where a commit changed it, red where either is", test_gates_ci_test_guide_beside),

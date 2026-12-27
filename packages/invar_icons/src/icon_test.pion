@@ -1,0 +1,10 @@
+test "icon_named: only exact names including the ends of the index and a shared prefix" {
+  for icon in [abacus(), apple(), arrow_up(), arrow_up_right(), folder(), folder_filled(), zoom_out()] {
+    guard icon_named(icon.name) is Some(hit) else { abort(icon.name) }
+    debug_assert(hit.id==icon.id && hit.name==icon.name && hit.rail==icon.rail,icon.name)
+    debug_assert(hit.solid==icon.solid && hit.mass==icon.mass && hit.base_id==icon.base_id,icon.name)
+  }
+  for name in ["", "a", "abacu", "abacus ", "Arrow-up", "arrow-up-", "arrow-up\x00", "-filled", "folder-filled-filled", "zzzz"] {
+    debug_assert(icon_named(name) is None,name)
+  }
+}

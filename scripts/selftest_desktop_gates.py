@@ -953,6 +953,19 @@ def test_gates_cli():
 
 def test_icon_ir():
     import check_icon_ir
+    import icon_codec
+    raw = bytes(range(256))
+    assert icon_codec.unquote(icon_codec.literal(raw)[1:-1]) == raw
+    # One run of two points. Its length is used even by a reader skipping this run.
+    line = "#$######" + "###%##" + "N0N0N0N0"
+    packed = icon_codec.pack(line)
+    assert icon_codec.unpack(packed) == line
+    try:
+        icon_codec.unpack(packed[:12] + b"##" + packed[14:])
+    except ValueError as error:
+        assert str(error) == "wrong run length"
+    else:
+        raise AssertionError("accepted a zero-length run")
     # The set itself is held to the rules by `check_icon_ir.py`, beside this. Here a few made-up ones do.
     engine = (check_icon_ir.SRC/"draw.pion").read_text()
     data, n, drawings = 'fn invar_blob() -> String { "" }\n', 88, 1

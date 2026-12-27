@@ -9,6 +9,8 @@ from collections import Counter
 from pathlib import Path
 
 import icon_catalog
+import icon_codec
+from check_icon_treeshake import load_icon_payloads
 import icon_draw
 import icon_geom
 import icon_quality
@@ -279,6 +281,11 @@ if __name__ == "__main__":
     data, engine, points = inputs()
     drawings = len(icons.masters())
     errors=list(issues(data,engine,points,drawings,icons.source()))
+    # Compare the entire printable record that the npm renderer reads, including masks, corners and angles.
+    payloads=load_icon_payloads()
+    for name,record in icons.compile_library().items():
+        if name not in payloads or icon_codec.unpack(payloads[name][1]) != record:
+            errors.append(f"{name}: packed drawing does not decode to its original record")
     if (SRC/"named.pion").read_text() != icons.lookup_source():
         errors.append("stale lookup")
     before = list_at(args.commits) if args.commits else None

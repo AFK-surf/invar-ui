@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Icon tree-shaking gate: production library code never pulls the full icon table, and a 3-icon wasm32 app
+"""Icon tree-shaking gate: production library code never pulls the full icon table, and a 3-icon native or wasm32 app
 contains only the 3 icons it uses and no 4th icon's rail data.
 
 Checks:
@@ -10,9 +10,9 @@ Checks:
        at module init (type annotations such as `invar_icons::InvarCache` are allowed).
      - `[ICON_BULK_REF]`: no single production file in those packages may reference more than 50 distinct
        `invar_icons::<fn>()` calls (catches ad-hoc full-table switches without paying a full UI wasm32 codegen in CI).
-  2. Content-level wasm32 probe (`check_wasm_probe`):
-     - Compiles a temporary wasm32 binary using 3 icons (`home`, `search`, `check`) through `invar_icons::invar_draw`.
-     - Parses every icon's encoded rail payload from `packages/invar_icons/src/data.pion` and checks the `.wasm` bytes:
+  2. Content-level native and wasm32 probes:
+     - Compiles temporary binaries using 3 icons (`home`, `search`, `check`) through `invar_icons::invar_draw`.
+     - Parses every icon's encoded rail payload from `packages/invar_icons/src/data.pion` and checks the binary bytes:
        - All 3 used icons' payloads MUST be present (`[ICON_PROBE_MISSING]`).
        - None of the other icons' payloads may be present (`[ICON_PROBE_LEAK]`).
   3. Optional end-to-end `desktop_ui` wasm32 probe (`--with-ui-probe`):
@@ -29,6 +29,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+import icon_codec
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE_PACKAGES = (
@@ -189,29 +191,6 @@ def static_faults(root=ROOT):
     return faults
 
 
-def unescape_pion_string(raw):
-    """Unescape Pion string literal content (including \\u{...}) to raw UTF-8 bytes."""
-    out = []
-    i = 0
-    n = len(raw)
-    while i < n:
-        if raw[i] == "\\" and i + 1 < n:
-            nxt = raw[i + 1]
-            if nxt == "u" and i + 2 < n and raw[i + 2] == "{":
-                end = raw.find("}", i + 3)
-                if end > 0:
-                    out.append(chr(int(raw[i + 3 : end], 16)))
-                    i = end + 1
-                    continue
-            escapes = {"n": "\n", "r": "\r", "t": "\t", "\\": "\\", '"': '"', "'": "'"}
-            out.append(escapes.get(nxt, nxt))
-            i += 2
-        else:
-            out.append(raw[i])
-            i += 1
-    return "".join(out).encode("utf-8")
-
-
 def load_icon_payloads(root=ROOT):
     """Return `{kebab_name: (fn_name, payload_bytes)}` parsed from `packages/invar_icons/src/data.pion`."""
     data_path = os.path.join(root, "packages", "invar_icons", "src", "data.pion")
@@ -221,7 +200,7 @@ def load_icon_payloads(root=ROOT):
             m = DATA_ICON_RE.match(line)
             if m:
                 fn_name, kebab, raw_enc = m.group(1), m.group(2), m.group(3)
-                payloads[kebab] = (fn_name, unescape_pion_string(raw_enc))
+                payloads[kebab] = (fn_name, icon_codec.unquote(raw_enc))
     if len(payloads) < 2000:
         raise RuntimeError(f"Expected >= 2000 icons in {data_path}, parsed {len(payloads)}")
     return payloads
@@ -244,8 +223,8 @@ def read_native_block(root):
     return "\n" + m.group(0).strip() + "\n" if m else ""
 
 
-def build_wasm_probe(root, deps, main_src, invar_deps=(), pionc=None):
-    """Compile `main_src` with `deps` to wasm32 and return the raw `.wasm` bytes."""
+def build_probe(root, deps, main_src, invar_deps=(), pionc=None, native=False):
+    """Compile `main_src` with `deps` and return the raw binary."""
     compiler = pionc or os.environ.get("PIONC", "pionc")
     with tempfile.TemporaryDirectory(prefix="icon_treeshake_") as tmp:
         os.mkdir(os.path.join(tmp, "src"))
@@ -272,23 +251,24 @@ def build_wasm_probe(root, deps, main_src, invar_deps=(), pionc=None):
             shutil.copy2(lock, os.path.join(tmp, "pion.lock"))
         with open(os.path.join(tmp, "src", "main.pion"), "w", encoding="utf-8") as f:
             f.write(main_src)
-        out_wasm = os.path.join(tmp, "probe.wasm")
+        target = [] if native else ["--target", "wasm32"]
+        out = os.path.join(tmp, "probe" if native else "probe.wasm")
         built = subprocess.run(
-            [compiler, "build", "--target", "wasm32", ".", "-o", out_wasm],
+            [compiler, "build", *target, ".", "-o", out],
             cwd=tmp,
             capture_output=True,
             text=True,
         )
-        if built.returncode != 0 or not os.path.exists(out_wasm):
+        if built.returncode != 0 or not os.path.exists(out):
             raise RuntimeError(
-                "wasm32 icon probe failed to build:\n" + (built.stdout + built.stderr)[-3000:]
+                f"{os.path.basename(out)} failed to build:\n" + (built.stdout + built.stderr)[-3000:]
             )
-        with open(out_wasm, "rb") as f:
+        with open(out, "rb") as f:
             return f.read()
 
 
-def wasm_probe_faults(root=ROOT, extra_body="", pionc=None):
-    """Build a 3-icon `invar_icons` wasm32 probe and verify only those 3 icons appear in `.wasm`."""
+def probe_faults(root=ROOT, extra_body="", pionc=None, native=False):
+    """Build a 3-icon `invar_icons` probe and verify only those 3 icons appear in the binary."""
     payloads = load_icon_payloads(root)
     main_src = (
         'import "invar_icons"\n\n'
@@ -303,29 +283,30 @@ def wasm_probe_faults(root=ROOT, extra_body="", pionc=None):
         "  total\n"
         "}\n"
     )
-    wasm = build_wasm_probe(root, ("invar_icons",), main_src, pionc=pionc)
+    target = "native" if native else "wasm32"
+    binary = build_probe(root, ("invar_icons",), main_src, pionc=pionc, native=native)
     faults = []
     used_payloads = []
     for name in PROBE_USED:
         _, enc = payloads[name]
         used_payloads.append(enc)
-        if enc not in wasm:
-            faults.append(f"[ICON_PROBE_MISSING] used icon `{name}` payload missing from probe.wasm ({len(wasm)} bytes)")
+        if enc not in binary:
+            faults.append(f"[ICON_PROBE_MISSING] used icon `{name}` payload missing from {target} probe ({len(binary)} bytes)")
     leaked = []
     for name, (_, enc) in payloads.items():
         if name in PROBE_USED:
             continue
         if any(enc in u for u in used_payloads):
             continue
-        if enc in wasm:
+        if enc in binary:
             leaked.append(name)
     if leaked:
         sample = ", ".join(sorted(leaked)[:10])
         faults.append(
-            f"[ICON_PROBE_LEAK] {len(leaked)} unused icon(s) leaked into 3-icon probe.wasm "
-            f"({len(wasm)} bytes): {sample}"
+            f"[ICON_PROBE_LEAK] {len(leaked)} unused icon(s) leaked into 3-icon {target} probe "
+            f"({len(binary)} bytes): {sample}"
         )
-    return faults, len(wasm)
+    return faults, len(binary)
 
 
 def desktop_ui_probe_faults(root=ROOT, pionc=None):
@@ -347,7 +328,7 @@ def desktop_ui_probe_faults(root=ROOT, pionc=None):
         "  n\n"
         "}\n"
     )
-    wasm = build_wasm_probe(root, ("desktop_ui", "invar_icons"), main_src, invar_deps=("ui", "view"), pionc=pionc)
+    wasm = build_probe(root, ("desktop_ui", "invar_icons"), main_src, invar_deps=("ui", "view"), pionc=pionc)
     faults = []
     for name in PROBE_USED:
         _, enc = payloads[name]
@@ -374,9 +355,10 @@ def check_icon_treeshake(root=ROOT, static_only=False, with_ui_probe=False, pion
     faults = static_faults(root)
     summary = []
     if not static_only:
-        probe_faults, wasm_bytes = wasm_probe_faults(root, pionc=pionc)
-        faults.extend(probe_faults)
-        summary.append(f"3-icon probe={wasm_bytes / 1024:.1f} KB")
+        for target in ("wasm32", "native"):
+            problems, size = probe_faults(root, pionc=pionc, native=target == "native")
+            faults.extend(problems)
+            summary.append(f"3-icon {target} probe={size / 1024:.1f} KB")
         if with_ui_probe:
             ui_faults, ui_count, ui_bytes = desktop_ui_probe_faults(root, pionc=pionc)
             faults.extend(ui_faults)
@@ -393,7 +375,7 @@ def check_icon_treeshake(root=ROOT, static_only=False, with_ui_probe=False, pion
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--static-only", action="store_true", help="Run only static source checks (skip wasm32 probes).")
+    ap.add_argument("--static-only", action="store_true", help="Run only static source checks (skip binary probes).")
     ap.add_argument(
         "--with-ui-probe",
         action="store_true",

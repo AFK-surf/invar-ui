@@ -404,7 +404,9 @@ def called(name, half, of=""):
 def icons():
     """The icons of the set: the name of each, what else it is looked for by, and its call."""
     at = os.path.join(DIRS["invar_icons"], "src")
-    s, call = read(os.path.join(at, "list.pion")), dict(re.findall(r'"(\S+)" => Some\((\w+\(\))\)', read(os.path.join(at, "named.pion"))))
+    s = read(os.path.join(at, "list.pion"))
+    pattern = r'^pub fn (\w+\(\)) -> Icon \{ icon_(?:drawn|solid)\([^"]*"([a-z0-9-]+)"'
+    call = {name: fn for fn, name in re.findall(pattern, read(os.path.join(at, "data.pion")), re.M)}
     names, words = (re.findall(r'"((?:[^"\\]|\\.)*)"', s.split("pub fn " + f)[1].split("\n}")[0]) for f in ("invar_names", "invar_words"))
     return [(n, w, "invar_icons::" + call[n]) for n, w in zip(names, words)]
 

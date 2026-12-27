@@ -4,6 +4,8 @@ import json
 import re
 from pathlib import Path
 
+import icon_codec
+
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "packages/invar_icons/src"
 OUT = ROOT / "npm/icons/src"
@@ -97,7 +99,7 @@ def generate():
     by_fn = {}
     for m in drawn_re.finditer(data):
         fn_name, icon_id, icon_name, rail_lit, _mass = m.groups()
-        rail = json.loads(rail_lit.replace(r"\u{40}", "@"))
+        rail = icon_codec.unpack(icon_codec.unquote(rail_lit[1:-1]))
         ids[icon_name] = icon_id
         rails[icon_name] = (rail, False)
         by_fn[fn_name] = rail
