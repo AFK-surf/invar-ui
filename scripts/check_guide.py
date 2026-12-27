@@ -241,8 +241,9 @@ def code_faults(root, runs):
         said = asked.communicate()[0]
         if ("see: no faults" if runs else "new: ") not in said:
             yield "GUIDE_NEW", root / "packages" / HALVES[half] / "start", said[-3000:]
-        see, folder, name = tool().see, str(OUT / APPS[half]), APPS[half].replace("-", "_")
-        see.stage(folder, name, half, see.sources(folder, see.answer(see.pion("query", "types", "-p", name, "--json", folder))))
+        if not runs:  # (what `see` puts beside the app, which its walks put there when all of it is run)
+            see, folder, name = tool().see, str(OUT / APPS[half]), APPS[half].replace("-", "_")
+            see.stage(folder, name, half, see.sources(folder, see.answer(see.pion("query", "types", "-p", name, "--json", folder))))
     # (the planted ones beside the walks: together they keep every core at work)
     walks = [(h, ui(OUT / APPS[h], "see", *WALKS[h])) for h in APPS] * runs
     red = [(p, planted(p)) for p in sorted((ROOT / "scripts/guide_red").glob("*.pion")) * runs]

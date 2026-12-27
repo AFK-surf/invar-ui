@@ -19,7 +19,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # On main, CI saves the compiled objects between these two steps, and looks at what passed in the merged pull requests.
-# The first step runs all checks and builds the tests. Only the second runs them. With --native-only: the macOS job's.
+# The first step runs all checks and builds the tests. Only the second runs them, and beside them the guide, where it is
+# run whole (task_guide). With --native-only: the macOS job's.
 ci_phase=""
 native_only=0
 scope=""
@@ -464,7 +465,12 @@ if [ -n "$ci_phase" ]; then
   fi
   if [ "$ci_phase" = --ci-test ]; then
     if [ "$native_only" = 0 ]; then
-      gate test --json --timings
+      # (the guide beside the tests, as on a pull request: run after the cache is saved, it leaves no core idle before them)
+      if guide_changed; then spawn_task "guide" task_guide; fi
+      tests=0
+      gate test --json --timings || tests=$?
+      wait_tasks
+      if [ "$tests" -ne 0 ]; then exit "$tests"; fi
     fi
     task_playground_tests
     exit 0
@@ -564,8 +570,8 @@ if [ -n "$built" ]; then
   wait "$built" || tests=$?
   cat "$tmpdir/build.log"
 fi
-if guide_changed; then spawn_task "guide" task_guide; fi
-# (the cache is saved after this step, with what the tests and the guide are made of)
+# (on CI's main the guide goes beside the tests, in the next step: the cache is saved after this one, with what they are made of)
+if [ "$ci_phase" != --ci-prepare ] && guide_changed; then spawn_task "guide" task_guide; fi
 if [ "$ci_phase" != --ci-prepare ] && [ -n "$built" ] && [ "$tests" -eq 0 ]; then
   gate test --json --timings ${tested[@]+"${tested[@]}"} || tests=$?
   echo "[gates] tests over: $(( $(date +%s) - t2 ))s"
