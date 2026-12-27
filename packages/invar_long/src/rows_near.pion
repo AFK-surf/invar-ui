@@ -180,8 +180,12 @@ struct RowsNearPane {
   // (the row that stays where it is seen, and how far down the window that is; how far they were put back last)
   mut holds : Option[(view::View, Double)]
   mut moved : Double
-  // (of each column of rows it scrolls, by its node, the row to hold)
+  // (of each column of rows it scrolls, by its node, the row to hold; and whether where it was last told it stands names one)
   cols : Map[view::NodeId, () -> Option[view::View]]
+  told : Map[view::NodeId, () -> Bool]
+  // (whether the window keeps what it has drawn, to be asked of them; and whether no frame is drawn since it was told to)
+  mut kept : Bool
+  mut fresh : Bool
 }
 
 ///| Those of the columns that scroll, each kept by its node.
@@ -196,7 +200,7 @@ fn rows_near_panes_of(col : view::View) -> Array[RowsNearPane] {
       Some(p) if p.v == v => p
       _ => {
         let (_, y, _, h) = v.rect()
-        let p = RowsNearPane::{ v, s, span: signals::broadcast_signal((y, y + h)), due: false, foot: false, holds: None, moved: 0.0, cols: Map::new() }
+        let p = RowsNearPane::{ v, s, span: signals::broadcast_signal((y, y + h)), due: false, foot: false, holds: None, moved: 0.0, cols: Map::new(), told: Map::new(), kept: false, fresh: false }
         let _ = v.lends(rows_near_panes, p)
         let _ = v.on_layout(fn(_x, y, _w, h) { p.span.set((y, y + h)) })
         p
@@ -228,13 +232,76 @@ fn RowsNearPane::makes(self : RowsNearPane, anew~ : Bool) -> Unit {
     return
   }
   let (top, _) = self.span.untracked()
+  // Two questions, never one: first which row is held by where each column was last told it stands, of every column alike,
+  // whether all its rows are made or not, or it is seen or not. Only where that names none, the second, by what is drawn.
+  // Do not rank the answers of the two together, nor leave a column out of the first: a page that stood still would jump.
   for id in self.cols.keys() {
-    guard self.cols.get(id) is Some(of) && of() is Some(row) else { continue }
+    guard self.told.get(id) is Some(told) && told() && self.cols.get(id) is Some(of) && of() is Some(row) else { continue }
     let y = row.rect().1
     if self.holds is Some((_, was)) && (if was >= top { y < top || y >= was } else { y < was }) {
       continue
     }
     self.holds = Some((row, y))
+  }
+  if self.holds is Some(_) {
+    return
+  }
+  // (none names one by where it was last told it stands: those with all their rows made are told no more, so they are
+  // asked what is drawn of them, only now)
+  let mut best : Option[RowsNearSeen] = None
+  for id in self.cols.keys() {
+    guard self.cols.get(id) is Some(of) && of() is Some(row) else { continue }
+    let seen = self.seen(row)
+    if best is Some(was) && !seen.before(was) {
+      continue
+    }
+    best = Some(seen)
+    // (which one: by where it is drawn. How far it goes: by where it is laid out, what draws it elsewhere on its way left alone)
+    self.holds = Some((row, row.rect().1))
+  }
+}
+
+///| How far down the window a row is drawn, and whether it begins in sight there: under the top of the window, of what
+///| scrolls it and of all that cuts it off, each as it is drawn.
+struct RowsNearSeen {
+  y : Double
+  begins : Bool
+}
+
+///| Whether it is the one to hold rather than `was`: the first that begins in sight; where none does, the one furthest down.
+fn RowsNearSeen::before(self : RowsNearSeen, was : RowsNearSeen) -> Bool {
+  if self.begins != was.begins { self.begins } else if self.begins { self.y < was.y } else { self.y > was.y }
+}
+
+///| Where `row` is drawn in it.
+fn RowsNearPane::seen(self : RowsNearPane, row : view::View) -> RowsNearSeen {
+  let y = match row.tree.drawn_bounds(row.id(), drawn=true) {
+    Some(at) => at.1
+    None => row.rect().1
+  }
+  RowsNearSeen::{ y, begins: y >= self.sight().1.max(row.tree.draw_clip_bounds(row.id()).1) }
+}
+
+///| The window is told to keep what it draws from the next frame on. What it drew before that it cannot say.
+fn RowsNearPane::keeps(self : RowsNearPane) -> Unit {
+  self.kept = true
+  self.fresh = true
+  ui::keep_drawn_sight(self.v)
+  ui::after_drawn_frame(fn() { self.fresh = false })
+}
+
+///| Whether the window cannot say yet what it has drawn in `sight`: rows come into a second column on the very frame that is
+///| the first to be kept. (Where another part of the window had it kept before, it can.)
+fn RowsNearPane::blind(self : RowsNearPane, sight : (Double, Double, Double, Double)) -> Bool {
+  self.fresh && !ui::drawn_shows_in(self.v, sight)
+}
+
+///| What the window shows of it (left, top, right, foot), where it is drawn.
+fn RowsNearPane::sight(self : RowsNearPane) -> (Double, Double, Double, Double) {
+  let (wide, tall) = signals::untracked(fn() { (self.v.window_w(), self.v.window_h()) })
+  match self.v.tree.drawn_bounds(self.v.id(), drawn=true) {
+    Some((x, y, w, h)) => (x.max(0.0), y.max(0.0), (x + w).min(wide), (y + h).min(tall))
+    None => (0.0, 0.0, wide, tall)
   }
 }
 
@@ -469,9 +536,19 @@ fn RowsNear::placed[T, K : collections::Hash + Eq](self : RowsNear[T, K], y : Do
   }
 }
 
-///| The row of it that stays where it is seen as others come out otherwise than they were taken to be: the first that
-///| begins in sight, else the one what shows begins in, of those that showed on the frame before.
+///| The row of it that stays where it is seen: by where it was last told it stands; with all its rows made it is told no
+///| more, so where that names none, by where they are drawn.
 fn RowsNear::held[T, K](self : RowsNear[T, K]) -> Option[view::View] {
+  match self.held_told() {
+    Some(v) => Some(v)
+    None => self.held_whole()
+  }
+}
+
+///| The row of it that stays where it is seen as others come out otherwise than they were taken to be: the first that
+///| begins in sight, else the one what shows begins in, of those that showed on the frame before. (Asked before anything
+///| that reads what is drawn, and its answer stands: RowsNearPane::makes.)
+fn RowsNear::held_told[T, K](self : RowsNear[T, K]) -> Option[view::View] {
   guard self.sight() is Some((from, to)) else { return None }
   let t = self.table
   let mut out : Option[view::View] = None
@@ -483,6 +560,48 @@ fn RowsNear::held[T, K](self : RowsNear[T, K]) -> Option[view::View] {
     }
   }
   out
+}
+
+///| Whether some of (left, top, right, foot) `a` is in `b`.
+fn rows_near_meet(a : (Double, Double, Double, Double), b : (Double, Double, Double, Double)) -> Bool {
+  a.0.max(b.0) < a.2.min(b.2) && a.1.max(b.1) < a.3.min(b.3)
+}
+
+///| The same of a column whose rows are all made, read of the rows themselves, all of it as the window draws it (moved,
+///| smaller, in whatever order): in sight is what the window has drawn something of there, and still shows
+///| (`ui::drawn_shows_in`, which alone says so: nothing here guesses it from what a row holds). Each row is asked for itself:
+///| one may be cut where the one beside it is not (Scroll::tucks). On the one frame on which the window cannot say it yet
+///| (RowsNearPane::blind) a row is in sight where it stands there, uncut: a second column that comes moves nothing one reads.
+fn RowsNear::held_whole[T, K](self : RowsNear[T, K]) -> Option[view::View] {
+  guard self.follows is None && self.pane is Some(pane) else { return None }
+  let sight = pane.sight()
+  let blind = pane.blind(sight)
+  // (all of it asked first: a long one out of sight costs one question)
+  if !blind && !ui::drawn_shows_in(self.col, sight) {
+    return None
+  }
+  let mut out : Option[(view::View, RowsNearSeen)] = None
+  for r in self.made {
+    // (one that was there before this change: those that come in it are not made or not laid out yet)
+    guard r.laid && r.node is Some(v) && v.tree.drawn_bounds(v.id(), drawn=true) is Some((x, y, w, h)) else { continue }
+    if !rows_near_meet((x, y, x + w, y + h), sight) {
+      continue
+    }
+    let (left, top, right, foot) = v.tree.draw_clip_bounds(v.id())
+    let sight = (sight.0.max(left), sight.1.max(top), sight.2.min(right), sight.3.min(foot))
+    if !rows_near_meet((x, y, x + w, y + h), sight) {
+      continue
+    }
+    let seen = RowsNearSeen::{ y, begins: y >= sight.1 }
+    if out is Some((_, best)) && !seen.before(best) || !(blind || ui::drawn_shows_in(v, sight)) {
+      continue
+    }
+    out = Some((v, seen))
+  }
+  match out {
+    Some((v, _)) => Some(v)
+    None => None
+  }
 }
 
 ///| Each row made taken to be as tall as it is laid out. `new`: those made last are laid out now.
@@ -787,8 +906,16 @@ pub fn rows_near[T : Eq, K : collections::Hash + Eq](
   }
   if near.pane is Some(p) {
     let id = col.id()
+    // (with a second column in it what is drawn of one may be asked: RowsNear::held_whole. One alone never costs it)
+    if !p.kept && p.cols.length() > 0 {
+      p.keeps()
+    }
     p.cols.set(id, fn() { near.held() })
-    let _ = col.owns(fn() { p.cols.remove(id) })
+    p.told.set(id, fn() { near.held_told() is Some(_) })
+    let _ = col.owns(fn() {
+      p.cols.remove(id)
+      p.told.remove(id)
+    })
   }
   // (told only where a row is said to be otherwise tall; one that stands as it did is not asked again, nor one that
   // is made: it is as tall as it comes out)
