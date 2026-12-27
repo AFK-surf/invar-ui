@@ -581,12 +581,17 @@ fn tree_view_row(slot : view::View, st : TreeState, line : signals::Signal[LineA
             None => None
           }
         }
-        // (the lead: the chevron where it holds more, a press on it opening or closing the row alone)
+        // (the lead: the chevron where it holds more, a press on it opening or closing the row alone, handing focus to
+        // the row before folding so a focused child never drops focus to None and mouse clicks show no keyboard ring)
         if first.kids {
           let _ = face.box(fn(lead : view::View) -> Unit {
             let _ = lead.fixed(density.lead(), density.lead()).center()
             let turn = desktop_tokens::icon_way_on(lead, fn() { open_now() }, spec=desktop_tokens::m_tree_open, back=desktop_tokens::m_tree_close, reach=desktop_tokens::tree_chevron)
-            let _ = Pressable(lead, label=fn() { if open_now() { (words_here(lead).common.collapse_named)(row().title) } else { (words_here(lead).common.expand_named)(row().title) } }, on_press=fn() { toggle() }, feel=PressFeel::None, children=fn(hit : view::View) -> Unit {
+            let _ = Pressable(lead, label=fn() { if open_now() { (words_here(lead).common.collapse_named)(row().title) } else { (words_here(lead).common.expand_named)(row().title) } }, on_press=fn() {
+              let by_keys = b.tree.press_by_now() != Some(view::MenuBy::Pointer)
+              st.lines.focus_row(b, visible=by_keys)
+              toggle()
+            }, feel=PressFeel::None, children=fn(hit : view::View) -> Unit {
               let _ = hit.focusable(view::Live::Is(false))
               pressable_extend(hit, visual=density.lead())
               let up = pressable_lift(hit, by=hit, tint=fn() { 1.0 })
