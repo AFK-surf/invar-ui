@@ -393,10 +393,13 @@ fn clip_timeline_bar(track : view::View, row : view::View, seat : signals::Signa
     clip: TimelineClip::new(id, "", from=0.0, to=0.0),
     uses: 1,
   }
+  // (how far its name stands in from its ends, `1` where the bar is chosen)
+  let chosen_way = motion::NodeWay::new(if signals::untracked(chosen) { 1.0 } else { 0.0 })
   let _ = row.owns(fn() {
     w.x.stop()
     w.first.stop()
     w.last.stop()
+    chosen_way.stop()
   })
   // (which hold is this bar's: carried (0), cut by its first end (1), by its last (2))
   let mine = fn(now : ClipHold) -> Bool {
@@ -408,20 +411,30 @@ fn clip_timeline_bar(track : view::View, row : view::View, seat : signals::Signa
   let next = signals::ref_new(first)
   // (live trim delta in seconds while either end is dragged, so the bar's label follows every frame)
   let trim : signals::Signal[(Double, Double)] = signals::signal((0.0, 0.0))
-  let rests = fn() {
-    let s = seat.untracked()
-    next.v = s.bar
-    w.x.put(s.bar.at)
+  // (as it is drawn, but for how far its ways have it off that: what was last told of it, or a hand made of it)
+  let drawn = signals::ref_new(signals::untracked(place))
+  let stands = fn(now : BarPlace) {
+    drawn.v = now
+    w.x.put(now.bar.at)
     w.first.put(0.0)
     w.last.put(0.0)
     trim.set((0.0, 0.0))
   }
+  let rests = fn() {
+    let s = seat.untracked()
+    next.v = s.bar
+    stands(BarPlace::{ bar: s.bar, long: s.long, row: s.row })
+  }
   let film = fn() { signals::untracked(fn() { b.long() }) }
   let tells = fn() {
-    let now = next.v
-    if now != seat.untracked().bar { (lane.on_put)(now) }
-    // (where the app did not take it, back where it was)
-    rests()
+    let (now, was) = (next.v, seat.untracked().bar)
+    if now != was {
+      (lane.on_put)(now)
+      // (it goes on from where the hand let go of it)
+      stands(BarPlace::{ bar: now, long: now.end().min(film()) - now.at, row: drawn.v.row })
+    }
+    // (where the app did not take it, back where it was: known once what it told is told whole)
+    base_after_change(row, fn() { if seat.untracked().bar == was { rests() } })
   }
   let choose = fn() { if signals::untracked(lane.chosen) != id { (lane.on_choose)(id) } }
   let takes = fn(d : view::Drag, how : Int, stands : () -> Double, to : (Double) -> Unit) {
@@ -433,9 +446,47 @@ fn clip_timeline_bar(track : view::View, row : view::View, seat : signals::Signa
       if how == 0 { choose() }
     })
   }
-  row.reacts(fn() { place() }, at_start=false, fn(_s : BarPlace) -> Unit {
+  // (what of it is on its way goes on from where it is drawn, however it is told)
+  let bar_gliding = fn(t : Double) -> Bool {
+    if w.x.goes_at(t) || w.first.goes_at(t) || w.last.goes_at(t) || chosen_way.goes_at(t) { return true }
+    if b.root.transition_gate() || b.any_going(t) { return true }
+    if m_reshape_node_peek(b.root) is Some(n) && m_reshape_going(n, t) { return true }
+    if clip_timeline_reshape_has_card(b.root) { return true }
+    match l.track_dy.v {
+      Some(dy) => dy.goes_at(t)
+      None => false
+    }
+  }
+  row.reacts(fn() { place() }, at_start=false, fn(now : BarPlace) -> Unit {
+    let was = drawn.v
+    drawn.v = now
     // (changed under the hand that holds it: not what was taken hold of)
-    if mine(b.hold.untracked()) { b.call_off() } else { rests() }
+    if mine(b.hold.untracked()) {
+      b.call_off()
+    } else {
+      next.v = now.bar
+      let t = row.cause_at()
+      let reach = b.scale.untracked()
+      if reach > 0.0 && now.row == was.row && bar_gliding(t) {
+        // (each end goes on from where it is drawn, what it shows under the same points: as the clips are taken over)
+        let (x, first, last) = (w.x.value_at(t), w.first.value_at(t), w.last.value_at(t))
+        let ends_there = (now.bar.at + now.long - was.bar.at - was.long).abs() < desktop_tokens::clip_timeline_hair
+        let to = x + (if ends_there { now.bar.at - was.bar.at } else { now.bar.from - was.bar.from })
+        if to != x { b.told_from(w.x, to, t) }
+        b.told_from(w.first, x + first - to, t)
+        b.told_from(w.last, x + was.long + last - to - now.long, t)
+        trim.set((0.0, 0.0))
+        for way in [(w.x, now.bar.at), (w.first, 0.0), (w.last, 0.0)] {
+          if way.0.target() != way.1 {
+            desktop_tokens::make_way(way.0, b.root, way.1, desktop_tokens::m_clip_timeline, reach~, marks_turn=true)
+          }
+        }
+      } else {
+        stands(now)
+        // (in another row it is there at once, its name with it)
+        if now.row != was.row { chosen_way.put(chosen_way.target()) }
+      }
+    }
   })
   let _ = row.owns(fn() { if mine(b.hold.untracked()) { b.call_off() } })
   let _ = row
@@ -466,7 +517,7 @@ fn clip_timeline_bar(track : view::View, row : view::View, seat : signals::Signa
       from=fn(_x : Double, _y : Double) -> Bool { !signals::untracked(b.off) },
     )
     .on_drag(whole=true, captures=true, fn(d : view::Drag) -> Unit {
-      takes(d, 0, fn() { seat.untracked().bar.at }, fn(to) {
+      takes(d, 0, fn() { w.x.value_at(row.cause_at()) }, fn(to) {
         next.v = clip_timeline_bar_carried(seat.untracked().bar, to~, fps=b.fps, long=film())
         w.x.put(next.v.at)
       })
@@ -503,8 +554,23 @@ fn clip_timeline_bar(track : view::View, row : view::View, seat : signals::Signa
           let (df, dl) = trim.get()
           (wide() + (dl - df) * b.scale.get()).max(desktop_tokens::clip_timeline_clip_least)
         }
+        // (how much wider it is drawn than it is laid, while an end is on its way)
+        let wider = fn(v : view::View) -> Double {
+          let (df, dl) = trim.get()
+          (w.last.shown(v) - dl - w.first.shown(v) + df) * b.scale.get()
+        }
         // (past the ends where they stand inside it)
-        let past = fn() { if chosen() { desktop_tokens::clip_timeline_end_w - clip_timeline_ends_past(drawn_wide()) } else { 0.0 } }
+        let past_full = fn() { desktop_tokens::clip_timeline_end_w - clip_timeline_ends_past(drawn_wide()) }
+        name.reacts(chosen, at_start=false, fn(on : Bool) -> Unit {
+          let to = if on { 1.0 } else { 0.0 }
+          if chosen_way.target() == to { return }
+          if bar_gliding(name.cause_at()) {
+            desktop_tokens::make_way(chosen_way, name, to, desktop_tokens::m_choose, reach=desktop_tokens::clip_timeline_end_w, marks_turn=true)
+          } else {
+            chosen_way.put(to)
+          }
+        })
+        let past = fn() { if chosen() { past_full() } else { 0.0 } }
         let room = fn() { (drawn_wide() - 2.0 * past()).max(0.0) }
         let _ = clip_timeline_put(name, x=fn() { 0.0 }, y=0.0, w=room, h~)
         .points(view::Live::Is(false))
@@ -514,12 +580,20 @@ fn clip_timeline_bar(track : view::View, row : view::View, seat : signals::Signa
         let _ = desktop_tokens::moved_by_way(
           name,
           w.first,
-          fn(_w : Double, _h : Double, t : Double) -> (Double, Double) { (w.first.value_at(t) * b.scale.untracked() + signals::untracked(past), 0.0) },
+          fn(_w : Double, _h : Double, t : Double) -> (Double, Double) {
+            (w.first.value_at(t) * b.scale.untracked() + chosen_way.value_at(t) * signals::untracked(past_full), 0.0)
+          },
           until=fn() {
-            let _ = past()
+            let _ = past_full()
             None
           },
+          also=[chosen_way],
         )
+        // (never written past the end that is not there yet)
+        let _ = motion_owns(name, placed=false)
+        let _ = name
+        .ground_drawn(view::Live::By(fn() { view::GroundShape::{ ..view::ground_as_laid, dw: wider(name).min(0.0) } }))
+        .clips(view::Live::By(fn() { wider(name) < 0.0 }))
         let words = name.memo(fn() { clip_timeline_bar_words(name, place().bar.name, room()) })
         let roomy = name.memo(fn() { clip_timeline_bar_roomy(room()) })
         // (as wide as it is whatever a second is: nothing is measured as the timeline is zoomed. And only a bar with more to
@@ -555,8 +629,47 @@ fn clip_timeline_bar(track : view::View, row : view::View, seat : signals::Signa
             if roomy() { (0.0, trail, 0.0, inset) } else { (0.0, desktop_tokens::clip_timeline_lane_name_tight, 0.0, desktop_tokens::clip_timeline_lane_name_tight) }
           }))
           desktop_tokens::tag_cuts_ctx.provide_is(on, true)
-          if lane.wave is Some(_) || lane.picture is Some(_) { clip_timeline_name_ground(on) }
-          let _ = Label(on, text=words, style=desktop_tokens::TextStyle::Caption, weight=desktop_tokens::w_medium, shrinks=true, max_lines=1)
+          let room_for = fn(pick : Bool, by : Double) -> Double {
+            (drawn_wide() + by - 2.0 * (if pick { past_full() } else { 0.0 })).max(0.0)
+          }
+          if lane.wave is Some(_) || lane.picture is Some(_) {
+            clip_timeline_name_ground(on, shape=fn() {
+              let u = chosen_way.shown(on)
+              let c = chosen()
+              let frac = if c { 1.0 - u } else { u }
+              let by = wider(on)
+              if frac == 0.0 && by == 0.0 {
+                return view::ground_as_laid
+              }
+              let w_for = fn(pick : Bool, by : Double) -> Double {
+                let r = room_for(pick, by)
+                if clip_timeline_bar_roomy(r) { (whole() + inset + trail).min(r) } else { r }
+              }
+              let dw = frac * w_for(!c, by) + (1.0 - frac) * w_for(c, by) - w_for(c, 0.0)
+              if dw != 0.0 { view::GroundShape::{ ..view::ground_as_laid, dw } } else { view::ground_as_laid }
+            })
+          }
+          let pad_for = fn(pick : Bool) -> Double {
+            if clip_timeline_bar_roomy(room_for(pick, 0.0)) { inset } else { desktop_tokens::clip_timeline_lane_name_tight }
+          }
+          let label = Label(on, text=words, style=desktop_tokens::TextStyle::Caption, weight=desktop_tokens::w_medium, shrinks=true, max_lines=1)
+          let _ = desktop_tokens::moved_by_way(
+            label,
+            chosen_way,
+            fn(_w : Double, _h : Double, t : Double) -> (Double, Double) {
+              let u = chosen_way.value_at(t)
+              let c = signals::untracked(chosen)
+              let frac = if c { 1.0 - u } else { u }
+              if frac == 0.0 {
+                return (0.0, 0.0)
+              }
+              (frac * signals::untracked(fn() { pad_for(!c) - pad_for(c) }), 0.0)
+            },
+            until=fn() {
+              let _ = past_full()
+              None
+            },
+          )
         })
       })
     })
