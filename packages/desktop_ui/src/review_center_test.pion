@@ -546,8 +546,12 @@ test "comments_panel: in a page that scrolls it is as tall as its threads, as it
       if turn.2 != "" {
         t.tap_by_name(turn.2)
       }
+      let _ = t.frame_as_host()
+      let first = signals::untracked(fn() { test_support_node(held).laid_size() }).1
       desktop_audit::walk_on(t, 90)
       out.push(test_support_node(held).rect().3)
+      // (laid as tall as its threads come out in the frame they change, never as they were counted and mended after)
+      debug_assert(test_support_near(first, out[out.length() - 1], tol=0.1), "\{turn.0}, scrolls \{scrolls}: \{first} tall at first, \{out[out.length() - 1]} at rest")
     }
     t.dispose()
     out

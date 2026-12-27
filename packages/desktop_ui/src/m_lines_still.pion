@@ -43,7 +43,7 @@ fn lines_still_seen(v : view::View, top : Double, out : Array[view::View]) -> Un
   let held : Array[view::View] = []
   m_reshape_boxes_of(v, held)
   for k in held {
-    guard k.was_placed() else { continue }
+    guard base_stood(k) else { continue }
     let (_, y, _, h) = k.placed_window_now()
     if h > 0.0 && y + h > top + sight_near {
       // (one scrolled by itself is where it is, whatever of it is in sight)
@@ -97,7 +97,7 @@ fn LinesStill::waits(self : LinesStill, l : LineColumn) -> Bool {
 
 ///| How far down what `u` scrolls it stands now (none: it is gone).
 fn LinesAnchor::now(self : LinesAnchor, u : view::View) -> Option[Double] {
-  guard self.v.alive() && !self.v.leaving_now() && self.v.was_placed() else { return None }
+  guard self.v.alive() && !self.v.leaving_now() && base_stood(self.v) else { return None }
   let y = self.v.placed_window_now().1 - lines_still_from(u, self.v)
   match self.line {
     None => Some(y)
