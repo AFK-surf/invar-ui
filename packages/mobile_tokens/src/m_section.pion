@@ -20,8 +20,17 @@ pub fn section_inset_x(width : Double) -> Double {
 ///|
 pub let section_inset_below : Double = sp_8
 
-///| From a head's words to what stands at its end (a count, a text button).
+///| From a head's words to what stands at its end (a count, a text button, an inline switch).
 pub let section_action_gap : Double = sp_12
+
+///| Height of the chosen pill in an inline `SectionAction::Segmented` (`btn_xs`, `28pt`).
+pub let section_switch_pill_h : Double = btn_xs
+
+///| Horizontal padding inside each option pill of a `SectionAction::Segmented`.
+pub let section_switch_pad_x : Double = sp_8
+
+///| Horizontal gap between option hit targets in a `SectionAction::Segmented`.
+pub let section_switch_gap : Double = sp_2
 
 ///| A section's foot: `8pt` under the group it explains, `8pt` over what follows.
 pub let section_foot_above : Double = sp_8

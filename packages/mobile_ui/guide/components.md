@@ -30,7 +30,7 @@ its subject. Is nothing here for it? `guide theme` makes a part of your own. (Th
 | **`NavBar`** | The bar alone, over a page you put together yourself. | Acts on what the page shows (`Toolbar`). |
 | **`ScrollColumn`** | What scrolls, on such a page. | `NavPage`, which has it; a long list (`WindowedList`). |
 | **`WellGroup`** | Rows that belong together on one grey ground: settings, facts, fields. | Things of one kind (`Row`s on the page); a group within a group. |
-| **`SectionHeader`** `SectionFooter` | The name over a group, a + or "See all" at its end; what is to be known under it. `.Inset` over a `WellGroup`, `.Prominent` over a part of a page of things (a shelf, a day, "Reviews"). | A page's title (`NavPage`). |
+| **`SectionHeader`** `SectionFooter` | The name over a group, a +, "See all", count or compact inline `Segmented` switch (`SectionAction::Segmented`) at its end; what is to be known under it. `.Inset` over a `WellGroup`, `.Prominent` over a part of a page of things (a shelf, a day, "Reviews"). | A page's title (`NavPage`). |
 | **`PageInset`** | One thing alone, kept off the page's sides: words, a button, a field; with `most`, text no wider than one reads well. | Rows, groups and strips: they keep off by themselves. |
 | **`Gap`** | The room between two parts of a page. | Rows of one group. |
 | **`PageGround`** | A tint or a glow behind a page, from side to side; behind each tab's in `MobileShell(backdrop=)`. | A card's own ground (`Surface`). |
@@ -193,11 +193,11 @@ its subject. Is nothing here for it? `guide theme` makes a part of your own. (Th
 
 | Component | For | Not for |
 |---|---|---|
-| **`Metric`** `StatStrip` | One figure and how it changed; two to four side by side. | A figure in a row (`ValueRow`). |
+| **`Metric`** `StatStrip` | One figure and how it changed; two to four side by side (with optional `split` ratio bar and colour-dotted legends below). | A figure in a row (`ValueRow`). |
 | **`TrendLine`** `RangeBar` | A line chart: how something goes over time, and against the time before; the span it shows, "1W 1M 1Y". | A count for each month (`MonthBars`). |
 | **`MetricSelector`** | Several figures, the chosen one's line under them. | One (`Metric`). |
 | **`MonthBars`** | A bar for each month, week or day, one of them chosen; `fits=true`: a few (a week's days) share the width. | Something without a break (`TrendLine`). |
-| **`ShareChart`** `ShareRows` `ShareRow` | The parts of a whole as a ring or a bar; as rows; one such row. | A value over time (`TrendLine`). |
+| **`ShareChart`** `ShareRows` `ShareRow` `CompactShareRow` | The parts of a whole as a ring or a bar; as rows; one such row; a compact non-wrapping row for `WindowedList` (`WindowedRows::Estimated`). | A value over time (`TrendLine`). |
 | **`Gauge`** | A value between a least and a most. | Work under way (`ProgressBar`). |
 | **`Waterfall`** | What took how long, one after another. | Steps (`Timeline`). |
 | **`SummarySection`** `ChangeSummary` | A thing's facts to check and copy, with a total; fields before and after a change. | Settings (`WellGroup`). |

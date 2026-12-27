@@ -91,3 +91,223 @@ test "stat_strip: on the narrowest phone three labels are read whole, a long one
   mobile_audit::assert_mobile_native(t, label="stat_strip 320 three")
   t.dispose()
 }
+
+test "stat_strip: optional split bar renders dots, non-0.5 ratio, RTL flip, wraps at 320x2.0, reshapes smoothly on None" {
+  let items = [
+    ("Total", "1.71 GB", Ink::Primary),
+    ("Active", "14", Ink::Accent),
+    ("Errors", "0", Ink::Secondary),
+  ]
+  for dark in [false, true] {
+    for platform in [1, 2] {
+      for rtl in [false, true] {
+        let split_sig : signals::Signal[Option[(Double, String, String)]] = signals::signal(Some((0.82, "Relay 1.55 GB", "Direct 157 MB")))
+        let t = ui::Tester::tree(
+          fn(root : view::View) -> Unit {
+            mobile_tokens::provide_theme(root, fn() { dark })
+            mobile_tokens::provide_platform(root, if platform == 2 { mobile_tokens::MobilePlatform::Android } else { mobile_tokens::MobilePlatform::Ios })
+            if rtl {
+              let _ = root.dir(view::Live::Is(Some(view::Direction::Rtl)))
+            }
+            let _ = Surface(root, kind=SurfaceKind::Canvas, children=fn(s : view::View) -> Unit {
+              let _ = s.fill().padding(view::Live::Is((0.0, mobile_tokens::sp_16, 0.0, mobile_tokens::sp_16)))
+              let _ = WellGroup(s, label=fn() { "Overview" }, children=fn(g) {
+                let _ = StatStrip(
+                  g,
+                  items=fn() { items },
+                  label=fn() { "Overview stats" },
+                  split=fn() { split_sig.get() },
+                  split_secondary_ink=Ink::Warning,
+                )
+              })
+              let _ = Label(s, text=fn() { "Under" }, style=.Footnote, ink=.Secondary)
+            })
+          },
+          w=390.0,
+          h=600.0,
+          platform~,
+          dark~,
+        )
+        t.frames(5)
+        let th = mobile_tokens::Theme::of(dark)
+        let mut x_leg_a = -1.0
+        let mut x_leg_b = -1.0
+        let mut track_x = -1.0
+        let mut track_w = 0.0
+        let mut pri_x = -1.0
+        let mut pri_w = 0.0
+        let mut dots = 0
+        for d in t.drawn() {
+          if d.words == "Relay 1.55 GB" {
+            x_leg_a = d.x
+          } else if d.words == "Direct 157 MB" {
+            x_leg_b = d.x
+          } else if d.h == mobile_tokens::progress_bar_h {
+            if d.ground == th.track {
+              track_x = d.x
+              track_w = d.w
+            } else if d.ground == th.accent {
+              pri_x = d.x
+              pri_w = d.w
+            }
+          } else if d.w == mobile_tokens::stat_strip_dot_d && d.h == mobile_tokens::stat_strip_dot_d && (d.ground == th.accent || d.ground == th.warning) {
+            dots = dots + 1
+          }
+        }
+        debug_assert(dots == 2, "two legend colour dots drawn: \{dots}")
+        debug_assert(track_w > 100.0, "split track drawn")
+        if rtl {
+          // In RTL, primary segment is shifted right by (1 - 0.82) * track_w and clipped at track's right edge,
+          // and primary legend stands to the right of secondary
+          debug_assert((pri_x - (track_x + (1.0 - 0.82) * track_w)).abs() < 1.0, "RTL primary bar 0.82 ratio: \{pri_x} vs \{track_x + 0.18 * track_w}")
+          debug_assert(pri_x + pri_w >= track_x + track_w - 0.5, "RTL primary bar reaches right edge: \{pri_x + pri_w} vs \{track_x + track_w}")
+          debug_assert(x_leg_a > x_leg_b, "RTL primary legend on right: \{x_leg_a} vs \{x_leg_b}")
+        } else {
+          // In LTR, primary segment fills 0.82 from left edge and primary legend stands to the left of secondary
+          debug_assert((pri_x + pri_w - (track_x + 0.82 * track_w)).abs() < 1.0, "LTR primary bar 0.82 ratio: \{pri_x + pri_w} vs \{track_x + 0.82 * track_w}")
+          debug_assert(x_leg_a < x_leg_b, "LTR primary legend on left: \{x_leg_a} vs \{x_leg_b}")
+        }
+        mobile_audit::assert_mobile_native(t, android=platform == 2, label="stat_strip split d=\{dark} p=\{platform} rtl=\{rtl}")
+        mobile_audit::assert_idle_quiet(t, label="stat_strip split idle")
+        // Toggling split -> None animates via reshape_go and leaves no bar or legend
+        if !dark && platform == 1 && !rtl {
+          let probe = fn() {
+            for d in t.drawn() {
+              if d.words == "Under" {
+                return d.y
+              }
+            }
+            0.0
+          }
+          let _ = mobile_audit::assert_host_driven_motion(t, act=fn() { split_sig.set(None) }, probe~, ms=300.0, min_frames=3, min_travel=10.0, label="stat_strip split reshape_go")
+        } else {
+          split_sig.set(None)
+        }
+        mobile_audit::walk_on(t, 60)
+        let mut bar_after = 0
+        for d in t.drawn() {
+          if mobile_audit::seen_alpha(d) > 0.02 && (d.h == mobile_tokens::progress_bar_h || d.words == "Relay 1.55 GB" || d.words == "Direct 157 MB") {
+            bar_after = bar_after + 1
+          }
+        }
+        debug_assert(bar_after == 0, "split=None leaves no bar or legend: \{bar_after}")
+        mobile_audit::assert_idle_quiet(t, label="stat_strip split none idle")
+        t.dispose()
+      }
+    }
+  }
+  // 320pt x 2.0 long legends wrap cleanly without truncation or zero width
+  let tw = ss_test_tree(fn(s) {
+    let _ = WellGroup(s, label=fn() { "Overview" }, children=fn(g) {
+      let _ = StatStrip(
+        g,
+        items=fn() { items },
+        label=fn() { "Overview stats" },
+        split=fn() { Some((0.65, "Encrypted Relay 1.55 GB", "Direct Local 157 MB")) },
+      )
+    })
+  }, w=320.0)
+  tw.set_font_scale(2.0)
+  tw.frames(5)
+  let mut w_a = 0.0
+  let mut w_b = 0.0
+  for d in tw.drawn() {
+    if d.words == "Encrypted Relay 1.55 GB" {
+      w_a = d.w
+    } else if d.words == "Direct Local 157 MB" {
+      w_b = d.w
+    }
+  }
+  mobile_audit::assert_mobile_native(tw, label="stat_strip split 320x2.0")
+  debug_assert(w_a > 40.0 && w_b > 40.0 && !mobile_audit::words_cut(tw, "Encrypted Relay 1.55 GB") && !mobile_audit::words_cut(tw, "Direct Local 157 MB"), "long legends wrap without clipping at 320x2.0: \{w_a}, \{w_b}")
+  tw.dispose()
+}
+
+///| The words `s` as drawn in `t`.
+fn ss_test_words(t : ui::Tester, s : String) -> view::Drawn {
+  for d in t.drawn() {
+    if d.words == s {
+      return d
+    }
+  }
+  abort("not drawn: " + s)
+}
+
+///| Where the legends' dots in `ink` stand, across and down.
+fn ss_test_dots(t : ui::Tester, ink : Int64) -> Array[(Double, Double)] {
+  let d_of = mobile_tokens::stat_strip_dot_d
+  let out : Array[(Double, Double)] = []
+  for d in t.drawn() {
+    if d.w == d_of && d.h == d_of && d.ground == ink {
+      out.push((d.x, d.y + d_of / 2.0))
+    }
+  }
+  out
+}
+
+test "stat_strip: a split's legends stand on one line where both fit, else one under the other, each beside the dot of its own colour on its first line" {
+  let items = [("Total", "1.71 GB", Ink::Primary), ("Active", "14", Ink::Accent), ("Errors", "0", Ink::Secondary)]
+  let th = mobile_tokens::Theme::light()
+  for c in [(390.0, 1.0, true), (320.0, 1.3, false), (320.0, 2.0, false)] {
+    let (w, scale, beside) = c
+    let t = ss_test_tree(fn(s) {
+      let _ = WellGroup(s, label=fn() { "Overview" }, children=fn(g) {
+        let _ = StatStrip(g, items=fn() { items }, label=fn() { "Overview stats" }, split=fn() { Some((0.82, "Relay 1.55 GB", "Direct 157 MB")) }, split_secondary_ink=Ink::Warning)
+      })
+    }, w~)
+    t.set_font_scale(scale)
+    t.frames(5)
+    let a = ss_test_words(t, "Relay 1.55 GB")
+    let b = ss_test_words(t, "Direct 157 MB")
+    debug_assert(((b.y - a.y).abs() < 0.5) == beside, "on one line at \{w} x\{scale}: \{beside}, \{a.y} \{b.y}")
+    debug_assert(a.x + a.w <= w - 32.0 + 0.5 && b.x + b.w <= w - 32.0 + 0.5, "both in the card at \{w} x\{scale}: \{a.x + a.w} \{b.x + b.w}")
+    for one in [(a, th.accent), (b, th.warning)] {
+      let dots = ss_test_dots(t, one.1)
+      debug_assert(dots.length() == 1, "one dot of a colour: \{dots.length()}")
+      debug_assert(dots[0].0 < one.0.x && one.0.x - dots[0].0 < 16.0 && (dots[0].1 - one.0.y - one.0.h / 2.0).abs() < 1.0, "its own dot beside it at \{w} x\{scale}: \{dots[0].0} \{dots[0].1}, \{one.0.x} \{one.0.y}")
+    }
+    mobile_audit::assert_mobile_native(t, label="stat_strip legends \{w} x\{scale}")
+    t.dispose()
+  }
+}
+
+test "stat_strip: a split comes and goes with its room, in a card and on the page, seen on its way and never over what stands under it" {
+  let items = [("Total", "1.71 GB", Ink::Primary), ("Active", "14", Ink::Accent), ("Errors", "0", Ink::Secondary)]
+  let some : Option[(Double, String, String)] = Some((0.82, "Relay 1.55 GB", "Direct 157 MB"))
+  for card in [true, false] {
+    let split = signals::signal(some)
+    let t = ss_test_tree(fn(s) {
+      let strip = fn(g : view::View) -> Unit {
+        let _ = StatStrip(g, items=fn() { items }, label=fn() { "Overview stats" }, split=fn() { split.get() })
+      }
+      if card {
+        let _ = WellGroup(s, label=fn() { "Overview" }, children=strip)
+      } else {
+        strip(s)
+      }
+      let _ = Label(s, text=fn() { "Under" }, style=.Footnote, ink=.Secondary)
+    })
+    t.set_frame_period(1000.0 / 120.0)
+    let whole = ss_test_words(t, "Under").y
+    for to in [None, some] {
+      split.set(to)
+      let mut part = 0
+      // (that no words are drawn over others is the Tester's own to hold, on every frame)
+      for _k in 0..<90 {
+        let _ = t.frame_as_host()
+        for d in t.drawn() {
+          let a = mobile_audit::seen_alpha(d)
+          if d.words == "Relay 1.55 GB" && a > 0.05 && a < 0.95 {
+            part = part + 1
+          }
+        }
+      }
+      debug_assert(part >= 3, "the legends seen on their way, card=\{card} \{to is Some(_)}: \{part} frames")
+      mobile_audit::walk_on(t, 60)
+      let y = ss_test_words(t, "Under").y
+      debug_assert(if to is Some(_) { (y - whole).abs() < 0.5 } else { y < whole - 20.0 }, "its room, card=\{card}: \{y} of \{whole}")
+      mobile_audit::assert_idle_quiet(t, label="stat_strip split at rest")
+    }
+    t.dispose()
+  }
+}

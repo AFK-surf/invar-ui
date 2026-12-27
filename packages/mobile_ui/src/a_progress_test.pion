@@ -272,6 +272,18 @@ test "a_progress: the bar is a 4pt capsule of the track grey across its column, 
   }
 }
 
+test "a_progress: where the page reads right to left the bar fills from its right end" {
+  let t = ui::Tester::tree(a_progress_test_screen(false, false, fn(p) {
+    let _ = p.dir(view::Live::Is(Some(view::Direction::Rtl)))
+    let _ = ProgressBar(p, value=fn() { 0.25 }, label=fn() { "Upload" })
+  }), w=393.0, h=400.0, platform=1)
+  let _ = t.frames(2, ms=16.0)
+  let th = mobile_tokens::Theme::light()
+  let (tr, fl) = a_progress_test_bar(t, th.track, th.accent)
+  debug_assert(a_progress_test_near(fl.x - tr.x, 0.75 * tr.w), "from its right end: \{fl.x - tr.x} of \{tr.w}")
+  t.dispose()
+}
+
 test "a_progress: the ring is 24pt with a 2.5pt stroke, its ink from twelve o'clock clockwise, light and dark" {
   for dark in [false, true] {
     let t = ui::Tester::tree(a_progress_test_screen(dark, false, fn(p) { let _ = ProgressRing(p, value=fn() { 0.25 }, label=fn() { "Download" }) }), w=393.0, h=400.0, platform=1)

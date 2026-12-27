@@ -583,16 +583,20 @@ fn chips_seg_face(v : view::View, seg_h : Double, style : mobile_tokens::TextSty
   seg_h.max(mobile_tokens::style_line_of(v, style))
 }
 
-///| How big a segmented switch is: `Regular` (`44pt`, Body 17pt) or `Compact` (`36pt`, Footnote 13pt; its finger's band
-///| still `44pt` / `48dp`, reaching past the capsule above and below so it takes only `36pt` where it stands).
+///| How big a segmented switch is: `Regular` (`44pt`, Body 17pt), `Compact` (`36pt`, Footnote 13pt; its finger's band
+///| still `44pt` / `48dp`, reaching past the capsule above and below so it takes only `36pt` where it stands), or
+///| `Inline` (`28pt` capsule for a `SectionHeader`'s `SectionAction::Segmented`).
 #derive(Eq)
 pub enum SegmentedSize {
   Regular
   Compact
+  ///| In a head (`SectionAction::Segmented`): a `28pt` capsule (`btn_xs`), its sides and gaps closer.
+  Inline
 }
 
 ///| Each segment's width, its words `words` wide, in `room` with `gap` between: words `+2*pad_x`; where that outgrows
-///| the room, the sides given up alike down to `pad_least` each, then the words' room cut in proportion (the words cut short).
+///| the room, the sides given up alike down to `pad_least` each, then the words' room cut in proportion (the words cut
+///| short) while keeping every segment at least `reach` wide and never exceeding `room` whenever `n * reach` fits.
 pub fn segment_widths(
   words : Array[Double],
   room : Double,
@@ -619,6 +623,59 @@ pub fn segment_widths(
   for w in words {
     let s = w * k + 2.0 * pad
     out.push(if s > reach { s } else { reach })
+  }
+  // (where clamping short options up to `reach` pushed the total past `free`, redistribute the remaining room among wider
+  // options so long labels elide instead of overflowing the viewport)
+  if room > 0.0 && n > 0 && reach * n.to_double() <= free {
+    let locked = Array::make(n, false)
+    for _iter = 0; _iter < n; _iter = _iter + 1 {
+      let mut total = 0.0
+      for w in out {
+        total = total + w
+      }
+      if total <= free + 0.01 {
+        break
+      }
+      let mut locked_sum = 0.0
+      let mut free_w = 0.0
+      for i = 0; i < n; i = i + 1 {
+        if out[i] <= reach + 0.01 {
+          locked[i] = true
+        }
+        if locked[i] {
+          locked_sum = locked_sum + out[i]
+        } else {
+          free_w = free_w + words[i]
+        }
+      }
+      let rem = (free - locked_sum).max(0.0)
+      let mut free_n = 0
+      for i = 0; i < n; i = i + 1 {
+        if !locked[i] {
+          free_n = free_n + 1
+        }
+      }
+      if free_n == 0 {
+        break
+      }
+      let avail_words = (rem - 2.0 * pad_least * free_n.to_double()).max(0.0)
+      let mut changed = false
+      for i = 0; i < n; i = i + 1 {
+        if !locked[i] {
+          let next = if free_w > 0.0 { words[i] / free_w * avail_words + 2.0 * pad_least } else { rem / free_n.to_double() }
+          if next <= reach {
+            out[i] = reach
+            locked[i] = true
+            changed = true
+          } else {
+            out[i] = next
+          }
+        }
+      }
+      if !changed {
+        break
+      }
+    }
   }
   out
 }
@@ -663,10 +720,11 @@ pub fn Segmented(
   let disabled = pressable_followed(parent, disabled)
   // (a compact switch's band reaches past its `36pt` above and below, so it takes only its capsule's height; a regular
   // one is as tall as its band)
-  let compact = size == SegmentedSize::Compact
+  let compact = size != SegmentedSize::Regular
   let (seg_h, text_style, pad_x, pad_least, seg_gap) = match size {
     Regular => (mobile_tokens::segment_h, mobile_tokens::TextStyle::Body, mobile_tokens::seg_pad_x, mobile_tokens::seg_pad_least, mobile_tokens::seg_gap)
     Compact => (mobile_tokens::segment_compact_h, mobile_tokens::TextStyle::Footnote, mobile_tokens::seg_compact_pad_x, mobile_tokens::seg_compact_pad_least, mobile_tokens::seg_compact_gap)
+    Inline => (mobile_tokens::section_switch_pill_h, mobile_tokens::TextStyle::Footnote, mobile_tokens::section_switch_pad_x, mobile_tokens::seg_compact_pad_least, mobile_tokens::section_switch_gap)
   }
   let labels = follow_once(labels)
   let names = follow_once(names)

@@ -113,9 +113,10 @@ pub fn progress_bar(v : view::View, value~ : () -> Double, ink~ : Ink = Ink::Acc
     .ground(view::Live::By(fn() { ink_of(mobile_tokens::theme(fill), ink) }))
     .points(view::Live::Is(false))
     let way = a_progress_way(fill, value)
-    // (the whole capsule slid back by what is left: its end stays round, its start cut round by the track)
+    // (the whole capsule slid back by what is left: its end stays round, its start cut round by the track; flips in RTL)
     let _ = mobile_tokens::moved_by_way(fill, way, fn(w : Double, _h : Double, t : Double) -> (Double, Double) {
-      ((way.value_at(t) - 1.0) * w, 0.0)
+      let shift = (way.value_at(t) - 1.0) * w
+      (if signals::untracked(fn() { base_runs_rtl(fill) }) { -shift } else { shift }, 0.0)
     })
   })
   v
@@ -155,7 +156,8 @@ pub fn split_progress_bar(
     .points(view::Live::Is(false))
     let total_way = a_progress_way(total_fill, value)
     let _ = mobile_tokens::moved_by_way(total_fill, total_way, fn(w : Double, _h : Double, t : Double) -> (Double, Double) {
-      ((total_way.value_at(t) - 1.0) * w, 0.0)
+      let shift = (total_way.value_at(t) - 1.0) * w
+      (if signals::untracked(fn() { base_runs_rtl(total_fill) }) { -shift } else { shift }, 0.0)
     })
   })
   // Primary segment overlaid from the leading edge
@@ -174,10 +176,22 @@ pub fn split_progress_bar(
     .points(view::Live::Is(false))
     let pri_way = a_progress_way(pri_fill, primary_val)
     let _ = mobile_tokens::moved_by_way(pri_fill, pri_way, fn(w : Double, _h : Double, t : Double) -> (Double, Double) {
-      ((pri_way.value_at(t) - 1.0) * w, 0.0)
+      let shift = (pri_way.value_at(t) - 1.0) * w
+      (if signals::untracked(fn() { base_runs_rtl(pri_fill) }) { -shift } else { shift }, 0.0)
     })
   })
   v
+}
+
+///| `v` made a small round colour swatch dot (`stat_strip_dot_d`) in `ink`, used beside split-bar legend entries.
+pub fn split_dot(v : view::View, ink~ : Ink = Ink::Accent) -> view::View {
+  let d = mobile_tokens::stat_strip_dot_d
+  v
+  .fixed(d, d)
+  .shrink(view::Live::Is(0.0))
+  .radius(view::Live::Is(mobile_tokens::r_capsule(d)))
+  .ground(view::Live::By(fn() { ink_of(mobile_tokens::theme(v), ink) }))
+  .points(view::Live::Is(false))
 }
 
 ///| A progress bar (`progress_bar`) on its own, said as a progress mark at its value (named `label`

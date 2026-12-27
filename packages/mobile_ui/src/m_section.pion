@@ -8,14 +8,16 @@
 ///|   thing), as iOS's prominent headers: its name in Title3 `19/600` ink, on the `Plain` column, `8pt` over what it names,
 ///|   in a head of `44pt`.
 ///|
-///| At its end a head may hold one thing (`SectionAction`): a `+`, a text button (`See all`) or a count. A foot is a
-///| Footnote in grey on the same column, as many lines as it needs.
+///| At its end a head may hold one thing (`SectionAction`): a `+`, a text button (`See all`), a count, or a compact
+///| inline `Segmented` switch (`SectionAction::Segmented`). A foot is a Footnote in grey on the same column, as many
+///| lines as it needs.
 ///|
 ///| A head and a foot bring their side with them as the rows they name do (`page_side`): where what holds them laid
 ///| itself in already (a `PageInset`) or says how far in its rows stand (a card, a tray), they stand on those rows' own
 ///| line, never in twice.
 
 import "mobile_tokens"
+import "signals"
 import "view"
 
 ///| Where a section stands: on the canvas, or over and under a grey group; or a part of a page of things, whose name is a
@@ -27,11 +29,13 @@ pub enum SectionStyle {
   Prominent
 }
 
-///| What stands at a head's end: a `+` that adds to the group, a text button, a count.
+///| What stands at a head's end: a `+` that adds to the group, a text button, a count, or a compact inline segmented
+///| switch of 2–4 short options (`Segmented(items, selected, on_select)`).
 pub enum SectionAction {
   Add(() -> Unit)
   Link(() -> String, () -> Unit)
   Counter(() -> String)
+  Segmented(() -> Array[String], () -> Int, (Int) -> Unit)
 }
 
 ///| The words' column of `style` from the sides of what holds `v`: on the canvas the side the rows take there
@@ -83,6 +87,14 @@ pub fn SectionHeader(
     let hit = hit_of(h)
     let tall = if style == Prominent { mobile_tokens::section_prominent_h } else { mobile_tokens::section_h }
     let plus_w = if action is Some(Add(_)) { accessory_w(h, AccessoryKind::Plus) } else { 0.0 }
+    let is_seg = action is Some(Segmented(_, _, _))
+    // (what its switch chooses of: with nothing to choose there is no switch, and the head is as one with nothing at its
+    // end)
+    let options : () -> Array[String] = match action {
+      Some(Segmented(items, _, _)) => follow_once(items)
+      _ => fn() { [] }
+    }
+    let has_seg = fn() -> Bool { !options().is_empty() }
     let _ = h
     .row(view::Live::Is(true))
     .shrink(view::Live::Is(0.0))
@@ -95,16 +107,35 @@ pub fn SectionHeader(
         Some(Add(_)) => x + (plus_w - hit) / 2.0
         _ => x
       }
-      (0.0, end, if style == Plain { 0.0 } else { mobile_tokens::section_inset_below }, x)
+      // (a switch's capsule is the grey of a card: as much room over it as under it, so it stands off the one before the
+      // head as off the one the head names)
+      let off = mobile_tokens::section_inset_below
+      let on = has_seg()
+      (if on { off } else { 0.0 }, end, if style == Plain && !on { 0.0 } else { off }, x)
     }))
     .lines_up(view::Live::Is(Some(if style == Plain { view::Along::Middle } else { view::Along::End })))
+    // (an inline segmented switch wraps under the name when the two do not fit on one line, and aligns both on one
+    // midline when they do)
+    let at = if is_seg {
+      let _ = h.height(view::Live::Is(None))
+      h.box(fn(line : view::View) -> Unit {
+        let _ = gives_way(line)
+        .row(view::Live::Is(true))
+        .wraps(view::Live::Is(Some(mobile_tokens::sp_4)))
+        .gap(view::Live::Is(mobile_tokens::section_action_gap))
+        .lines_up(view::Live::Is(Some(view::Along::Middle)))
+        .margin(view::Live::By(fn() { (0.0, if style == Plain && !has_seg() { mobile_tokens::section_drop } else { 0.0 }, 0.0, 0.0) }))
+      })
+    } else {
+      h
+    }
     let name = match style {
-      Plain => Label(h, text=title, style=.Footnote, ink=Ink::Secondary, lines_by=label_lines, weight=mobile_tokens::w_section)
-      Inset => Label(h, text=title, style=.Footnote, ink=Ink::Secondary, lines_by=label_lines, weight=mobile_tokens::w_regular)
-      Prominent => Label(h, text=title, style=section_name_style(style), lines_by=label_lines)
+      Plain => Label(at, text=title, style=.Footnote, ink=Ink::Secondary, lines_by=label_lines, weight=mobile_tokens::w_section)
+      Inset => Label(at, text=title, style=.Footnote, ink=Ink::Secondary, lines_by=label_lines, weight=mobile_tokens::w_regular)
+      Prominent => Label(at, text=title, style=section_name_style(style), lines_by=label_lines)
     }
     says_heading(gives_way(name), title)
-    if style == Plain {
+    if style == Plain && !is_seg {
       let _ = name.margin(view::Live::Is((0.0, mobile_tokens::section_drop, 0.0, 0.0)))
     }
     match action {
@@ -134,6 +165,32 @@ pub fn SectionHeader(
         let c = Footnote(h, text=n, lines=Lines::Clip, tabular=true)
         let drop = if style == Plain { mobile_tokens::section_drop } else { 0.0 }
         let _ = c.shrink(view::Live::Is(0.0)).margin_logical(view::Live::Is((drop, 0.0, 0.0, mobile_tokens::section_action_gap)))
+      }
+      Some(Segmented(_, selected, on_select)) => {
+        let items = options
+        let _ = name.basis(view::Live::Is(None))
+        let _ = at.box(fn(sw : view::View) -> Unit {
+          let gap = mobile_tokens::section_switch_gap
+          let whole = signals::computed_ref(fn(_was : Option[Double]) -> Double {
+            let px = mobile_tokens::style_size_of(sw, mobile_tokens::TextStyle::Footnote)
+            let words : Array[Double] = []
+            for s in items() {
+              words.push(words_width(sw, s, mobile_tokens::TextStyle::Footnote, size=px, weight=mobile_tokens::w_choice).ceil())
+            }
+            let mut sum = 0.0
+            for i, w in segment_widths(words, 0.0, gap, hit, pad_x=mobile_tokens::section_switch_pad_x, pad_least=mobile_tokens::seg_compact_pad_least) {
+              sum = sum + w + (if i > 0 { gap } else { 0.0 })
+            }
+            sum
+          })
+          sw.reacts(fn() { whole.get() }, at_start=false, fn(_w : Double) -> Unit { reshape_go(sw, [], mobile_tokens::m_move) })
+          let _ = sw
+          .width(view::Live::By(fn() { Some(whole.get()) }))
+          .max_width(view::Live::Is(None), within=true)
+          .shrink(view::Live::Is(0.0))
+          .laid_nowhere(view::Live::By(fn() { items().is_empty() }))
+          let _ = Segmented(sw, labels=items, selected~, on_select~, label=title, size=SegmentedSize::Inline)
+        })
       }
       None => ()
     }
