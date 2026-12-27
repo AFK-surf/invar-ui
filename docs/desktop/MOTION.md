@@ -241,6 +241,21 @@ root at that moment:
   from where it was drawn too, less what carries it there, and so on inwards from each whose size is another: a button
   at a row's end, the right columns of a table, words about the middle stay where they were or go straight to where they
   come to, never past either. One as big as it was takes all it holds with it, and nobody looks inside.
+- what a scroller scrolls goes so too as the act changes the scroller's room along the axis it scrolls: a page at its end
+  and a chat at its newest are carried by the edge that moves. Where the scroller itself is at rest and keeps its own
+  cross-axis size unchanged, the same change
+  makes what it scrolls another size by itself in that old room (not when a floor such as `min_height_share(1.0)` keeps
+  the content box's size unchanged there), leaves the scroll and effective insets (scroller padding plus scrolled content
+  child margin) where they were, does not bare either end of either axis (scroll or cross, accounting for both scroller
+  padding and scrolled content child margins) of the scroller or any nested scroller inside it that was filled before or
+  after the act, does not push either axis's start, end, or span of a nested scroller's viewport outside its pre/post-act
+  bounds `[A, B]` or snap a nested scroller's size when its probed size matches its post-act size, does not encounter a
+  nested scroller whose observed scroll offset exceeds what its content box length explains (e.g. overflowing
+  `height_share`/`width_share` content) or whose probed scroll offset escapes the closed interval between its pre-act
+  and post-act scroll offsets, and does not alter a scrollbar track relative to its pre-act track or conflict
+  with an active in-flight motion, that content is there at once and goes only as the room does rather than drawing
+  growing words over what stands under them; otherwise the probe aborts atomically so the whole subtree glides
+  coherently from its pre-act geometry to its settled layout without gaps, jumps, or reversals.
 
 All that one change moves in a window is one act: every card it changes says so, and as it is over they set out at one
 moment on one spring, the slowest any of them asked for, taking along what still goes for the act before. So what touches
