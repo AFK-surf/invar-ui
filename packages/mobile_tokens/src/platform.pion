@@ -46,9 +46,9 @@ pub fn edge_swipe_back(v : view::View) -> Bool {
 }
 
 ///| What the system's bars lie over: the window, or a box that plays one (`provide_safe_area`: a phone drawn in a page) or
-///| has a bar of the app's across its foot (`provide_foot_cover`). `at`: where that box is laid out (its left, top, right
-///| and foot), once it is; `over`: how far in the bars reach from each of its edges. Both followed. `id`: the box that plays
-///| a window, `None` in the window itself.
+///| has a bar of the app's across its top or foot (`provide_top_cover`, `provide_foot_cover`). `at`: where that box is laid
+///| out (its left, top, right and foot), once it is; `over`: how far in the bars reach from each of its edges. Both
+///| followed. `id`: the box that plays a window, `None` in the window itself.
 struct CoverHost {
   id : Option[view::NodeId]
   at : () -> Option[(Double, Double, Double, Double)]
@@ -156,6 +156,18 @@ pub fn provide_cover(v : view::View, port? : view::View) -> Unit {
   let port = port.unwrap_or(v)
   let mine = cover_of(v, port, cover_place(port))
   cover_ctx.provide_is(v, Some((host, mine)))
+}
+
+///| `v`'s subtree has a bar of the app's across `v`'s top, which covers `reach` of it (followed, the system's bar over it
+///| counted in; `0`: none now): a page in it keeps its bars and its content clear of that bar by itself. Its other edges
+///| are as they are (`provide_cover`). Call it before `v` holds anything.
+pub fn provide_top_cover(v : view::View, reach : () -> Double) -> Unit {
+  let place = cover_place(v)
+  let mine = cover_of(v, v, place)
+  cover_host(v, cover_here(v).0.id, place, fn() {
+    let (l, _, r, b) = mine()
+    (l, reach(), r, b)
+  })
 }
 
 ///| `v`'s subtree has a bar of the app's across `v`'s foot, which covers `reach` of it (followed, the system's bar under it
