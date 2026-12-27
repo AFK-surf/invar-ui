@@ -5,11 +5,11 @@ license = "MIT"
 
 [dependencies]
 invar_playground = { path = "../playground" }
-film = { git = "https://github.com/AFK-surf/invar.git", rev = "352bb790949cc5477350eb0c39116531baeee0bf", subdir = "packages/film" }
-host = { git = "https://github.com/AFK-surf/invar.git", rev = "352bb790949cc5477350eb0c39116531baeee0bf", subdir = "packages/host" }
-hostapi = { git = "https://github.com/AFK-surf/invar.git", rev = "352bb790949cc5477350eb0c39116531baeee0bf", subdir = "packages/hostapi" }
-ui = { git = "https://github.com/AFK-surf/invar.git", rev = "352bb790949cc5477350eb0c39116531baeee0bf", subdir = "packages/ui" }
-view = { git = "https://github.com/AFK-surf/invar.git", rev = "352bb790949cc5477350eb0c39116531baeee0bf", subdir = "packages/view" }
+film = { git = "https://github.com/AFK-surf/invar.git", rev = "015cbdd5c5e7c3c855aabad417d4b09cebcdb53f", subdir = "packages/film" }
+host = { git = "https://github.com/AFK-surf/invar.git", rev = "015cbdd5c5e7c3c855aabad417d4b09cebcdb53f", subdir = "packages/host" }
+hostapi = { git = "https://github.com/AFK-surf/invar.git", rev = "015cbdd5c5e7c3c855aabad417d4b09cebcdb53f", subdir = "packages/hostapi" }
+ui = { git = "https://github.com/AFK-surf/invar.git", rev = "015cbdd5c5e7c3c855aabad417d4b09cebcdb53f", subdir = "packages/ui" }
+view = { git = "https://github.com/AFK-surf/invar.git", rev = "015cbdd5c5e7c3c855aabad417d4b09cebcdb53f", subdir = "packages/view" }
 
 [render_thread]
 enabled = true
