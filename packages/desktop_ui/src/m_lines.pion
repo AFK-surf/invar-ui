@@ -712,6 +712,14 @@ fn LineColumn::focuses(self : LineColumn, key : String, shows~ : Bool = true) ->
   }
 }
 
+///| Hand focus back to a line's `target` only when nothing in the window holds focus (for example when an inline child
+///| disappears or its menu closes because its entries vanished), keeping whether the focus was shown.
+pub fn LineColumn::return_focus(_self : LineColumn, target : view::View, visible~ : Bool = true) -> Unit {
+  if target.alive() && target.tree.focused_now().0 is None {
+    let _ = target.ask_focus(visible~)
+  }
+}
+
 ///| The keys along the column from the line they are on: ↑ ↓ to the next that takes them, Home and End to its ends.
 ///| Whether `code` is one of these.
 pub fn LineColumn::walks(self : LineColumn, code : Int) -> Bool {

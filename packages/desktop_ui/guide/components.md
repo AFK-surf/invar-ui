@@ -178,7 +178,7 @@ your own.
 | **`Collapsible`** `DisclosureGroup` | One part that folds; the same on a ground of its own. A field in it that is wrong opens it as the form is sent. At its head's end how what it holds is doing (`value`, `trailing`). | Several (`Accordion`). |
 | **`ScrollArea`** | A part of a page with an edge, scrolled by itself; sideways with `axis=.ScrollX`. | A page (`Page`); a long list (`DataTable`). |
 | **`WellGroup`** | Rows on one grey ground, inside a dialog or a card. | Rows of a page (`Section`). |
-| **`TreeView`** | Things within things, opened and closed: folders, layers. | Places of the app (`Sidebar`). |
+| **`TreeView`** | Things within things, opened and closed: folders, layers; rows may carry a trailing count (`badge`) and a row menu (`entries`). | Places of the app (`Sidebar`). |
 | **`PickList`** | Any number of things in rows of your own, one picked: mail, orders, an inventory. `added=` shows the one just made. | A few (`Item`s in a `Section`); compared by columns (`DataTable`). |
 | `long_rows` | Very many rows of your own in a `Section`, a `TableBody` or a page, none picked. | A few (`v.each`); one picked (`PickList`). |
 | **`PeopleList`** | Very many people in rows, one chosen. | A few (`Item`). |

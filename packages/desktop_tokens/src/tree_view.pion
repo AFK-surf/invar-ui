@@ -8,8 +8,15 @@
 
 import "motion"
 
-///| A row's height, its words' and lead's side inset, and how far in each level stands.
+///| A row's height, the vertical gap between rounded rows, its words' and lead's side inset, and how far in each level
+///| stands.
 pub let tree_row_h : Double = row_s
+
+///| Between two rows (matching `sidebar_row_between`).
+pub let tree_row_gap : Double = sp_2
+
+///| The type of a row's trailing count (matching `sidebar_count_style`).
+pub let tree_count_style : TextStyle = TextStyle::Footnote
 
 ///|
 pub let tree_side : Double = sp_8
@@ -38,6 +45,10 @@ pub let tree_elbow_r : Double = r_xs
 
 ///|
 pub let tree_twig_reach : Double = sp_6
+
+///| How far a twig reaches in `Spacious` (`indent=24, lead=16`: `24 - 8 = 16pt` to the child's lead, leaving `2pt` clear
+///| as `tree_twig_reach` does in `Standard`).
+pub let tree_spacious_twig_reach : Double = sp_14
 
 ///| How much of the ink a guide takes over what the tree lies on, at rest and on the way to the chosen row.
 pub let tree_guide_share : Double = 0.16
@@ -147,5 +158,21 @@ pub fn TreeDensity::style(self : TreeDensity) -> TextStyle {
   match self {
     Standard | Spacious | FromSuite => TextStyle::Body
     Compact => TextStyle::Caption
+  }
+}
+
+///| How far a twig reaches from its parent's line.
+pub fn TreeDensity::twig_reach(self : TreeDensity) -> Double {
+  match self {
+    Spacious => tree_spacious_twig_reach
+    Standard | Compact | FromSuite => tree_twig_reach
+  }
+}
+
+///| The type of a row's trailing count.
+pub fn TreeDensity::count_style(self : TreeDensity) -> TextStyle {
+  match self {
+    Compact => TextStyle::Caption
+    Standard | Spacious | FromSuite => tree_count_style
   }
 }
