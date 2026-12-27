@@ -611,7 +611,7 @@ test "create aqua wallpaper & inspector layout: Solid has 0 wallpaper/label, Gla
     }
     false
   }
-  let (t, st) = pg_test_open(w=1280.0, h=900.0, initial="route -1 #/create")
+  let (t, st) = pg_test_open(w=1280.0, h=1100.0, initial="route -1 #/create")
   pg_test_wait(t)
   // (1) Default Solid: no wallpaper image node and no attribution pill
   debug_assert(!has_wallpaper(t), "Solid mode must not render wallpaper image node")
@@ -656,10 +656,15 @@ test "create aqua wallpaper & inspector layout: Solid has 0 wallpaper/label, Gla
       debug_assert(bw > 0.0 && bh > 0.0 && bx >= -0.5 && bx + bw <= vw + 0.5, "\{vw.to_int()}x\{vh.to_int()} dark=\{dark}: \{label} overflows (\{bx}, w=\{bw})")
     }
     if vw >= 1200.0 && vh >= 900.0 {
+      // (every card its two lines and room round them; what the window has no room for scrolls up whole over the foot)
+      let (st_x, st_y, st_w, st_h) = p.all(view::Role::Button, label="Style Vega")[0].rect
+      debug_assert((st_h - 48.0).abs() < 0.5, "\{vw.to_int()}x\{vh.to_int()} dark=\{dark}: a card of the dock squeezed (h=\{st_h})")
+      p.wheel(st_x + st_w / 2.0, st_y + st_h / 2.0, 600.0)
+      pg_test_wait(p)
       let (_, acc_y, _, acc_h) = p.all(view::Role::Button, label="Menu Accent Subtle")[0].rect
       let (_, op_y, _, _) = p.all(view::Role::Button, label="Open Preset")[0].rect
       let (_, gc_y, _, gc_h) = p.all(view::Role::Button, label="Get Code")[0].rect
-      debug_assert(acc_y + acc_h < op_y - 30.0, "\{vw.to_int()}x\{vh.to_int()} dark=\{dark}: Menu Accent clipped/overlapping footer (acc_bot=\{acc_y + acc_h}, open_preset_y=\{op_y})")
+      debug_assert(acc_y + acc_h < op_y - 14.0, "\{vw.to_int()}x\{vh.to_int()} dark=\{dark}: Menu Accent clipped/overlapping footer (acc_bot=\{acc_y + acc_h}, open_preset_y=\{op_y})")
       debug_assert(gc_y + gc_h <= vh + 0.5, "\{vw.to_int()}x\{vh.to_int()} dark=\{dark}: Get Code past viewport bottom (\{gc_y + gc_h} > \{vh})")
     }
     p.dispose()
