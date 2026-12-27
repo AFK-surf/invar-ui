@@ -36,13 +36,15 @@ pub fn desktop_native_faults(t : ui::Tester, allow_glass~ : Bool = false) -> Arr
       groups.push(d)
     }
   }
+  // (a link in running words is as tall as its line)
+  let in_words = if ui::view_tree() is Some(tree) { invar_audit::links_in_words(tree) } else { [] }
   for role in invar_audit::pressed_roles {
     for n in t.all(role) {
       if n.hidden || n.disabled {
         continue
       }
       let (x, y, w, h) = n.rect
-      if w <= 0.0 || h <= 0.0 {
+      if w <= 0.0 || h <= 0.0 || role == view::Role::Link && in_words.contains(n.rect) {
         continue
       }
       let mut grouped = false

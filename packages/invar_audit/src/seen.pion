@@ -199,6 +199,17 @@ pub fn cut_titles(t : ui::Tester) -> Array[String] {
   out
 }
 
+///| Where the links in running words are (`ui::runs_links`: each a stop of its own over the words it is part of): as tall
+///| as their line, whatever presses them, so no least target is asked of them (WCAG 2.2, 2.5.8: a target in a sentence).
+///| Anything else that says it is a link, words of its own or none, is a target like any other.
+pub fn links_in_words(tree : view::Tree) -> Array[(Double, Double, Double, Double)] {
+  let out : Array[(Double, Double, Double, Double)] = []
+  for node in tree.said_order() {
+    if node.said is Some(said) && said.role == view::Role::Link && tree.link_words_of(node.id.at) is Some(_) { out.push(node.rect) }
+  }
+  out
+}
+
 ///| Painted text beside a control that already says those words. Skip the control's own caption, headings, text whose
 ///| exact node or an ancestor is hidden from what is read out, and what scrolls on its own: a label goes where its
 ///| control goes, so a list's row and the same words over the page beside the list are two things.

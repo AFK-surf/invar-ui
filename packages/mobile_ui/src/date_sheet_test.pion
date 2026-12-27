@@ -405,7 +405,7 @@ test "date_sheet: read out: the month a grid by its name, weekdays by their whol
   let dump = t.a11y_dump()
   debug_assert(dump.contains("Grid \"March 2026\""), "the month: " + dump)
   debug_assert(dump.contains("ColumnHeader \"Sunday\""), "the weekdays by their names")
-  debug_assert(dump.contains("GridCell \"Today, Monday, March 16, 2026\" current=date"), "today")
+  debug_assert(dump.contains("GridCell \"Today, Monday, March 16, 2026\" unselected current=date"), "today")
   debug_assert(t.get(view::Role::GridCell, label="Tuesday, March 3, 2026, first day of the range").selected == Some(true), "the first day selected")
   debug_assert(t.get(view::Role::GridCell, label="Monday, March 9, 2026, last day of the range").selected == Some(true), "the last day selected")
   debug_assert(t.get(view::Role::GridCell, label="Thursday, March 5, 2026, in the range").selected == Some(false), "the middle in it")

@@ -108,6 +108,22 @@ test "markdown_view: a link pressed tells where it leads; a task pressed tells w
   assert_eq(tasks.v, [(1, true)])
 }
 
+test "markdown_view: its links are stops of Tab's in the order they are read, Return follows one, and each is told as a link" {
+  let went : signals::Ref[Array[String]] = signals::ref_new([])
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = MarkdownView(p, source=fn() { "Read [the guide](https://example.com/guide) and [the notes](https://example.com/notes).\n\n| Name | Page |\n|---|---|\n| Ada | [her page](https://example.com/ada) |" }, on_link=fn(to) { went.v.push(to) })
+  })
+  t.set_a11y(true)
+  let _ = t.frames(4, ms=16.0)
+  for name in ["the guide", "the notes", "her page"] {
+    t.tab()
+    debug_assert(t.get(view::Role::Link, label=name).focused, "Tab's stop: \{name}")
+    t.key(ui::key_enter)
+  }
+  debug_assert(went.v == ["https://example.com/guide", "https://example.com/notes", "https://example.com/ada"], went.v.join(", "))
+  t.dispose()
+}
+
 test "markdown_view: words changed in one block make that block again alone; the look switches with nothing laid out" {
   let src = signals::signal("# Title\n\nFirst paragraph.\n\n```js\nlet a = 1\n```")
   let preset = test_support_preset()

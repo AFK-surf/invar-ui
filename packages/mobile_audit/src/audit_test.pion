@@ -1,4 +1,6 @@
+import "collections"
 import "mobile_tokens"
+import "text"
 import "ui"
 import "view"
 
@@ -472,4 +474,30 @@ test "audit: a large capsule marked in a sheet's body is one fault, said by its 
     debug_assert(!f.starts_with("sheet button: "), "left out where asked: \{f}")
   }
   t.dispose()
+}
+
+test "audit: a link in running words is as tall as its line, one that stands alone a target like any other" {
+  for alone in [false, true] {
+    let t = ui::Tester::tree(w=390.0, h=640.0, fn(root : view::View) {
+      let _ = root.box(fn(page : view::View) -> Unit {
+        let _ = page.fill().ground(view::Live::Is(0xF5F6F8FFL)).padding(view::Live::Is((24.0, 24.0, 24.0, 24.0)))
+        let _ = page.box(fn(v : view::View) -> Unit {
+          let runs = fn() { [text::span("Read "), text::span("the guide", link="https://example.com"), text::span(" first.")] }
+          let _ = v.words_runs(view::Live::By(runs), look=view::WordsLook::of(15.0, line=20.0))
+          let _ = ui::runs_links(v, runs, fn(_to) { () })
+        })
+        if alone {
+          let _ = page.box(fn(v : view::View) -> Unit {
+            let _ = v.words("All guides", look=view::WordsLook::of(15.0, line=20.0)).says(view::Live::Is(Some(view::said(view::Role::Link, label="All guides")))).on_press(fn() { () })
+          })
+        }
+      })
+    })
+    t.set_a11y(true)
+    let _ = t.frames(3, ms=16.0)
+    debug_assert(t.all(view::Role::Link).length() == (if alone { 2 } else { 1 }), "the links read out: \{t.all(view::Role::Link).length()}")
+    let small = collections::arr_filter(mobile_native_faults(t), fn(f) { f.starts_with("small target:") })
+    debug_assert(small.length() == (if alone { 1 } else { 0 }) && !small.join(" ").contains("the guide"), "alone \{alone}: \{small.join(" | ")}")
+    t.dispose()
+  }
 }
