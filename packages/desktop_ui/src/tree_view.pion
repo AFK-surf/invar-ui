@@ -66,9 +66,11 @@ struct TreeSpot {
   within : Bool
 }
 
-///| Every thing of a tree, showing or not, in order; `turn` counts the trees that came.
+///| Every thing of a tree, showing or not, in order; `any_kids` says whether any node holds children; `turn` counts the
+///| trees that came.
 struct TreePlan {
   spots : Array[TreeSpot]
+  any_kids : Bool
   turn : Int
   ///| Its lines by their ids, made as one is first asked for.
   ids : signals::Ref[Option[TreeIds]]
@@ -101,7 +103,14 @@ fn tree_view_spots(list : Array[TreeNode], depth : Int, up : Int, out : Array[Tr
 fn tree_view_plan(nodes : Array[TreeNode], turn : Int) -> TreePlan {
   let spots : Array[TreeSpot] = []
   tree_view_spots(nodes, 0, -1, spots)
-  TreePlan::{ spots, turn, ids: signals::ref_new(None) }
+  let mut any_kids = false
+  for spot in spots {
+    if spot.node.children.length() > 0 {
+      any_kids = true
+      break
+    }
+  }
+  TreePlan::{ spots, any_kids, turn, ids: signals::ref_new(None) }
 }
 
 ///| The lines of `self` by their ids.
@@ -553,13 +562,15 @@ fn tree_view_row(slot : view::View, st : TreeState, line : signals::Signal[LineA
         let on_chosen = fn(v : view::View, ink : Int64) -> Int64 {
           if strong { desktop_tokens::lerp_color(ink, chosen_ink(v), shown()) } else { ink }
         }
-        // (where it holds nothing, no chevron: the room of one left before it)
-        let lead_in = desktop_tokens::tree_side + depth.to_double() * density.indent() + (if first.kids { 0.0 } else { density.lead() + desktop_tokens::tree_gap })
+        // (where it holds nothing in a nested tree, no chevron: the room of one left before it; a flat tree keeps none)
+        let lead_in = fn() -> Double {
+          desktop_tokens::tree_side + depth.to_double() * density.indent() + (if first.kids || !st.plan.get().any_kids { 0.0 } else { density.lead() + desktop_tokens::tree_gap })
+        }
         let _ = face
         .row(view::Live::Is(true))
         .fills_across(view::Live::Is(true))
         .height(row_h(face, density.row_h()))
-        .padding_logical(view::Live::Is((0.0, desktop_tokens::tree_side, 0.0, lead_in)))
+        .padding_logical(view::Live::By(fn() { (0.0, desktop_tokens::tree_side, 0.0, lead_in()) }))
         .gap(view::Live::Is(desktop_tokens::tree_gap))
         .lines_up(view::Live::Is(Some(view::Along::Middle)))
         // (a kind told by a colour: its glyph and words in that colour, kept readable on the row)
@@ -747,7 +758,15 @@ fn tree_view_acts(
         }
       }, feel=PressFeel::None, shown=lit, children=fn(b : view::View) -> Unit {
         let _ = control_square(b, desktop_tokens::item_action_step).center().focusable(view::Live::By(fn() { by.focus_within() || up() }))
-        pressable_wash(b, by=b, feel=PressFeel::RowWash, radius=SurfaceRadius::FieldAt(desktop_tokens::item_action_step))
+        if st.flush {
+          pressable_wash(b, by=b, feel=PressFeel::RowWash, radius=SurfaceRadius::FieldAt(desktop_tokens::item_action_step))
+        } else {
+          pressable_wash(b, by=b, feel=PressFeel::RowWash, radius_by=fn() {
+            let th = desktop_tokens::theme(b)
+            let inset = ((th.row_h(st.density.row_h()) - th.control(desktop_tokens::item_action_step).h) / 2.0).max(0.0)
+            desktop_tokens::concentric(th.corner(desktop_tokens::r_s), inset)
+          })
+        }
         let _ = focus_ring_on(b, by=b, inside=true)
         b.reacts(fn() { (b.focused(), b.focus_shown()) }, fn(st : (Bool, Bool)) {
           more_on.v = st.0

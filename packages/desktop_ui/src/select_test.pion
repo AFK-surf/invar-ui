@@ -1,5 +1,6 @@
 import "desktop_audit"
 import "desktop_tokens"
+import "hostapi"
 import "invar_icons"
 import "signals"
 import "ui"
@@ -95,6 +96,19 @@ test "select: a row out of sight is scrolled to just far enough, never past the 
   assert_eq(select_scroll_for(r, 400.0, 224.0, 2800.0, cap=24.0), 400.0)
   assert_eq(select_scroll_for(SelectRow::{ ..r, top: 0.0 }, 600.0, 224.0, 2800.0, cap=24.0), 0.0)
   assert_eq(select_scroll_for(SelectRow::{ ..r, top: 2772.0 }, 600.0, 224.0, 2800.0, cap=24.0), 2800.0 - 224.0)
+  // (a row taller than the viewport pins to its top clamped to [0, most], never oscillating between edges)
+  let tall_mid = SelectRow::{ ..r, top: 100.0, h: 48.0 }
+  assert_eq(select_scroll_for(tall_mid, 0.0, 32.0, 640.0), 100.0)
+  assert_eq(select_scroll_for(tall_mid, 100.0, 32.0, 640.0), 100.0)
+  assert_eq(select_scroll_for(tall_mid, 116.0, 32.0, 640.0), 100.0)
+  let tall_last = SelectRow::{ ..r, top: 592.0, h: 48.0 }
+  assert_eq(select_scroll_for(tall_last, 0.0, 32.0, 640.0), 592.0)
+  assert_eq(select_scroll_for(tall_last, 592.0, 32.0, 640.0), 592.0)
+  assert_eq(select_scroll_for(tall_last, 608.0, 32.0, 640.0), 592.0)
+  // (a detail row shorter than view_h whose cap exceeds half the remaining slack clamps cap to (view_h - r.h) / 2)
+  let detail_penult = SelectRow::{ ..r, top: 864.0, h: 48.0 }
+  assert_eq(select_scroll_for(detail_penult, 0.0, 96.0, 960.0, cap=32.0), 840.0)
+  assert_eq(select_scroll_for(detail_penult, 840.0, 96.0, 960.0, cap=32.0), 840.0)
 }
 
 test "select: its card opens and closes at once, as Radix's and the system's: whole on the first frame, gone on the first frame, nothing laid out, nothing at rest" {
@@ -2289,5 +2303,700 @@ test "select: unless told otherwise its card opens under its trigger, which stay
   t.click(view::Role::Button, label="Status")
   desktop_audit::walk_on(t, 20)
   debug_assert(test_support_words(t, "Any").y >= y + h, "its first option at \{test_support_words(t, "Any").y}, its trigger to \{y + h}")
+  t.dispose()
+}
+
+test "select: rows_shown limits visible rows (<= 0 falls back to default) and scrolls to select the last option" {
+  let many : Array[SelectOption] = []
+  for i in 0..<20 {
+    many.push(SelectOption::new("v\{i}", "Option \{i}"))
+  }
+  let m = desktop_tokens::select_s2
+  for case in [(7, 7), (0, desktop_tokens::select_rows_shown), (-2, desktop_tokens::select_rows_shown)] {
+    let (given, expected_rows) = case
+    let value : signals::Signal[Option[String]] = signals::signal(Some("v0"))
+    let open = signals::signal(false)
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let _ = p.padding(view::Live::Is((100.0, 60.0, 0.0, 0.0))).box(fn(holder : view::View) -> Unit {
+        let _ = holder.width(view::Live::Is(Some(240.0)))
+        let _ = Select(holder, label=fn() { "Choice" }, options=fn() { many }, value=fn() { value.get() }, on_change=fn(v) { value.set(Some(v)) }, rows_shown=given, open~)
+      })
+    })
+    desktop_audit::walk_on(t, 10)
+    t.click(view::Role::Button, label="Choice")
+    desktop_audit::walk_on(t, 20)
+    let card = t.get(view::Role::Listbox, label="Choice").rect
+    let list_h = card.3 - 2.0 * m.content_pad
+    let want_h = expected_rows.to_double() * m.item_h
+    debug_assert(test_support_near(list_h, want_h, tol=0.5), "rows_shown=\{given}: list_h=\{list_h}, want=\{want_h}")
+    t.key(ui::key_code_end)
+    desktop_audit::walk_on(t, 20)
+    let _ = t.get(view::Role::Option, label="Option 19")
+    t.key(ui::key_code_enter)
+    desktop_audit::walk_on(t, 20)
+    assert_eq(value.get(), Some("v19"))
+    t.dispose()
+  }
+}
+
+test "select: popper clamps to whole rows in the larger side of a short window without covering its trigger, and keeps full height when tall" {
+  let many : Array[SelectOption] = []
+  for i in 0..<20 {
+    many.push(SelectOption::new("v\{i}", "Option \{i}"))
+  }
+  let m = desktop_tokens::select_s2
+  for case in [(184.0, 400.0), (200.0, 400.0), (160.0, 400.0), (300.0, 800.0)] {
+    let (ay, vh) = case
+    let value : signals::Signal[Option[String]] = signals::signal(Some("v0"))
+    let open = signals::signal(false)
+    let t = select_test_radix(many, value, open, at=(100.0, ay), position=SelectPosition::Popper)
+    t.resize(640.0, vh)
+    desktop_audit::walk_on(t, 10)
+    let (_, y, _, fh) = t.get(view::Role::Button, label="Produce").rect
+    t.click(view::Role::Button, label="Produce")
+    desktop_audit::walk_on(t, 20)
+    let (_, ly, _, lh) = t.get(view::Role::Listbox, label="Produce").rect
+    let list_h = lh - 2.0 * m.content_pad
+    // (never covers the trigger)
+    debug_assert(ly >= y + fh - 0.5 || ly + lh <= y + 0.5, "ay=\{ay} vh=\{vh}: card [\{ly}, \{ly + lh}] overlaps trigger [\{y}, \{y + fh}]")
+    // (stays inside window edges)
+    debug_assert(ly >= desktop_tokens::dropdown_edge - 0.5 && ly + lh <= vh - desktop_tokens::dropdown_edge + 0.5, "ay=\{ay} vh=\{vh}: card [\{ly}, \{ly + lh}] outside window [0, \{vh}]")
+    // (whole-row multiple)
+    let rows_fit = list_h / m.item_h
+    debug_assert(test_support_near(rows_fit, rows_fit.round(), tol=0.01), "ay=\{ay} vh=\{vh}: list_h=\{list_h} not whole rows (\{rows_fit})")
+    if vh >= 800.0 {
+      // (tall window keeps full default 10 rows unsqueezed)
+      debug_assert(test_support_near(list_h, desktop_tokens::select_rows_shown.to_double() * m.item_h, tol=0.5), "tall window squeezed: list_h=\{list_h}")
+    } else {
+      // (short window clamped below default 10 rows, bottom scroll arrow shown)
+      debug_assert(list_h < desktop_tokens::select_rows_shown.to_double() * m.item_h - 0.5, "short window not clamped: list_h=\{list_h}")
+      let down_arrow = t.all(view::Role::Button, label="Scroll down")
+      debug_assert(down_arrow.length() == 1, "expected bottom scroll arrow in clamped popper, got \{down_arrow.length()}")
+      t.key(ui::key_code_end)
+      desktop_audit::walk_on(t, 20)
+      let _ = t.get(view::Role::Option, label="Option 19")
+      t.key(ui::key_code_enter)
+      desktop_audit::walk_on(t, 20)
+      assert_eq(value.get(), Some("v19"))
+    }
+    t.dispose()
+  }
+}
+
+test "select: popper accounts for safe area insets and updates when safe area changes while open" {
+  let many : Array[SelectOption] = []
+  for i in 0..<20 {
+    many.push(SelectOption::new("v\{i}", "Option \{i}"))
+  }
+  let m = desktop_tokens::select_s2
+  let preset = test_support_preset()
+  let value : signals::Signal[Option[String]] = signals::signal(Some("v10"))
+  let open = signals::signal(false)
+  let t = ui::Tester::tree(fn(root : view::View) {
+    desktop_tokens::provide_suite(root, fn() { preset.get() })
+    desktop_tokens::provide_platform(root, desktop_tokens::DesktopPlatform::Mac)
+    let _ = root.fill().padding(view::Live::Is((100.0, 200.0, 0.0, 0.0))).box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(240.0)))
+      let _ = Select(holder, label=fn() { "Produce" }, options=fn() { many }, value=fn() { value.get() }, on_change=fn(v) { value.set(Some(v)) }, position=SelectPosition::Popper, open~)
+    })
+  }, w=640.0, h=400.0, dark=false, platform=0)
+  t.post(hostapi::system_channel, "{\"bars\":{\"top\":32,\"bottom\":0,\"left\":0,\"right\":0}}")
+  desktop_audit::walk_on(t, 10)
+  let (_, y, _, fh) = t.get(view::Role::Button, label="Produce").rect
+  debug_assert(test_support_near(y, 200.0, tol=0.5) && test_support_near(fh, 32.0, tol=0.5), "trigger [\{y}, \{y + fh}] != [200, 232]")
+  t.click(view::Role::Button, label="Produce")
+  desktop_audit::walk_on(t, 20)
+  let (_, ly, _, lh) = t.get(view::Role::Listbox, label="Produce").rect
+  let list_h = lh - 2.0 * m.content_pad
+  debug_assert(ly >= y + fh - 0.5 || ly + lh <= y + 0.5, "safe area card [\{ly}, \{ly + lh}] overlaps trigger [\{y}, \{y + fh}]")
+  debug_assert(ly >= 32.0 + desktop_tokens::dropdown_edge - 0.5 && ly + lh <= 400.0 - desktop_tokens::dropdown_edge + 0.5, "safe area card [\{ly}, \{ly + lh}] outside safe area [32, 400]")
+  let rows_fit = list_h / m.item_h
+  debug_assert(test_support_near(rows_fit, rows_fit.round(), tol=0.01), "safe area list_h=\{list_h} not whole rows")
+  debug_assert(test_support_near(list_h, 4.0 * m.item_h, tol=0.5), "expected 4 whole rows (128pt), got \{list_h}")
+  // (shrinking the bottom safe area while open re-clamps the card and keeps the active row inside it)
+  t.post(hostapi::system_channel, "{\"bars\":{\"top\":32,\"bottom\":64,\"left\":0,\"right\":0}}")
+  desktop_audit::walk_on(t, 20)
+  let (_, ly2, _, lh2) = t.get(view::Role::Listbox, label="Produce").rect
+  debug_assert(ly2 >= y + fh - 0.5 || ly2 + lh2 <= y + 0.5, "updated safe area card [\{ly2}, \{ly2 + lh2}] overlaps trigger [\{y}, \{y + fh}]")
+  debug_assert(ly2 >= 32.0 + desktop_tokens::dropdown_edge - 0.5 && ly2 + lh2 <= 400.0 - 64.0 - desktop_tokens::dropdown_edge + 0.5, "updated safe area card [\{ly2}, \{ly2 + lh2}] outside [32, 336]")
+  let active = t.get(view::Role::Option, label="Option 10").rect
+  debug_assert(active.1 >= ly2 - 0.5 && active.1 + active.3 <= ly2 + lh2 + 0.5, "active row [\{active.1}, \{active.1 + active.3}] left card [\{ly2}, \{ly2 + lh2}]")
+  // (increasing both top and bottom safe areas to 64 drops max net room to 116pt: shrinks 4 rows -> 3 rows while keeping active row visible)
+  t.post(hostapi::system_channel, "{\"bars\":{\"top\":64,\"bottom\":64,\"left\":0,\"right\":0}}")
+  desktop_audit::walk_on(t, 20)
+  let (_, ly3, _, lh3) = t.get(view::Role::Listbox, label="Produce").rect
+  let list_h3 = lh3 - 2.0 * m.content_pad
+  debug_assert(test_support_near(list_h3, 3.0 * m.item_h, tol=0.5), "expected 3 whole rows (96pt) at 64/64 safe area, got \{list_h3}")
+  debug_assert(ly3 >= y + fh - 0.5 || ly3 + lh3 <= y + 0.5, "64/64 safe area card [\{ly3}, \{ly3 + lh3}] overlaps trigger [\{y}, \{y + fh}]")
+  debug_assert(ly3 >= 64.0 + desktop_tokens::dropdown_edge - 0.5 && ly3 + lh3 <= 400.0 - 64.0 - desktop_tokens::dropdown_edge + 0.5, "64/64 safe area card [\{ly3}, \{ly3 + lh3}] outside [64, 336]")
+  let active3 = t.get(view::Role::Option, label="Option 10").rect
+  debug_assert(active3.1 >= ly3 - 0.5 && active3.1 + active3.3 <= ly3 + lh3 + 0.5, "active row left 64/64 card")
+  t.dispose()
+}
+
+test "select: popper deducts a full-width top kept-away band when the trigger sits below it" {
+  let many : Array[SelectOption] = []
+  for i in 0..<20 {
+    many.push(SelectOption::new("v\{i}", "Option \{i}"))
+  }
+  let m = desktop_tokens::select_s2
+  let preset = test_support_preset()
+  let value : signals::Signal[Option[String]] = signals::signal(Some("v10"))
+  let open = signals::signal(false)
+  let t = ui::Tester::tree(fn(root : view::View) {
+    desktop_tokens::provide_suite(root, fn() { preset.get() })
+    desktop_tokens::provide_platform(root, desktop_tokens::DesktopPlatform::Mac)
+    let _ = root.fill().padding(view::Live::Is((100.0, 200.0, 0.0, 0.0))).box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(240.0)))
+      let _ = Select(holder, label=fn() { "Produce" }, options=fn() { many }, value=fn() { value.get() }, on_change=fn(v) { value.set(Some(v)) }, position=SelectPosition::Popper, open~)
+    })
+  }, w=640.0, h=400.0, dark=false, platform=0)
+  guard ui::view_tree() is Some(tree) else { abort("no tree") }
+  t.post(hostapi::system_channel, "{\"bars\":{\"top\":0,\"bottom\":100,\"left\":0,\"right\":0}}")
+  tree.keeps_away(Some((0.0, 0.0, 640.0, 64.0)), band=true)
+  desktop_audit::walk_on(t, 10)
+  let (_, y, _, fh) = t.get(view::Role::Button, label="Produce").rect
+  t.click(view::Role::Button, label="Produce")
+  desktop_audit::walk_on(t, 20)
+  let (_, ly, _, lh) = t.get(view::Role::Listbox, label="Produce").rect
+  let list_h = lh - 2.0 * m.content_pad
+  debug_assert(ly >= y + fh - 0.5 || ly + lh <= y + 0.5, "band card [\{ly}, \{ly + lh}] overlaps trigger [\{y}, \{y + fh}]")
+  debug_assert(ly >= 64.0 - 0.5, "band card top \{ly} intruded into top band [0, 64]")
+  debug_assert(test_support_near(list_h, 3.0 * m.item_h, tol=0.5), "expected 3 whole rows (96pt) with 64pt top band, got \{list_h}")
+  tree.keeps_away(None)
+  t.dispose()
+}
+
+test "select: popper uses place_beside to avoid a non-band kept-away box by dropping to the lower side, and keeps full height when horizontal shift clears it" {
+  let many : Array[SelectOption] = []
+  for i in 0..<20 {
+    many.push(SelectOption::new("v\{i}", "Option \{i}"))
+  }
+  let m = desktop_tokens::select_s2
+  // (a) 400x400 window, trigger (40, 200, 320, 32), non-band box (290, 9, 104, 36): cannot shift horizontally, so
+  //     5 rows above would drop onto the trigger; clamps to 4 rows below without overlapping
+  let preset1 = test_support_preset()
+  let open1 = signals::signal(false)
+  let t1 = ui::Tester::tree(fn(root : view::View) {
+    desktop_tokens::provide_suite(root, fn() { preset1.get() })
+    desktop_tokens::provide_platform(root, desktop_tokens::DesktopPlatform::Mac)
+    let _ = root.fill().padding(view::Live::Is((40.0, 200.0, 0.0, 0.0))).box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(320.0)))
+      let _ = Select(holder, label=fn() { "Produce" }, options=fn() { many }, value=fn() { Some("v0") }, on_change=fn(_v) { () }, position=SelectPosition::Popper, open=open1)
+    })
+  }, w=400.0, h=400.0, dark=false, platform=0)
+  guard ui::view_tree() is Some(tree1) else { abort("no tree") }
+  tree1.keeps_away(Some((290.0, 9.0, 104.0, 36.0)), band=false)
+  desktop_audit::walk_on(t1, 10)
+  let (_, ty1, _, th1) = t1.get(view::Role::Button, label="Produce").rect
+  t1.click(view::Role::Button, label="Produce")
+  desktop_audit::walk_on(t1, 20)
+  let (_, ly1, _, lh1) = t1.get(view::Role::Listbox, label="Produce").rect
+  let list_h1 = lh1 - 2.0 * m.content_pad
+  debug_assert(ly1 >= ty1 + th1 - 0.5 || ly1 + lh1 <= ty1 + 0.5, "non-band card [\{ly1}, \{ly1 + lh1}] overlaps trigger [\{ty1}, \{ty1 + th1}]")
+  debug_assert(ly1 >= ty1 + th1 - 0.5, "expected non-band fallback card below trigger, got ly=\{ly1}")
+  debug_assert(test_support_near(list_h1, 4.0 * m.item_h, tol=0.5), "expected 4 whole rows (128pt), got \{list_h1}")
+  tree1.keeps_away(None)
+  t1.dispose()
+  // (b) 800x400 window, trigger (80, 200, 280, 32), non-band box (300, 9, 104, 36): horizontal shift clears the box,
+  //     so all 5 rows above remain unsqueezed
+  let preset2 = test_support_preset()
+  let open2 = signals::signal(false)
+  let t2 = ui::Tester::tree(fn(root : view::View) {
+    desktop_tokens::provide_suite(root, fn() { preset2.get() })
+    desktop_tokens::provide_platform(root, desktop_tokens::DesktopPlatform::Mac)
+    let _ = root.fill().padding(view::Live::Is((80.0, 200.0, 0.0, 0.0))).box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(280.0)))
+      let _ = Select(holder, label=fn() { "Produce" }, options=fn() { many }, value=fn() { Some("v0") }, on_change=fn(_v) { () }, position=SelectPosition::Popper, open=open2)
+    })
+  }, w=800.0, h=400.0, dark=false, platform=0)
+  guard ui::view_tree() is Some(tree2) else { abort("no tree") }
+  tree2.keeps_away(Some((300.0, 9.0, 104.0, 36.0)), band=false)
+  desktop_audit::walk_on(t2, 10)
+  let (_, ty2, _, th2) = t2.get(view::Role::Button, label="Produce").rect
+  t2.click(view::Role::Button, label="Produce")
+  desktop_audit::walk_on(t2, 20)
+  let (lx2, ly2, lw2, lh2) = t2.get(view::Role::Listbox, label="Produce").rect
+  let list_h2 = lh2 - 2.0 * m.content_pad
+  debug_assert(ly2 >= ty2 + th2 - 0.5 || ly2 + lh2 <= ty2 + 0.5, "shifted card [\{ly2}, \{ly2 + lh2}] overlaps trigger [\{ty2}, \{ty2 + th2}]")
+  debug_assert(lx2 + lw2 <= 300.0 + 0.5, "expected shifted card left of away box [300, 404], got [\{lx2}, \{lx2 + lw2}]")
+  debug_assert(test_support_near(list_h2, 5.0 * m.item_h, tol=0.5), "horizontal-shift case squeezed: expected 5 rows (160pt), got \{list_h2}")
+  tree2.keeps_away(None)
+  t2.dispose()
+}
+
+test "select: ItemAligned ignores safe-area deductions and keeps its full list and active option visible" {
+  let many : Array[SelectOption] = []
+  for i in 0..<20 {
+    many.push(SelectOption::new("v\{i}", "Option \{i}"))
+  }
+  let m = desktop_tokens::select_s2
+  let preset = test_support_preset()
+  let value : signals::Signal[Option[String]] = signals::signal(Some("v10"))
+  let open = signals::signal(false)
+  let t = ui::Tester::tree(fn(root : view::View) {
+    desktop_tokens::provide_suite(root, fn() { preset.get() })
+    desktop_tokens::provide_platform(root, desktop_tokens::DesktopPlatform::Mac)
+    let _ = root.fill().padding(view::Live::Is((100.0, 200.0, 0.0, 0.0))).box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(240.0)))
+      let _ = Select(holder, label=fn() { "Produce" }, options=fn() { many }, value=fn() { value.get() }, on_change=fn(v) { value.set(Some(v)) }, position=SelectPosition::ItemAligned, open~)
+    })
+  }, w=640.0, h=400.0, dark=false, platform=0)
+  desktop_audit::walk_on(t, 10)
+  t.click(view::Role::Button, label="Produce")
+  desktop_audit::walk_on(t, 20)
+  let full_h = t.get(view::Role::Listbox, label="Produce").rect.3 - 2.0 * m.content_pad
+  t.post(hostapi::system_channel, "{\"bars\":{\"top\":32,\"bottom\":100,\"left\":0,\"right\":0}}")
+  desktop_audit::walk_on(t, 20)
+  let (_, ly, _, lh) = t.get(view::Role::Listbox, label="Produce").rect
+  let after_h = lh - 2.0 * m.content_pad
+  debug_assert(test_support_near(after_h, full_h, tol=0.5), "ItemAligned squeezed by safe area: \{full_h} -> \{after_h}")
+  let active = t.get(view::Role::Option, label="Option 10").rect
+  debug_assert(active.1 >= ly - 0.5 && active.1 + active.3 <= ly + lh + 0.5, "ItemAligned active row left card after safe area change")
+  t.dispose()
+}
+
+test "select: popper refuses to open or closes when neither side has room, leaving no blank card or focus trap" {
+  let many : Array[SelectOption] = []
+  for i in 0..<10 {
+    many.push(SelectOption::new("v\{i}", "Option \{i}"))
+  }
+  let preset = test_support_preset()
+  let value : signals::Signal[Option[String]] = signals::signal(Some("v0"))
+  let open = signals::signal(false)
+  let t = ui::Tester::tree(fn(root : view::View) {
+    desktop_tokens::provide_suite(root, fn() { preset.get() })
+    desktop_tokens::provide_platform(root, desktop_tokens::DesktopPlatform::Mac)
+    let _ = root.fill().padding(view::Live::Is((100.0, 12.0, 0.0, 0.0))).box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(240.0)))
+      let _ = Select(holder, label=fn() { "Produce" }, options=fn() { many }, value=fn() { value.get() }, on_change=fn(v) { value.set(Some(v)) }, position=SelectPosition::Popper, open~)
+    })
+  }, w=640.0, h=56.0, dark=false, platform=0)
+  desktop_audit::walk_on(t, 10)
+  let (_, ty, _, th) = t.get(view::Role::Button, label="Produce").rect
+  debug_assert(test_support_near(ty, 12.0, tol=0.5) && test_support_near(th, 32.0, tol=0.5), "trigger [\{ty}, \{ty + th}] != [12, 44]")
+  t.click(view::Role::Button, label="Produce")
+  desktop_audit::walk_on(t, 20)
+  assert_true(!open.get())
+  assert_eq(t.all(view::Role::Listbox).length(), 0)
+  t.key(ui::key_code_down)
+  t.key(ui::key_code_enter)
+  desktop_audit::walk_on(t, 10)
+  assert_eq(value.get(), Some("v0"))
+  assert_true(!open.get())
+  assert_eq(t.all(view::Role::Listbox).length(), 0)
+  // (programmatic open in zero-room window also stays closed)
+  open.set(true)
+  desktop_audit::walk_on(t, 20)
+  assert_true(!open.get())
+  assert_eq(t.all(view::Role::Listbox).length(), 0)
+  // (resize from tall while open down to 56 closes instead of showing a blank overlapping card)
+  t.resize(640.0, 400.0)
+  desktop_audit::walk_on(t, 10)
+  open.set(true)
+  desktop_audit::walk_on(t, 20)
+  assert_eq(t.all(view::Role::Listbox).length(), 1)
+  t.resize(640.0, 56.0)
+  desktop_audit::walk_on(t, 20)
+  assert_true(!open.get())
+  assert_eq(t.all(view::Role::Listbox).length(), 0)
+  t.dispose()
+  // (controlled initial open=true before layout does not misfire in a normal window)
+  let open_init = signals::signal(true)
+  let t2 = select_test_radix(many, signals::signal(Some("v0")), open_init, at=(100.0, 100.0), position=SelectPosition::Popper)
+  desktop_audit::walk_on(t2, 20)
+  assert_true(open_init.get())
+  assert_eq(t2.all(view::Role::Listbox).length(), 1)
+  t2.dispose()
+}
+
+test "select: pressing End twice on detail rows taller than a single-row viewport keeps scroll stable" {
+  let many : Array[SelectOption] = []
+  for i in 0..<20 {
+    many.push(SelectOption::new("v\{i}", "Option \{i}", detail="Detail line \{i}"))
+  }
+  let value : signals::Signal[Option[String]] = signals::signal(Some("v0"))
+  let open = signals::signal(false)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.padding(view::Live::Is((100.0, 60.0, 0.0, 0.0))).box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(240.0)))
+      let _ = Select(holder, label=fn() { "Choice" }, options=fn() { many }, value=fn() { value.get() }, on_change=fn(v) { value.set(Some(v)) }, rows_shown=1, open~)
+    })
+  })
+  desktop_audit::walk_on(t, 10)
+  t.click(view::Role::Button, label="Choice")
+  desktop_audit::walk_on(t, 20)
+  t.key(ui::key_code_end)
+  desktop_audit::walk_on(t, 20)
+  let y1 = t.get(view::Role::Option, label="Option 19").rect.1
+  t.key(ui::key_code_end)
+  desktop_audit::walk_on(t, 20)
+  let y2 = t.get(view::Role::Option, label="Option 19").rect.1
+  debug_assert(test_support_near(y1, y2, tol=0.25), "End oscillated: y1=\{y1}, y2=\{y2}")
+  t.dispose()
+}
+
+test "select: pressing End twice on detail rows with rows_shown=3 and a disabled last option keeps scroll stable" {
+  let many : Array[SelectOption] = []
+  for i in 0..<20 {
+    many.push(SelectOption::new("v\{i}", "Option \{i}", detail="Detail line \{i}", disabled=i == 19))
+  }
+  let value : signals::Signal[Option[String]] = signals::signal(Some("v0"))
+  let open = signals::signal(false)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.padding(view::Live::Is((100.0, 60.0, 0.0, 0.0))).box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(240.0)))
+      let _ = Select(holder, label=fn() { "Choice" }, options=fn() { many }, value=fn() { value.get() }, on_change=fn(v) { value.set(Some(v)) }, rows_shown=3, open~)
+    })
+  })
+  desktop_audit::walk_on(t, 10)
+  t.click(view::Role::Button, label="Choice")
+  desktop_audit::walk_on(t, 20)
+  t.key(ui::key_code_end)
+  desktop_audit::walk_on(t, 20)
+  let y1 = t.get(view::Role::Option, label="Option 18").rect.1
+  t.key(ui::key_code_end)
+  desktop_audit::walk_on(t, 20)
+  let y2 = t.get(view::Role::Option, label="Option 18").rect.1
+  debug_assert(test_support_near(y1, y2, tol=0.25), "End oscillated on v18: y1=\{y1}, y2=\{y2}")
+  t.dispose()
+}
+
+test "select: S1 with rows_shown=3 and detail rows hides scroll arrows so End stays stable and Enter picks v18" {
+  let many : Array[SelectOption] = []
+  for i in 0..<20 {
+    many.push(SelectOption::new("v\{i}", "Option \{i}", detail="Detail line \{i}", disabled=i == 19))
+  }
+  let value : signals::Signal[Option[String]] = signals::signal(Some("v0"))
+  let open = signals::signal(false)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.padding(view::Live::Is((100.0, 60.0, 0.0, 0.0))).box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(240.0)))
+      let _ = Select(holder, label=fn() { "Choice" }, options=fn() { many }, value=fn() { value.get() }, on_change=fn(v) { value.set(Some(v)) }, size=SelectSize::S1, rows_shown=3, open~)
+    })
+  })
+  desktop_audit::walk_on(t, 10)
+  t.click(view::Role::Button, label="Choice")
+  desktop_audit::walk_on(t, 20)
+  let card = t.get(view::Role::Listbox, label="Choice").rect
+  t.key(ui::key_code_end)
+  desktop_audit::walk_on(t, 20)
+  let r1 = t.get(view::Role::Option, label="Option 18").rect
+  t.key(ui::key_code_end)
+  desktop_audit::walk_on(t, 20)
+  let r2 = t.get(view::Role::Option, label="Option 18").rect
+  debug_assert(test_support_near(r1.1, r2.1, tol=0.25), "S1 detail End oscillated: y1=\{r1.1}, y2=\{r2.1}")
+  assert_eq(t.all(view::Role::Button, label="Scroll up").length(), 0)
+  assert_eq(t.all(view::Role::Button, label="Scroll down").length(), 0)
+  debug_assert(r2.1 >= card.1 - 0.5 && r2.1 + r2.3 <= card.1 + card.3 + 0.5, "v18 outside card")
+  t.key(ui::key_code_enter)
+  desktop_audit::walk_on(t, 20)
+  assert_eq(value.get(), Some("v18"))
+  t.dispose()
+}
+
+test "select: PropertyList keeps explicit positive rows_shown and defaults to classic rows when omitted" {
+  let many : Array[SelectOption] = []
+  for i in 0..<20 {
+    many.push(SelectOption::new("v\{i}", "Option \{i}"))
+  }
+  let v1 : signals::Signal[Option[String]] = signals::signal(Some("v0"))
+  let v2 : signals::Signal[Option[String]] = signals::signal(Some("v0"))
+  let open1 = signals::signal(false)
+  let open2 = signals::signal(false)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.padding(view::Live::Is((40.0, 40.0, 0.0, 0.0))).box(fn(box : view::View) -> Unit {
+      let _ = box.fixed(420.0, 700.0)
+      let _ = PropertyList(box, label=fn() { "Props" }, children=fn(list) {
+        let _ = Field(list, label=fn() { "Three" }, children=fn(c) {
+          let _ = Select(c, options=fn() { many }, value=fn() { v1.get() }, on_change=fn(v) { v1.set(Some(v)) }, rows_shown=3, open=open1)
+        })
+        let _ = Field(list, label=fn() { "Default" }, children=fn(c) {
+          let _ = Select(c, options=fn() { many }, value=fn() { v2.get() }, on_change=fn(v) { v2.set(Some(v)) }, open=open2)
+        })
+      })
+    })
+  })
+  desktop_audit::walk_on(t, 10)
+  open1.set(true)
+  desktop_audit::walk_on(t, 20)
+  let card1 = t.get(view::Role::Listbox, label="Three").rect
+  let list_h1 = card1.3 - 2.0 * desktop_tokens::dropdown_pad
+  debug_assert(test_support_near(list_h1, 3.0 * desktop_tokens::dropdown_row_h, tol=0.5), "PropertyList rows_shown=3 got \{list_h1}")
+  open1.set(false)
+  open2.set(true)
+  desktop_audit::walk_on(t, 20)
+  let card2 = t.get(view::Role::Listbox, label="Default").rect
+  let list_h2 = card2.3 - 2.0 * desktop_tokens::dropdown_pad
+  debug_assert(test_support_near(list_h2, desktop_tokens::dropdown_rows_shown.to_double() * desktop_tokens::dropdown_row_h, tol=0.5), "PropertyList default rows got \{list_h2}")
+  t.dispose()
+}
+
+test "select: scrolling a closed popper trigger across a row-count boundary does not relayout the hidden list, and reopening clamps on the first frame" {
+  let many : Array[SelectOption] = []
+  for i in 0..<20 {
+    many.push(SelectOption::new("v\{i}", "Option \{i}"))
+  }
+  let m = desktop_tokens::select_s2
+  let sc = view::Scroll::list()
+  let value : signals::Signal[Option[String]] = signals::signal(Some("v0"))
+  let open = signals::signal(false)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.fixed(640.0, 400.0).scrolls(sc, fn(col : view::View) -> Unit {
+      let _ = col.width(view::Live::Is(Some(320.0)))
+      let _ = col.box(fn(spacer : view::View) -> Unit {
+        let _ = spacer.height(view::Live::Is(Some(184.0))).width(view::Live::Is(Some(10.0)))
+      })
+      let _ = col.box(fn(holder : view::View) -> Unit {
+        let _ = holder.width(view::Live::Is(Some(240.0)))
+        let _ = Select(holder, label=fn() { "Move" }, options=fn() { many }, value=fn() { value.get() }, on_change=fn(v) { value.set(Some(v)) }, position=SelectPosition::Popper, open~)
+      })
+      let _ = col.box(fn(foot : view::View) -> Unit {
+        let _ = foot.height(view::Live::Is(Some(600.0))).width(view::Live::Is(Some(10.0)))
+      })
+    })
+  })
+  t.resize(640.0, 400.0)
+  desktop_audit::walk_on(t, 10)
+  // (open once at the middle so the hidden card exists and is clamped, then close)
+  open.set(true)
+  desktop_audit::walk_on(t, 20)
+  let h_mid = t.get(view::Role::Listbox, label="Move").rect.3 - 2.0 * m.content_pad
+  open.set(false)
+  desktop_audit::walk_on(t, 20)
+  // (scroll trigger up near the top across the row-count boundary: no hidden-list layout occurs while closed)
+  let laid = test_support_laid_any(t, fn() { sc.put(184.0) }, 30)
+  assert_eq(test_support_most(laid), 0)
+  let (_, ty, _, th) = t.get(view::Role::Button, label="Move").rect
+  // (reopen: the full 10-row height is exact on the very first frame)
+  open.set(true)
+  let _ = t.frame(ms=16.0)
+  let (_, ly, _, lh) = t.get(view::Role::Listbox, label="Move").rect
+  let h_top = lh - 2.0 * m.content_pad
+  debug_assert(h_top > h_mid + m.item_h, "reopened popper did not update on first frame: h_mid=\{h_mid}, h_top=\{h_top}")
+  debug_assert(test_support_near(h_top, desktop_tokens::select_rows_shown.to_double() * m.item_h, tol=0.5), "reopened popper height=\{h_top} != full rows")
+  debug_assert(ly >= ty + th - 0.5 || ly + lh <= ty + 0.5, "reopened popper [\{ly}, \{ly + lh}] overlaps trigger [\{ty}, \{ty + th}]")
+  t.dispose()
+}
+
+test "select: popper uses unscaled layout width when validating a scaled trigger against a non-band kept-away box" {
+  let many : Array[SelectOption] = []
+  for i in 0..<20 {
+    many.push(SelectOption::new("v\{i}", "Option \{i}"))
+  }
+  let m = desktop_tokens::select_s2
+  let preset = test_support_preset()
+  let open = signals::signal(false)
+  let t = ui::Tester::tree(fn(root : view::View) {
+    desktop_tokens::provide_suite(root, fn() { preset.get() })
+    desktop_tokens::provide_platform(root, desktop_tokens::DesktopPlatform::Mac)
+    let _ = root.fill().padding(view::Live::Is((40.0, 200.0, 0.0, 0.0))).box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(320.0))).scale(view::Live::Is(0.8), about=view::Pivot::At(0.0, 0.0))
+      let _ = Select(holder, label=fn() { "Scaled" }, options=fn() { many }, value=fn() { Some("v0") }, on_change=fn(_v) { () }, position=SelectPosition::Popper, open~)
+    })
+  }, w=400.0, h=400.0, dark=false, platform=0)
+  guard ui::view_tree() is Some(tree) else { abort("no tree") }
+  tree.keeps_away(Some((290.0, 9.0, 104.0, 36.0)), band=false)
+  desktop_audit::walk_on(t, 10)
+  let (_, ty, _, th) = t.get(view::Role::Button, label="Scaled").rect
+  t.click(view::Role::Button, label="Scaled")
+  desktop_audit::walk_on(t, 20)
+  let (_, ly, _, lh) = t.get(view::Role::Listbox, label="Scaled").rect
+  let list_h = lh - 2.0 * m.content_pad
+  debug_assert(ly >= ty + th - 0.5 || ly + lh <= ty + 0.5, "scaled card [\{ly}, \{ly + lh}] overlaps trigger [\{ty}, \{ty + th}]")
+  debug_assert(ly >= ty + th - 0.5, "expected scaled fallback card below trigger, got ly=\{ly}")
+  debug_assert(test_support_near(list_h, 4.0 * m.item_h, tol=0.5), "expected 4 whole rows (128pt), got \{list_h}")
+  tree.keeps_away(None)
+  t.dispose()
+}
+
+test "select: open popper auto-closes when dynamic option widening drops its available height to zero" {
+  let short_opts : Array[SelectOption] = []
+  for i in 0..<20 {
+    short_opts.push(SelectOption::new("v\{i}", "Opt \{i}"))
+  }
+  let wide_opts : Array[SelectOption] = []
+  for i in 0..<20 {
+    if i == 19 {
+      wide_opts.push(SelectOption::new("v\{i}", "A very long option label that widens the popper card past the kept-away box"))
+    } else {
+      wide_opts.push(SelectOption::new("v\{i}", "Opt \{i}"))
+    }
+  }
+  let m = desktop_tokens::select_s2
+  let preset = test_support_preset()
+  let opts = signals::signal(short_opts)
+  let open = signals::signal(false)
+  let t = ui::Tester::tree(fn(root : view::View) {
+    desktop_tokens::provide_suite(root, fn() { preset.get() })
+    desktop_tokens::provide_platform(root, desktop_tokens::DesktopPlatform::Mac)
+    let _ = root.fill().padding(view::Live::Is((40.0, 60.0, 0.0, 0.0))).box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(240.0)))
+      let _ = Select(holder, label=fn() { "Grow" }, options=fn() { opts.get() }, value=fn() { Some("v0") }, on_change=fn(_v) { () }, position=SelectPosition::Popper, open~)
+    })
+  }, w=400.0, h=112.0, dark=false, platform=0)
+  guard ui::view_tree() is Some(tree) else { abort("no tree") }
+  tree.keeps_away(Some((290.0, 9.0, 104.0, 36.0)), band=false)
+  desktop_audit::walk_on(t, 10)
+  let (_, ty, _, th) = t.get(view::Role::Button, label="Grow").rect
+  t.click(view::Role::Button, label="Grow")
+  desktop_audit::walk_on(t, 20)
+  assert_true(open.get())
+  let (_, ly, _, lh) = t.get(view::Role::Listbox, label="Grow").rect
+  let list_h = lh - 2.0 * m.content_pad
+  debug_assert(ly + lh <= ty + 0.5, "expected initial card above trigger, got [\{ly}, \{ly + lh}] vs ty=\{ty}")
+  debug_assert(test_support_near(list_h, m.item_h, tol=0.5), "expected 1 row initially, got \{list_h}")
+  // (widening v19 pushes the card into the kept-away box with no room left below: auto-closes with no zero-height modal trap)
+  opts.set(wide_opts)
+  desktop_audit::walk_on(t, 20)
+  assert_true(!open.get())
+  assert_eq(t.all(view::Role::Listbox, label="Grow").length(), 0)
+  debug_assert(th > 0.0, "trigger lost height")
+  tree.keeps_away(None)
+  t.dispose()
+}
+
+test "select: removing the only detail option while open re-positions the active row clear of a newly appearing bottom arrow" {
+  let with_detail : Array[SelectOption] = []
+  let without_detail : Array[SelectOption] = []
+  for i in 0..<20 {
+    if i == 19 {
+      with_detail.push(SelectOption::new("v\{i}", "Option \{i}", detail="Extra line"))
+    } else {
+      with_detail.push(SelectOption::new("v\{i}", "Option \{i}"))
+    }
+    without_detail.push(SelectOption::new("v\{i}", "Option \{i}"))
+  }
+  let preset = test_support_preset()
+  let opts = signals::signal(with_detail)
+  let open = signals::signal(false)
+  let t = test_support_tester(preset, fn(p) {
+    let _ = p.fixed(360.0, 520.0).box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(240.0)))
+      let _ = Select(holder, label=fn() { "DetailCap" }, options=fn() { opts.get() }, value=fn() { Some("v2") }, on_change=fn(_v) { () }, size=SelectSize::S1, position=SelectPosition::Popper, rows_shown=3, open~)
+    })
+  })
+  desktop_audit::walk_on(t, 10)
+  open.set(true)
+  desktop_audit::walk_on(t, 20)
+  // (while v19 has a detail line, `cap` is 0 so no scroll arrows appear and v2 sits at the bottom row)
+  assert_eq(t.all(view::Role::Button, label="Scroll down").length(), 0)
+  // (removing v19's detail line flips `cap` from 0 to 24: v2 must be repositioned clear of the bottom arrow)
+  opts.set(without_detail)
+  desktop_audit::walk_on(t, 20)
+  let r_opt = t.get(view::Role::Option, label="Option 2").rect
+  let downs = t.all(view::Role::Button, label="Scroll down")
+  assert_eq(downs.length(), 1)
+  let r_down = downs[0].rect
+  debug_assert(r_opt.1 + r_opt.3 <= r_down.1 + 0.5, "active row v2 [\{r_opt.1}, \{r_opt.1 + r_opt.3}] covered by bottom arrow [\{r_down.1}, \{r_down.1 + r_down.3}]")
+  let ups = t.all(view::Role::Button, label="Scroll up")
+  if ups.length() > 0 {
+    let r_up = ups[0].rect
+    debug_assert(r_opt.1 >= r_up.1 + r_up.3 - 0.5, "active row v2 [\{r_opt.1}, \{r_opt.1 + r_opt.3}] covered by top arrow [\{r_up.1}, \{r_up.1 + r_up.3}]")
+  }
+  t.dispose()
+}
+
+test "select: restoring wide options after a transiently empty list auto-closes the popper, while fit options stay open" {
+  let short_opts : Array[SelectOption] = []
+  let wide_opts : Array[SelectOption] = []
+  for i in 0..<20 {
+    short_opts.push(SelectOption::new("v\{i}", "Opt \{i}"))
+    if i == 19 {
+      wide_opts.push(SelectOption::new("v\{i}", "A very long option label that widens the popper card past the kept-away box"))
+    } else {
+      wide_opts.push(SelectOption::new("v\{i}", "Opt \{i}"))
+    }
+  }
+  let preset = test_support_preset()
+  let opts = signals::signal(short_opts)
+  let open = signals::signal(false)
+  let t = ui::Tester::tree(fn(root : view::View) {
+    desktop_tokens::provide_suite(root, fn() { preset.get() })
+    desktop_tokens::provide_platform(root, desktop_tokens::DesktopPlatform::Mac)
+    let _ = root.fill().padding(view::Live::Is((40.0, 60.0, 0.0, 0.0))).box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(240.0)))
+      let _ = Select(holder, label=fn() { "EmptyThen" }, options=fn() { opts.get() }, value=fn() { Some("v0") }, on_change=fn(_v) { () }, position=SelectPosition::Popper, open~)
+    })
+  }, w=400.0, h=112.0, dark=false, platform=0)
+  guard ui::view_tree() is Some(tree) else { abort("no tree") }
+  tree.keeps_away(Some((290.0, 9.0, 104.0, 36.0)), band=false)
+  desktop_audit::walk_on(t, 10)
+  t.click(view::Role::Button, label="EmptyThen")
+  desktop_audit::walk_on(t, 20)
+  assert_true(open.get())
+  // (a) transiently empty -> fit options: stays open
+  opts.set([])
+  desktop_audit::walk_on(t, 20)
+  assert_true(open.get())
+  opts.set(short_opts)
+  desktop_audit::walk_on(t, 20)
+  assert_true(open.get())
+  assert_eq(t.all(view::Role::Listbox, label="EmptyThen").length(), 1)
+  // (b) transiently empty -> wide options (viewport 0 -> 0): closes cleanly
+  opts.set([])
+  desktop_audit::walk_on(t, 20)
+  assert_true(open.get())
+  opts.set(wide_opts)
+  desktop_audit::walk_on(t, 20)
+  assert_true(!open.get())
+  assert_eq(t.all(view::Role::Listbox, label="EmptyThen").length(), 0)
+  tree.keeps_away(None)
+  t.dispose()
+}
+
+test "select: widening only the option lead shrinks the popper and repositions the active row clear of the bottom arrow" {
+  let many : Array[SelectOption] = []
+  for i in 0..<20 {
+    many.push(SelectOption::new("v\{i}", "Opt \{i}"))
+  }
+  let m = desktop_tokens::select_s2
+  let preset = test_support_preset()
+  let lead_w = signals::signal(16.0)
+  let open = signals::signal(false)
+  let t = ui::Tester::tree(fn(root : view::View) {
+    desktop_tokens::provide_suite(root, fn() { preset.get() })
+    desktop_tokens::provide_platform(root, desktop_tokens::DesktopPlatform::Mac)
+    let _ = root.fill().padding(view::Live::Is((40.0, 200.0, 0.0, 0.0))).box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(240.0)))
+      let _ = Select(
+        holder,
+        label=fn() { "LeadGrow" },
+        options=fn() { many },
+        value=fn() { Some("v0") },
+        on_change=fn(_v) { () },
+        position=SelectPosition::Popper,
+        lead=fn(v, _x) { let _ = v.box(fn(b : view::View) -> Unit { let _ = b.width(view::Live::By(fn() { Some(lead_w.get()) })).height(view::Live::Is(Some(16.0))) }) },
+        open~,
+      )
+    })
+  }, w=400.0, h=400.0, dark=false, platform=0)
+  guard ui::view_tree() is Some(tree) else { abort("no tree") }
+  tree.keeps_away(Some((290.0, 9.0, 104.0, 36.0)), band=false)
+  desktop_audit::walk_on(t, 10)
+  t.click(view::Role::Button, label="LeadGrow")
+  desktop_audit::walk_on(t, 20)
+  let h_before = t.get(view::Role::Listbox, label="LeadGrow").rect.3 - 2.0 * m.content_pad
+  debug_assert(test_support_near(h_before, 5.0 * m.item_h, tol=0.5), "expected 5 rows (160pt) before lead grow, got \{h_before}")
+  t.key(ui::key_code_down)
+  t.key(ui::key_code_down)
+  t.key(ui::key_code_down)
+  desktop_audit::walk_on(t, 20)
+  // (widen only the lead from 16 -> 224 so the card drops from 5 rows above to 4 rows below without changing `rows`)
+  lead_w.set(224.0)
+  desktop_audit::walk_on(t, 20)
+  let h_after = t.get(view::Role::Listbox, label="LeadGrow").rect.3 - 2.0 * m.content_pad
+  debug_assert(test_support_near(h_after, 4.0 * m.item_h, tol=0.5), "expected 4 rows (128pt) after lead grow, got \{h_after}")
+  let r_opt = t.get(view::Role::Option, label="Opt 3").rect
+  let downs = t.all(view::Role::Button, label="Scroll down")
+  assert_eq(downs.length(), 1)
+  let r_down = downs[0].rect
+  debug_assert(r_opt.1 + r_opt.3 <= r_down.1 + 0.5, "active row v3 [\{r_opt.1}, \{r_opt.1 + r_opt.3}] covered by bottom arrow [\{r_down.1}, \{r_down.1 + r_down.3}]")
+  let ups = t.all(view::Role::Button, label="Scroll up")
+  if ups.length() > 0 {
+    let r_up = ups[0].rect
+    debug_assert(r_opt.1 >= r_up.1 + r_up.3 - 0.5, "active row v3 [\{r_opt.1}, \{r_opt.1 + r_opt.3}] covered by top arrow [\{r_up.1}, \{r_up.1 + r_up.3}]")
+  }
+  tree.keeps_away(None)
   t.dispose()
 }
