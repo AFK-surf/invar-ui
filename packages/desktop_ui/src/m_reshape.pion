@@ -1105,7 +1105,15 @@ fn m_reshape_stands(card : view::View, inside : Array[view::View], lines : Array
       let at = stood.reads(v)
       if m_reshape_near(at, tall) {
         let holds = stood.reads_in(v, at, tall)
-        if m_reshape_free(v) { stood.held.push(ReshapeHeld::{ v, at, holds }) }
+        if m_reshape_free(v) {
+          stood.held.push(ReshapeHeld::{
+            v,
+            at,
+            pad: m_reshape_laid_pad(v),
+            margin: m_reshape_laid_margin(v),
+            holds,
+          })
+        }
       }
     }
   }
@@ -1140,10 +1148,12 @@ fn m_reshape_stands(card : view::View, inside : Array[view::View], lines : Array
   }
 }
 
-///| A node beside a card, where it was last placed in the window, and what it holds.
+///| A node beside a card, where it was last placed in the window, its pre-act padding and margin, and what it holds.
 struct ReshapeHeld {
   v : view::View
   at : (Double, Double, Double, Double)
+  pad : (Double, Double, Double, Double)
+  margin : (Double, Double, Double, Double)
   holds : Array[ReshapeHeld]
 }
 
@@ -1172,7 +1182,13 @@ fn ReshapeStood::reads_in(self : ReshapeStood, v : view::View, at : (Double, Dou
     guard base_stood(k) else { continue }
     let at = self.reads(k)
     if m_reshape_near(at, tall) {
-      out.push(ReshapeHeld::{ v: k, at, holds: self.reads_in(k, at, tall) })
+      out.push(ReshapeHeld::{
+        v: k,
+        at,
+        pad: m_reshape_laid_pad(k),
+        margin: m_reshape_laid_margin(k),
+        holds: self.reads_in(k, at, tall),
+      })
     }
   }
   out
@@ -1192,24 +1208,588 @@ struct ReshapeBeside {
   by : (Double, Double)
 }
 
+///| Optional per-parent lookup index over `held.holds` built once when a parent has many siblings (e.g. a wide
+///| horizontal `Scroll::across()`), avoiding O(N^2) scans during probed traversal while staying allocation-free for
+///| small containers.
+fn m_reshape_held_index(held : Option[ReshapeHeld]) -> Option[Map[NodeKey, ReshapeHeld]] {
+  guard held is Some(h) && h.holds.length() > 8 else { return None }
+  let map : Map[NodeKey, ReshapeHeld] = Map::new()
+  for k in h.holds {
+    map.set(node_key(k.v), k)
+  }
+  Some(map)
+}
+
+///| Matching pre-act snapshot in `held.holds` for `v`, if `v` existed before the act.
+fn m_reshape_held_child(held : Option[ReshapeHeld], index : Option[Map[NodeKey, ReshapeHeld]], v : view::View) -> Option[ReshapeHeld] {
+  if index is Some(map) {
+    return map.get(node_key(v))
+  }
+  guard held is Some(h) else { return None }
+  for k in h.holds {
+    if k.v.id() == v.id() { return Some(k) }
+  }
+  None
+}
+
+///| Laid padding `(left, top, right, bottom)` of `v` from `Tree::laid_facts`.
+fn m_reshape_laid_pad(v : view::View) -> (Double, Double, Double, Double) {
+  match v.tree.laid_facts(v.id()) {
+    Some(f) => f.pad
+    None => (0.0, 0.0, 0.0, 0.0)
+  }
+}
+
+///| Laid margin `(left, top, right, bottom)` of `v` from `Tree::laid_facts`.
+fn m_reshape_laid_margin(v : view::View) -> (Double, Double, Double, Double) {
+  match v.tree.laid_facts(v.id()) {
+    Some(f) => f.margin
+    None => (0.0, 0.0, 0.0, 0.0)
+  }
+}
+
+///| Effective start and end insets (`pad + margin`) along `across` in reading direction `side` (`1.0` for RTL).
+fn m_reshape_box_insets(
+  pad : (Double, Double, Double, Double),
+  margin : (Double, Double, Double, Double),
+  across : Bool,
+  side : Double,
+) -> (Double, Double) {
+  if across {
+    if side > 0.5 {
+      (pad.2 + margin.2, pad.0 + margin.0)
+    } else {
+      (pad.0 + margin.0, pad.2 + margin.2)
+    }
+  } else {
+    (pad.1 + margin.1, pad.3 + margin.3)
+  }
+}
+
+///| Whether `v` is the scrollbar overlay of a scroller (is or directly holds a thumb node created by `View::scroll_bar`).
+fn m_reshape_is_bar_overlay(v : view::View) -> Bool {
+  if v.tree.is_thumb(v.id()) || v.tree.draws_thumb_at(v.id().at, v.id().gen) {
+    return true
+  }
+  for k in v.kids() {
+    if k.alive() && (v.tree.is_thumb(k.id()) || v.tree.draws_thumb_at(k.id().at, k.id().gen)) {
+      return true
+    }
+  }
+  false
+}
+
+///| Whether `v` currently has an active in-flight reshape way whose coordinate jumped between World A (`was_a`) and
+///| World P (`was_p`), making it unsafe to jump into World P without compounding stale offsets or snapping.
+fn m_reshape_inflight_conflicts(
+  v : view::View,
+  was_a : (Double, Double, Double, Double),
+  was_p : (Double, Double, Double, Double),
+  at : Double,
+) -> Bool {
+  guard m_reshape_node_peek(v) is Some(n) else { return false }
+  let active = fn(i : Int) { n.ways[i].goes_at(at) || n.ways[i].value_at(at) != 0.0 }
+  if (active(0) || active(2)) && m_reshape_apart(was_p.0, was_a.0) { return true }
+  if (active(1) || active(3)) && m_reshape_apart(was_p.1, was_a.1) { return true }
+  if active(4) && m_reshape_apart(was_p.2, was_a.2) { return true }
+  if active(5) && m_reshape_apart(was_p.3, was_a.3) { return true }
+  false
+}
+
+///| Whether any non-card descendant of `h` currently has an active in-flight reshape way at `at`.
+fn m_reshape_subtree_going(h : ReshapeHeld, ways : Map[NodeKey, Bool], at : Double) -> Bool {
+  for k in h.holds {
+    let v = k.v
+    guard v.alive() && !v.leaving_now() && !ways.contains(node_key(v)) else { continue }
+    if m_reshape_node_peek(v) is Some(n) && m_reshape_going(n, at) { return true }
+    if m_reshape_subtree_going(k, ways, at) { return true }
+  }
+  false
+}
+
+///| Scroll-axis metrics for a nested scroller probed at `p_was` (with pre-act snapshot `held` and final box `p_now`),
+///| shared between its `scroll_held` content box, its coverage check (`bares`), and scrollbar track reuse.
+struct ReshapeProbedScroll {
+  across : Bool
+  has_a : Bool
+  r_a : Double
+  l_a : Double
+  s_a : Double
+  r_p : Double
+  l_p : Double
+  s_p : Double
+  bares : Bool
+}
+
+///| Whether a nested scroller's probed box `p_was` stays within the closed World-A / World-B bounds on both axes and
+///| keeps stationary-length start/end edges pinned to World A.
+fn m_reshape_scroller_bounds_ok(
+  h_at : (Double, Double, Double, Double),
+  p_was : (Double, Double, Double, Double),
+  p_now : (Double, Double, Double, Double),
+  scroll_axis : Int,
+) -> Bool {
+  if !m_reshape_span_within(h_at.0, h_at.2, p_was.0, p_was.2, p_now.0, p_now.2) ||
+  !m_reshape_span_within(h_at.1, h_at.3, p_was.1, p_was.3, p_now.1, p_now.3) {
+    return false
+  }
+  let across = scroll_axis == 2
+  let (a_start, a_len, p_start, p_len, b_len) = if across {
+    (h_at.0, h_at.2, p_was.0, p_was.2, p_now.2)
+  } else {
+    (h_at.1, h_at.3, p_was.1, p_was.3, p_now.3)
+  }
+  if (m_reshape_apart(p_start, a_start) || m_reshape_apart(p_start + p_len, a_start + a_len)) && !m_reshape_apart(a_len, b_len) {
+    return false
+  }
+  true
+}
+
+///| Validates descendants carried rigidly by `(dx, dy)` when a probed container's own size matches World B, rejecting
+///| in-flight conflicts or nested scrollers whose carried viewport would escape `[A, B]` or snap its own size.
+fn m_reshape_rigid_subtree_ok(
+  held : ReshapeHeld,
+  dx : Double,
+  dy : Double,
+  ways : Map[NodeKey, Bool],
+  at : Double,
+) -> Bool {
+  for k in held.holds {
+    let v = k.v
+    guard v.alive() && !v.leaving_now() && !ways.contains(node_key(v)) else { continue }
+    let to = v.placed_window_now()
+    let c_was = (to.0 + dx, to.1 + dy, to.2, to.3)
+    if m_reshape_inflight_conflicts(v, k.at, c_was, at) {
+      return false
+    }
+    let scroll_axis = match v.tree.laid_facts(v.id()) {
+      Some(f) if f.scrolls == 1 || f.scrolls == 2 => f.scrolls
+      _ => 0
+    }
+    if scroll_axis != 0 {
+      if !m_reshape_scroller_bounds_ok(k.at, c_was, to, scroll_axis) {
+        return false
+      }
+      if m_reshape_apart(k.at.2, to.2) || m_reshape_apart(k.at.3, to.3) {
+        return false
+      }
+    }
+    if !m_reshape_rigid_subtree_ok(k, dx, dy, ways, at) {
+      return false
+    }
+  }
+  true
+}
+
+///| Whether probed interval `[p0, p0 + pl]` stays within the closed start, end, and span bounds of World A (`[a0, a0 + al]`)
+///| and World B (`[b0, b0 + bl]`).
+fn m_reshape_span_within(a0 : Double, al : Double, p0 : Double, pl : Double, b0 : Double, bl : Double) -> Bool {
+  let a1 = a0 + al
+  let p1 = p0 + pl
+  let b1 = b0 + bl
+  let lo0 = if a0 < b0 { a0 } else { b0 }
+  let hi0 = if a0 > b0 { a0 } else { b0 }
+  let lo1 = if a1 < b1 { a1 } else { b1 }
+  let hi1 = if a1 > b1 { a1 } else { b1 }
+  let lol = if al < bl { al } else { bl }
+  let hil = if al > bl { al } else { bl }
+  p0 >= lo0 - 0.5 && p0 <= hi0 + 0.5 && p1 >= lo1 - 0.5 && p1 <= hi1 + 0.5 && pl >= lol - 0.5 && pl <= hil + 0.5
+}
+
+///| Probed start box and scroll-axis metrics for a nested scroller's `scroll_held` child `v` inside the scroller's start
+///| viewport `p_was`: combines `p`'s probed size and cross-axis position with the scroller's projected scroll offset along
+///| `v`'s reading direction (accounting for both scroller padding and `scroll_held` margin via `m_reshape_box_insets`),
+///| pinned to the end when the scroller stayed at its end and otherwise clamped to `[0, max_p]` so viewport, content,
+///| bars, and siblings share one consistent start geometry with zero bare gaps or RTL jumps. Reports `bares = true` if
+///| observed scroll exceeds what the content box length can explain (overflowing `height_share`/`width_share` content),
+///| if effective insets or unclamped scroll shifted during the act, if the probed scroll offset `s_p` escapes the closed
+///| `[min(s_a, s_b), max(s_a, s_b)]` interval between World A and World B, or if probing would leave bare either end of
+///| either axis (scroll or cross, accounting for scroller padding and `scroll_held` margin) of an inner content viewport
+///| filled before or after the act.
+fn m_reshape_probed_scroll_box(
+  parent : view::View,
+  p_was : (Double, Double, Double, Double),
+  p_now : (Double, Double, Double, Double),
+  held : Option[ReshapeHeld],
+  v : view::View,
+  k_held : Option[ReshapeHeld],
+  p : view::ProbeKid,
+  to : (Double, Double, Double, Double),
+  across : Bool,
+) -> ((Double, Double, Double, Double), ReshapeProbedScroll) {
+  let side = signals::untracked(fn() { start_side(v) })
+  let dir = if across { 1.0 - 2.0 * side } else { 1.0 }
+  let b_pad = m_reshape_laid_pad(parent)
+  let b_margin = m_reshape_laid_margin(v)
+  let (b_start, b_end) = m_reshape_box_insets(b_pad, b_margin, across, side)
+  let (c_b_start, c_b_end) = m_reshape_box_insets(b_pad, b_margin, !across, side)
+  let (a_pad, a_margin) = match (held, k_held) {
+    (Some(h), Some(kh)) => (h.pad, kh.margin)
+    _ => (b_pad, b_margin)
+  }
+  let (a_start, a_end) = m_reshape_box_insets(a_pad, a_margin, across, side)
+  let (c_a_start, c_a_end) = m_reshape_box_insets(a_pad, a_margin, !across, side)
+  let u0_b = m_reshape_scrolled((0.0, 0.0, p_now.2, p_now.3), (p.now_x, p.now_y, p.now_w, p.now_h), across, side)
+  let u0_p = m_reshape_scrolled((0.0, 0.0, p_was.2, p_was.3), (p.x, p.y, p.w, p.h), across, side)
+  let from_b = m_reshape_scrolled(p_now, to, across, side)
+  let s_b = u0_b - from_b
+  let (r_p, l_p) = if across { (p_was.2, p.w) } else { (p_was.3, p.h) }
+  let (r_b, l_b) = if across { (p_now.2, to.2) } else { (p_now.3, to.3) }
+  let inner_p = r_p - b_start - b_end
+  let inner_b = r_b - b_start - b_end
+  let max_p_raw = if l_p > inner_p { l_p - inner_p } else { 0.0 }
+  let max_b = if l_b > inner_b { l_b - inner_b } else { 0.0 }
+  let (has_a, from_a, r_a, l_a, s_a, s_p, box_overflows) = match (held, k_held) {
+    (Some(h), Some(kh)) => {
+      let (r_a, l_a) = if across { (h.at.2, kh.at.2) } else { (h.at.3, kh.at.3) }
+      let inner_a = r_a - a_start - a_end
+      let max_a = if l_a > inner_a { l_a - inner_a } else { 0.0 }
+      let from_a = m_reshape_scrolled(h.at, kh.at, across, side)
+      let s_a = if l_a > inner_a + 0.5 || from_a < a_start { a_start - from_a } else { 0.0 }
+      let overflows = s_a > max_a + 0.5 || s_b > max_b + 0.5 || s_a < -0.5 || s_b < -0.5
+      let pinned_end = !overflows && (max_a > 0.5 || max_b > 0.5) && s_a >= max_a - 0.5 && s_b >= max_b - 0.5
+      let clamped_b = !overflows && s_a > s_b && s_b >= max_b - 0.5
+      let scroll_shifted = m_reshape_apart(s_a, s_b) && !pinned_end && !clamped_b
+      let s_p = if pinned_end {
+        max_p_raw
+      } else {
+        let clamped = if s_a > max_p_raw { max_p_raw } else { s_a }
+        if clamped < 0.0 { 0.0 } else { clamped }
+      }
+      let s_lo = if s_a < s_b { s_a } else { s_b }
+      let s_hi = if s_a > s_b { s_a } else { s_b }
+      let sp_escapes = s_p < s_lo - 0.5 || s_p > s_hi + 0.5
+      (true, from_a, r_a, l_a, s_a, s_p, overflows || scroll_shifted || sp_escapes)
+    }
+    _ => {
+      let overflows = s_b > max_b + 0.5 || s_b < -0.5
+      let s_p = if !overflows && max_b > 0.5 && s_b >= max_b - 0.5 {
+        max_p_raw
+      } else if s_b > max_p_raw {
+        max_p_raw
+      } else if s_b < 0.0 {
+        0.0
+      } else {
+        s_b
+      }
+      (false, from_b, r_b, l_b, s_b, s_p, overflows)
+    }
+  }
+  let from_p = u0_p - s_p
+  let scroll_start_bares = ((has_a && from_a <= a_start + 0.5) || from_b <= b_start + 0.5) && from_p > b_start + 0.5
+  let scroll_end_bares = ((has_a && from_a + l_a > r_a - a_end - 0.5) || from_b + l_b > r_b - b_end - 0.5) && from_p + l_p < r_p - b_end - 0.5
+  let c_u0_b = m_reshape_scrolled((0.0, 0.0, p_now.2, p_now.3), (p.now_x, p.now_y, p.now_w, p.now_h), !across, side)
+  let c_u0_p = m_reshape_scrolled((0.0, 0.0, p_was.2, p_was.3), (p.x, p.y, p.w, p.h), !across, side)
+  let (c_r_p, c_l_p) = if across { (p_was.3, p.h) } else { (p_was.2, p.w) }
+  let (c_r_b, c_l_b) = if across { (p_now.3, to.3) } else { (p_now.2, to.2) }
+  let (c_from_a_ok, c_from_a, c_filled_a) = match (held, k_held) {
+    (Some(h), Some(kh)) => {
+      let ca = m_reshape_scrolled(h.at, kh.at, !across, side)
+      let (cra, cla) = if across { (h.at.3, kh.at.3) } else { (h.at.2, kh.at.2) }
+      (true, ca, ca + cla > cra - c_a_end - 0.5)
+    }
+    _ => (false, 0.0, false)
+  }
+  let c_filled_b = c_u0_b + c_l_b > c_r_b - c_b_end - 0.5
+  let c_start_bares = ((c_from_a_ok && c_from_a <= c_a_start + 0.5) || c_u0_b <= c_b_start + 0.5) && c_u0_p > c_b_start + 0.5
+  let c_end_bares = (c_filled_a || c_filled_b) && c_u0_p + c_l_p < c_r_p - c_b_end - 0.5
+  let inset_shifted = has_a && (
+    m_reshape_apart(a_start, b_start) ||
+    m_reshape_apart(a_end, b_end) ||
+    m_reshape_apart(c_a_start, c_b_start) ||
+    m_reshape_apart(c_a_end, c_b_end)
+  )
+  let start_shifted = has_a && s_a <= 0.5 && s_b <= 0.5 && u0_b <= b_start + 0.5 && m_reshape_apart(from_a, from_p)
+  let c_start_shifted = c_from_a_ok && c_u0_b <= c_b_start + 0.5 && m_reshape_apart(c_from_a, c_u0_p)
+  let bares = box_overflows || inset_shifted || start_shifted || c_start_shifted || scroll_start_bares || scroll_end_bares || c_start_bares || c_end_bares
+  let base_x = to.0 + (p_was.0 - p_now.0) + (p.x - p.now_x)
+  let base_y = to.1 + (p_was.1 - p_now.1) + (p.y - p.now_y)
+  let delta = -dir * (s_p - s_b)
+  let c_was = if across { (base_x + delta, base_y, p.w, p.h) } else { (base_x, base_y + delta, p.w, p.h) }
+  (c_was, ReshapeProbedScroll::{ across, has_a, r_a, l_a, s_a, r_p, l_p, s_p, bares })
+}
+
+///| Reuses the exact World-A laid-out scrollbar thumb and ink geometry when the nested scroller's probed scroll-axis
+///| viewport, content length, scroll offset, and overlay track match World A (preserving arbitrary `bar_clear`,
+///| `bar_extra`, `least`, `inset`, and padding with zero algebraic inversion). Returns `false` if the probed track
+///| differs from World A, letting the caller abort the probe atomically into a coherent World-A -> World-B trajectory.
+fn m_reshape_probed_bar_reuse(
+  parent : view::View,
+  over_held : ReshapeHeld,
+  over_was : (Double, Double, Double, Double),
+  over_now : (Double, Double, Double, Double),
+  over_by : (Double, Double),
+  sc : ReshapeProbedScroll,
+  at : Double,
+  ways : Map[NodeKey, Bool],
+  out : Array[ReshapeBeside],
+) -> Bool {
+  guard sc.has_a && !m_reshape_apart(sc.r_p, sc.r_a) && !m_reshape_apart(sc.l_p, sc.l_a) && !m_reshape_apart(sc.s_p, sc.s_a) else {
+    return false
+  }
+  let side = signals::untracked(fn() { start_side(parent) })
+  let same_over = if sc.across {
+    !m_reshape_apart(over_was.2, over_held.at.2) &&
+    !m_reshape_apart(
+      if side > 0.5 { over_was.0 + over_was.2 } else { over_was.0 },
+      if side > 0.5 { over_held.at.0 + over_held.at.2 } else { over_held.at.0 },
+    )
+  } else {
+    !m_reshape_apart(over_was.3, over_held.at.3) &&
+    !m_reshape_apart(over_was.1, over_held.at.1)
+  }
+  guard same_over else { return false }
+  let place = fn(was_a : (Double, Double, Double, Double), now_b : (Double, Double, Double, Double)) -> (Double, Double, Double, Double) {
+    if sc.across {
+      let x = if side > 0.5 {
+        over_was.0 + over_was.2 - (over_held.at.0 + over_held.at.2 - was_a.0)
+      } else {
+        over_was.0 + (was_a.0 - over_held.at.0)
+      }
+      let y = over_was.1 + over_was.3 - (over_now.1 + over_now.3 - now_b.1)
+      (x, y, was_a.2, now_b.3)
+    } else {
+      let x = if side > 0.5 {
+        over_was.0 + (now_b.0 - over_now.0)
+      } else {
+        over_was.0 + over_was.2 - (over_now.0 + over_now.2 - now_b.0)
+      }
+      let y = over_was.1 + (was_a.1 - over_held.at.1)
+      (x, y, now_b.2, was_a.3)
+    }
+  }
+  for tk in over_held.holds {
+    let tv = tk.v
+    guard tv.alive() && !tv.leaving_now() && !ways.contains(node_key(tv)) else { continue }
+    let tto = tv.placed_window_now()
+    let t_was = place(tk.at, tto)
+    if m_reshape_inflight_conflicts(tv, tk.at, t_was, at) { return false }
+    let child_by = if motion_placed(tv) {
+      over_by
+    } else {
+      let off = m_reshape_off(tv, t_was, tto)
+      out.push(ReshapeBeside::{ v: tv, was: (t_was.2, t_was.3), now: (tto.2, tto.3), off, by: over_by })
+      off
+    }
+    for ik in tk.holds {
+      let iv = ik.v
+      guard iv.alive() && !iv.leaving_now() && !ways.contains(node_key(iv)) && !motion_placed(iv) else { continue }
+      let ito = iv.placed_window_now()
+      let i_was = place(ik.at, ito)
+      if m_reshape_inflight_conflicts(iv, ik.at, i_was, at) { return false }
+      let off = m_reshape_off(iv, i_was, ito)
+      out.push(ReshapeBeside::{ v: iv, was: (i_was.2, i_was.3), now: (ito.2, ito.3), off, by: child_by })
+    }
+  }
+  true
+}
+
+///| What `parent` (inside a scroll-held container whose viewport resized along its scroll axis) holds, probed read-only
+///| from the layout engine at `p_was` so every flex constraint (`min`/`max`, freeze & redistribute, `RowReverse`,
+///| padding, gaps) and nested scroller shares one consistent start geometry from `p_was` to `p_now`. Returns `false`
+///| if any nested scroller inside would bare what it filled before or after the act, push its viewport outside `[A, B]`,
+///| alter a scrollbar track relative to World A, or conflict with an active in-flight way, letting the caller abort the
+///| probe atomically and fall back to a single coherent World-A -> World-B trajectory.
+fn m_reshape_inwards_probed(
+  parent : view::View,
+  held : Option[ReshapeHeld],
+  p_was : (Double, Double, Double, Double),
+  p_now : (Double, Double, Double, Double),
+  cb_w : Double,
+  cb_h : Double,
+  p_by : (Double, Double),
+  tall : Double,
+  at : Double,
+  ways : Map[NodeKey, Bool],
+  out : Array[ReshapeBeside],
+) -> Bool {
+  guard p_was.2 > 0.0 && p_was.3 > 0.0 && !m_reshape_listed(parent) else { return true }
+  if held is Some(h) && m_reshape_inflight_conflicts(parent, h.at, p_was, at) {
+    return false
+  }
+  let scroll_axis = match parent.tree.laid_facts(parent.id()) {
+    Some(f) if f.scrolls == 1 || f.scrolls == 2 => f.scrolls
+    _ => 0
+  }
+  if scroll_axis != 0 && held is Some(h) {
+    if !m_reshape_scroller_bounds_ok(h.at, p_was, p_now, scroll_axis) {
+      return false
+    }
+  }
+  if !(m_reshape_apart(p_was.2, p_now.2) || m_reshape_apart(p_was.3, p_now.3)) {
+    if held is Some(h) {
+      if scroll_axis != 0 && (m_reshape_apart(h.at.2, p_now.2) || m_reshape_apart(h.at.3, p_now.3)) {
+        return false
+      }
+      if (m_reshape_apart(h.at.2, p_now.2) || m_reshape_apart(h.at.3, p_now.3) || m_reshape_apart(h.at.0, p_was.0) || m_reshape_apart(h.at.1, p_was.1)) && m_reshape_subtree_going(h, ways, at) {
+        return false
+      }
+      if !m_reshape_rigid_subtree_ok(h, p_was.0 - p_now.0, p_was.1 - p_now.1, ways, at) {
+        return false
+      }
+    }
+    return true
+  }
+  let probed = parent.tree.probe_kids_at(parent.id(), p_was.2, p_was.3, cb_w=cb_w, cb_h=cb_h)
+  let held_idx = m_reshape_held_index(held)
+  let mut sc_info : Option[ReshapeProbedScroll] = None
+  if scroll_axis != 0 {
+    for p in probed {
+      let v = p.view
+      guard v.alive() && !v.leaving_now() && base_stood(v) && v.tree.is_scroll_held(v.id()) else { continue }
+      let to = v.placed_window_now()
+      let (_, sc) = m_reshape_probed_scroll_box(parent, p_was, p_now, held, v, m_reshape_held_child(held, held_idx, v), p, to, scroll_axis == 2)
+      if sc.bares {
+        return false
+      }
+      sc_info = Some(sc)
+      break
+    }
+  }
+  for p in probed {
+    let v = p.view
+    guard v.alive() && !v.leaving_now() && base_stood(v) && !ways.contains(node_key(v)) else { continue }
+    let to = v.placed_window_now()
+    let k_held = m_reshape_held_child(held, held_idx, v)
+    let is_held_content = scroll_axis != 0 && v.tree.is_scroll_held(v.id())
+    let is_bar = scroll_axis != 0 && !is_held_content && m_reshape_is_bar_overlay(v)
+    let c_was = if is_held_content {
+      let (box, sc) = m_reshape_probed_scroll_box(parent, p_was, p_now, held, v, k_held, p, to, scroll_axis == 2)
+      if sc.bares {
+        return false
+      }
+      box
+    } else {
+      (to.0 + (p_was.0 - p_now.0) + (p.x - p.now_x), to.1 + (p_was.1 - p_now.1) + (p.y - p.now_y), p.w, p.h)
+    }
+    if k_held is Some(kh) && m_reshape_inflight_conflicts(v, kh.at, c_was, at) {
+      return false
+    }
+    guard m_reshape_near(c_was, tall) || m_reshape_near(to, tall) else { continue }
+    let child_by = if motion_placed(v) {
+      p_by
+    } else {
+      let off = m_reshape_off(v, c_was, to)
+      out.push(ReshapeBeside::{ v, was: (p.w, p.h), now: (to.2, to.3), off, by: p_by })
+      off
+    }
+    if is_bar {
+      guard k_held is Some(oh) && sc_info is Some(sc) && m_reshape_probed_bar_reuse(parent, oh, c_was, to, child_by, sc, at, ways, out) else {
+        return false
+      }
+      continue
+    }
+    if !m_reshape_inwards_probed(v, k_held, c_was, to, p.cb_w, p.cb_h, child_by, tall, at, ways, out) {
+      return false
+    }
+  }
+  true
+}
+
+///| How far past the start of `o`, a scroller, the start of what it scrolls, `b`, stands, the way it scrolls (`side`: 1 where
+///| lines start at the right).
+fn m_reshape_scrolled(o : (Double, Double, Double, Double), b : (Double, Double, Double, Double), across : Bool, side : Double) -> Double {
+  if across { (1.0 - 2.0 * side) * (b.0 - o.0 + side * (b.2 - o.2)) } else { b.1 - o.1 }
+}
+
+///| What this scroller, laid out at `now`, scrolls (`k`, laid out at `to`), as it would be in the scroller's old room
+///| `self.at`, where the scroller itself is at rest, the change made what it scrolls another size by itself and left the
+///| scroll where it was: it is there at once then, and goes only as the room does. `None`: it goes from where it stood,
+///| as any other does. So does one still in-flight, one whose room alone changes, one whose scroll the change carries (a
+///| page at its end, a chat at its newest), and one that would leave bare either axis (scroll or cross, accounting for
+///| padding) of what it filled of that room.
+fn ReshapeHeld::scrolls_anew(
+  self : ReshapeHeld,
+  now : (Double, Double, Double, Double),
+  k : ReshapeHeld,
+  to : (Double, Double, Double, Double),
+  at : Double,
+) -> Option[view::ProbeKid] {
+  if m_reshape_node_peek(self.v) is Some(n) && m_reshape_going(n, at) {
+    return None
+  }
+  guard self.v.tree.laid_facts(self.v.id()) is Some(f) else { return None }
+  let across = f.scrolls == 2
+  guard (f.scrolls == 1 && m_reshape_apart(self.at.3, now.3) && !m_reshape_apart(self.at.2, now.2)) || (across && m_reshape_apart(self.at.2, now.2) && !m_reshape_apart(self.at.3, now.3)) else { return None }
+  let side = signals::untracked(fn() { start_side(k.v) })
+  let from = m_reshape_scrolled(self.at, k.at, across, side)
+  guard !m_reshape_apart(from, m_reshape_scrolled(now, to, across, side)) else { return None }
+  let b_pad = m_reshape_laid_pad(self.v)
+  let b_margin = m_reshape_laid_margin(k.v)
+  let (a_start, a_end) = m_reshape_box_insets(self.pad, k.margin, across, side)
+  let (b_start, b_end) = m_reshape_box_insets(b_pad, b_margin, across, side)
+  let (c_a_start, c_a_end) = m_reshape_box_insets(self.pad, k.margin, !across, side)
+  let (c_b_start, c_b_end) = m_reshape_box_insets(b_pad, b_margin, !across, side)
+  if m_reshape_apart(a_start, b_start) ||
+  m_reshape_apart(a_end, b_end) ||
+  m_reshape_apart(c_a_start, c_b_start) ||
+  m_reshape_apart(c_a_end, c_b_end) {
+    return None
+  }
+  let (room, long) = if across { (self.at.2, k.at.2) } else { (self.at.3, k.at.3) }
+  let (room_b, long_b) = if across { (now.2, to.2) } else { (now.3, to.3) }
+  let c_from_a = m_reshape_scrolled(self.at, k.at, !across, side)
+  let c_from_b = m_reshape_scrolled(now, to, !across, side)
+  let (c_room_a, c_long_a) = if across { (self.at.3, k.at.3) } else { (self.at.2, k.at.2) }
+  let (c_room_b, c_long_b) = if across { (now.3, to.3) } else { (now.2, to.2) }
+  let c_filled_a = c_from_a + c_long_a > c_room_a - c_a_end - 0.5
+  let c_filled_b = c_from_b + c_long_b > c_room_b - c_b_end - 0.5
+  for p in self.v.tree.probe_kids_at(self.v.id(), self.at.2, self.at.3) {
+    if p.view.id() == k.v.id() {
+      let anew = if across { p.w } else { p.h }
+      let u0_b = m_reshape_scrolled((0.0, 0.0, now.2, now.3), (p.now_x, p.now_y, p.now_w, p.now_h), across, side)
+      let u0_p = m_reshape_scrolled((0.0, 0.0, self.at.2, self.at.3), (p.x, p.y, p.w, p.h), across, side)
+      let from_p = from + (u0_p - u0_b)
+      let filled_a = from + long > room - a_end - 0.5
+      let filled_b = from + long_b > room_b - b_end - 0.5
+      let s_start_bares = (from <= a_start + 0.5 || from <= b_start + 0.5) && from_p > b_start + 0.5
+      let s_end_bares = (filled_a || filled_b) && from_p + anew < room - b_end - 0.5
+      let c_u0_p = m_reshape_scrolled((0.0, 0.0, self.at.2, self.at.3), (p.x, p.y, p.w, p.h), !across, side)
+      let c_anew = if across { p.h } else { p.w }
+      let c_start_bares = (c_from_a <= c_a_start + 0.5 || c_from_b <= c_b_start + 0.5) && c_u0_p > c_b_start + 0.5
+      let c_end_bares = (c_filled_a || c_filled_b) && c_u0_p + c_anew < c_room_a - c_b_end - 0.5
+      let c_start_shifted = c_from_b <= c_b_start + 0.5 && m_reshape_apart(c_from_a, c_u0_p)
+      let bares = s_start_bares || s_end_bares || c_start_bares || c_end_bares || c_start_shifted
+      return if !bares && (m_reshape_apart(p.w, k.at.2) || m_reshape_apart(p.h, k.at.3)) { Some(p) } else { None }
+    }
+  }
+  None
+}
+
 ///| What `held` holds that goes for the act though it stands beside its cards, into `out`, `by` how far that goes itself: as it
 ///| is laid out another size than it stood, each it holds goes from where it was drawn to its own place, and so on inwards
 ///| from each whose size is another too. What is as big as it was takes what it holds with it; a card of the act, and what
-///| holds one (`ways`), are gone through for themselves.
-fn ReshapeHeld::inwards(self : ReshapeHeld, now : (Double, Double, Double, Double), by : (Double, Double), ways : Map[NodeKey, Bool], out : Array[ReshapeBeside]) -> Unit {
+///| holds one (`ways`), are gone through for themselves; what a scroller scrolls may be there at once (`scrolls_anew`).
+fn ReshapeHeld::inwards(self : ReshapeHeld, now : (Double, Double, Double, Double), by : (Double, Double), at : Double, ways : Map[NodeKey, Bool], out : Array[ReshapeBeside]) -> Unit {
   guard m_reshape_apart(self.at.2, now.2) || m_reshape_apart(self.at.3, now.3) else { return }
   for k in self.holds {
     let v = k.v
     guard v.alive() && !v.leaving_now() && !ways.contains(node_key(v)) else { continue }
     let to = v.placed_window_now()
+    if v.tree.is_scroll_held(v.id()) && self.scrolls_anew(now, k, to, at) is Some(p) {
+      let k_was = (to.0 + (self.at.0 - now.0) + (p.x - p.now_x), to.1 + (self.at.1 - now.1) + (p.y - p.now_y), p.w, p.h)
+      let (_, _, _, tall) = v.tree.root().placed_window_now()
+      let probed_out : Array[ReshapeBeside] = []
+      let child_by = if motion_placed(v) {
+        by
+      } else {
+        let off = m_reshape_off(v, k_was, to)
+        probed_out.push(ReshapeBeside::{ v, was: (p.w, p.h), now: (to.2, to.3), off, by })
+        off
+      }
+      if m_reshape_inwards_probed(v, Some(k), k_was, to, p.cb_w, p.cb_h, child_by, tall, at, ways, probed_out) {
+        for item in probed_out { out.push(item) }
+        continue
+      }
+    }
     // (placed by a motion of its own: left be, and what it holds goes past what holds them both)
     if motion_placed(v) {
-      k.inwards(to, by, ways, out)
+      k.inwards(to, by, at, ways, out)
       continue
     }
     let off = m_reshape_off(v, k.at, to)
     out.push(ReshapeBeside::{ v, was: (k.at.2, k.at.3), now: (to.2, to.3), off, by })
-    k.inwards(to, off, ways, out)
+    k.inwards(to, off, at, ways, out)
   }
 }
 
@@ -1597,7 +2177,7 @@ fn ReshapeAct::goes(self : ReshapeAct, cards : Array[ReshapeCard], stood : Resha
   for beside in stood.held {
     let k = node_key(beside.v)
     if !ways.contains(k) && went.get(k) is Some(by) {
-      beside.inwards(beside.v.placed_window_now(), by, ways, within)
+      beside.inwards(beside.v.placed_window_now(), by, at, ways, within)
     }
   }
   for v in nodes {

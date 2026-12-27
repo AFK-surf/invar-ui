@@ -1573,3 +1573,2581 @@ test "reshape: disposing a window clears its act and nodes without resurrecting 
   debug_assert(act.sent.length() == 0, "sent leaked on dispose: \{act.sent.length()}")
   debug_assert(m_reshape_act_peek(c2) is None, "peek must return None after dispose")
 }
+
+///|
+test "m_reshape: scroll-axis resize beside a reshaping card does not glide unrelated content mutations inside the scroll container" {
+  let flip = signals::signal(false)
+  let top_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let sib_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let card_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(root) {
+      let _ = root.fill()
+      let _ = ui::scroll_box(root.fill(), scroll=view::Scroll::plain(), fn(sc : view::View) -> Unit {
+        top_ref.v = Some(sc.box(fn(a) {
+          let _ = a.fills_across(true).height(view::Live::By(fn() { Some(if flip.get() { 140.0 } else { 60.0 }) }))
+        }))
+        sib_ref.v = Some(sc.box(fn(b) {
+          let _ = b.fills_across(true).height(40.0)
+          let _ = Label(b, text=fn() { "Sibling" })
+        }))
+      })
+      card_ref.v = Some(root.box(fn(c) {
+        let _ = c.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if flip.get() { 140.0 } else { 40.0 }) }))
+        reshape_turns(c, fn() { flip.get() })
+      }))
+    })
+  }, w=480.0)
+  desktop_audit::walk_on(t, 4)
+  let card_y0 = test_support_drawn(t, test_support_node(card_ref)).y
+  let sib_y0 = test_support_drawn(t, test_support_node(sib_ref)).y
+  view::transition(fn() { flip.set(true) })
+  let mut card_mid = false
+  for _f in 0..<12 {
+    if t.frame_as_host() {
+      let a = test_support_drawn(t, test_support_node(top_ref))
+      let b = test_support_drawn(t, test_support_node(sib_ref))
+      let c = test_support_drawn(t, test_support_node(card_ref))
+      // Sibling must never be pulled upward over the mutated top panel by the scroller's viewport shrink.
+      debug_assert(
+        b.y >= a.y + a.h - 0.5,
+        "scroll-held sibling overlapped mutated panel: a=(\{a.y}, h=\{a.h}) b.y=\{b.y}",
+      )
+      if c.y < card_y0 - 2.0 && c.y > card_y0 - 98.0 {
+        card_mid = true
+      }
+    }
+  }
+  desktop_audit::walk_on(t, 60)
+  debug_assert(card_mid, "expected reshaping card to glide between pre-act and settled y")
+  let sib_y1 = test_support_drawn(t, test_support_node(sib_ref)).y
+  debug_assert(test_support_near(sib_y1, sib_y0 + 80.0, tol=1.0), "expected sibling settled at +80, got \{sib_y1} vs \{sib_y0}")
+  t.dispose()
+}
+
+///|
+test "m_reshape: scroll-axis resize probes flex constraints inside a min-height scroll container and skips newly mounted children" {
+  let flip = signals::signal(false)
+  let footer_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let born_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(root) {
+      let _ = root.fill()
+      let _ = ui::scroll_box(root.fill(), scroll=view::Scroll::plain(), fn(sc : view::View) -> Unit {
+        let _ = sc.min_height_share(1.0)
+        let _ = sc.box(fn(sp) { let _ = sp.grow(1.0).min_height(20.0) })
+        sc.show(fn() { flip.get() }, fn(v) {
+          born_ref.v = Some(v.box(fn(n) {
+            let _ = n.fills_across(true).height(24.0)
+            let _ = Label(n, text=fn() { "Fresh" })
+          }))
+        })
+        footer_ref.v = Some(sc.box(fn(ft) {
+          let _ = ft.fills_across(true).height(36.0)
+          let _ = Label(ft, text=fn() { "Footer" })
+        }))
+      })
+      let _ = root.box(fn(c) {
+        let _ = c.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if flip.get() { 140.0 } else { 40.0 }) }))
+        reshape_turns(c, fn() { flip.get() })
+      })
+    })
+  }, w=480.0)
+  desktop_audit::walk_on(t, 4)
+  let y0 = test_support_drawn(t, test_support_node(footer_ref)).y
+  let (_, ys) = m_reshape_test_frames(
+    t,
+    fn() { view::transition(fn() { flip.set(true) }) },
+    fn() { test_support_drawn(t, test_support_node(footer_ref)).y },
+  )
+  let y1 = ys[ys.length() - 1]
+  debug_assert(
+    m_reshape_test_went(ys, y0),
+    "expected flex-constrained footer inside scroll container to glide smoothly from \{y0}: f0=\{ys[0]} f1=\{ys[1]} end=\{y1}",
+  )
+  debug_assert(test_support_near(y1, y0 - 100.0, tol=1.0), "expected footer to settle 100pt higher: \{y0} -> \{y1}")
+  for y in ys {
+    debug_assert(y <= y0 + 0.5 && y >= y1 - 0.5, "footer glided outside [\{y1}, \{y0}]: \{y}")
+  }
+  guard born_ref.v is Some(born) else { abort("expected newly mounted child") }
+  debug_assert(born.alive(), "newly mounted child should be live")
+  debug_assert(m_reshape_node_peek(born) is None, "newly mounted child inside probed scroller must not receive a reshape node")
+  t.dispose()
+}
+
+///|
+test "m_reshape: card expanding above a min-height scroll container keeps a bottom-pinned footer stationary on every frame" {
+  let flip = signals::signal(false)
+  let footer_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(root) {
+      let _ = root.fill()
+      let _ = root.box(fn(c) {
+        let _ = c.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if flip.get() { 140.0 } else { 40.0 }) }))
+        reshape_turns(c, fn() { flip.get() })
+      })
+      let _ = ui::scroll_box(root.fill(), scroll=view::Scroll::plain(), fn(sc : view::View) -> Unit {
+        let _ = sc.min_height_share(1.0)
+        let _ = sc.box(fn(sp) { let _ = sp.grow(1.0).min_height(20.0) })
+        footer_ref.v = Some(sc.box(fn(ft) {
+          let _ = ft.fills_across(true).height(36.0)
+          let _ = Label(ft, text=fn() { "Footer" })
+        }))
+      })
+    })
+  }, w=480.0)
+  desktop_audit::walk_on(t, 4)
+  let y0 = test_support_drawn(t, test_support_node(footer_ref)).y
+  let (_, ys) = m_reshape_test_frames(
+    t,
+    fn() { view::transition(fn() { flip.set(true) }) },
+    fn() { test_support_drawn(t, test_support_node(footer_ref)).y },
+  )
+  for y in ys {
+    debug_assert(test_support_near(y, y0, tol=0.5), "bottom-pinned footer drifted while card above expanded: y0=\{y0} y=\{y}")
+  }
+  t.dispose()
+}
+
+///|
+test "m_reshape: horizontal scroll-axis resize does not glide unrelated horizontal content mutations" {
+  let flip = signals::signal(false)
+  let left_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let sib_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(root) {
+      let _ = root.fill().row(true)
+      let _ = ui::scroll_box(root.fill(), scroll=view::Scroll::across(), fn(sc : view::View) -> Unit {
+        let _ = sc.row(true)
+        left_ref.v = Some(sc.box(fn(a) {
+          let _ = a.shrink(0.0).height(40.0).width(view::Live::By(fn() { Some(if flip.get() { 160.0 } else { 80.0 }) }))
+        }))
+        sib_ref.v = Some(sc.box(fn(b) {
+          let _ = b.shrink(0.0).height(40.0).width(60.0)
+          let _ = Label(b, text=fn() { "Right" })
+        }))
+      })
+      let _ = root.box(fn(c) {
+        let _ = c.shrink(0.0).height(40.0).width(view::Live::By(fn() { Some(if flip.get() { 120.0 } else { 40.0 }) }))
+        reshape_turns(c, fn() { flip.get() })
+      })
+    })
+  }, w=520.0)
+  desktop_audit::walk_on(t, 4)
+  let sib_x0 = test_support_drawn(t, test_support_node(sib_ref)).x
+  view::transition(fn() { flip.set(true) })
+  for _f in 0..<12 {
+    if t.frame_as_host() {
+      let a = test_support_drawn(t, test_support_node(left_ref))
+      let b = test_support_drawn(t, test_support_node(sib_ref))
+      debug_assert(
+        b.x >= a.x + a.w - 0.5,
+        "horizontal scroll-held sibling overlapped mutated box: a=(\{a.x}, w=\{a.w}) b.x=\{b.x}",
+      )
+    }
+  }
+  desktop_audit::walk_on(t, 60)
+  let sib_x1 = test_support_drawn(t, test_support_node(sib_ref)).x
+  debug_assert(test_support_near(sib_x1, sib_x0 + 80.0, tol=1.0), "expected horizontal sibling settled at +80, got \{sib_x1} vs \{sib_x0}")
+  t.dispose()
+}
+
+///| `act` on `t`, frame by frame: nothing is drawn past where it was or comes to, and on the frame it sets out all is where it
+///| was (what a change makes or takes away apart).
+fn m_reshape_test_carried(t : ui::Tester, name : String, act : () -> Unit) -> Unit {
+  t.set_frame_period(test_support_240)
+  let was = m_reshape_test_edges(t)
+  let seen : Array[Map[Int, Array[Double]]] = []
+  act()
+  for _f in 0..<200 {
+    if !t.frame_as_host() { break }
+    seen.push(m_reshape_test_edges(t))
+  }
+  desktop_audit::walk_on(t, 60)
+  let comes = m_reshape_test_edges(t)
+  for f, now in seen {
+    for k in now.keys() {
+      guard now.get(k) is Some(at) && was.get(k) is Some(a) && comes.get(k) is Some(b) else { continue }
+      for e in 0..<4 {
+        let (low, high) = if a[e] < b[e] { (a[e], b[e]) } else { (b[e], a[e]) }
+        if !(at[e] > low - 1.0 && at[e] < high + 1.0) { abort("\{name}, frame \{f}: edge \{e} of \{m_reshape_test_named(t, k)} at \{at[e]}, not between \{a[e]} and \{b[e]}") }
+        // (the first of the way is less than two points of a hundred)
+        if f == 0 && (at[e] - a[e]).abs() > 2.0 { abort("\{name}: edge \{e} of \{m_reshape_test_named(t, k)} gone from \{a[e]} to \{at[e]} at once") }
+      }
+    }
+  }
+}
+
+///| A card before or after a scroller of forty rows (`across`: tiles side by side), the scroller put at `at`; the card turned
+///| twice.
+fn m_reshape_test_scrolled(before : Bool, at : Double, across~ : Bool = false, rtl~ : Bool = false) -> Unit {
+  let open = signals::signal(false)
+  let scroll = if across { view::Scroll::across() } else { view::Scroll::plain() }
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = DirectionProvider(p, dir=fn() { if rtl { TextDirection::Rtl } else { TextDirection::Ltr } }, children=fn(root) {
+      let _ = root.fill().row(across)
+      let card = fn() {
+        let _ = root.box(fn(c) {
+          let long = fn() { Some(if open.get() { 140.0 } else { 40.0 }) }
+          let _ = if across { c.shrink(0.0).height(40.0).width(view::Live::By(long)) } else { c.shrink(0.0).fills_across(true).height(view::Live::By(long)) }
+          reshape_turns(c, fn() { open.get() })
+        })
+      }
+      if before { card() }
+      let _ = ui::scroll_box(root.fill(), scroll~, fn(all : view::View) -> Unit {
+        let _ = all.row(across)
+        for i in 0..<40 {
+          let _ = all.box(fn(r) {
+            let _ = r.shrink(0.0).fixed(60.0, 30.0)
+            let _ = Label(r, text=fn() { "\{i}" })
+          })
+        }
+      })
+      if !before { card() }
+    })
+  }, w=520.0)
+  desktop_audit::walk_on(t, 4)
+  scroll.put(at)
+  desktop_audit::walk_on(t, 4)
+  for turn in ["opened", "closed"] {
+    m_reshape_test_carried(t, "card \{if before { "before" } else { "after" }} it, put at \{at}, across \{across}, right to left \{rtl}, \{turn}", fn() { view::transition(fn() { open.set(!open.untracked()) }) })
+  }
+  t.dispose()
+}
+
+test "m_reshape: a scroller at its end or held at its foot is carried by a card that turns beside it: all it holds goes from where it was, never past it" {
+  for before in [true, false] {
+    // (its top, part of the way, so near its end that the room given back takes it there, its end, its foot)
+    for at in [0.0, 200.0, 470.0, 100000.0, 1.0 / 0.0] {
+      m_reshape_test_scrolled(before, at)
+      m_reshape_test_scrolled(before, at, across=true)
+      m_reshape_test_scrolled(before, at, across=true, rtl=true)
+    }
+  }
+}
+
+test "m_reshape: a chat goes with its composer: at its newest as lines are written, taken back and sent, and as something opens over it; read back it stays, older messages put over it" {
+  let keys = signals::signal(message_test_keys(60))
+  let field = ui::Field::new()
+  let open = signals::signal(false)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(root) {
+      let _ = root.fill()
+      let _ = root.box(fn(c) {
+        let _ = c.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if open.get() { 60.0 } else { 20.0 }) }))
+        reshape_turns(c, fn() { open.get() })
+      })
+      let _ = root.box(fn(a) {
+        let _ = a.fill()
+        let _ = MessageScroller(a, keys=fn() { keys.get() }, row=message_test_row)
+      })
+      let _ = ChatComposer(root, field~, on_send=fn(_w) { () }, floating=false)
+    })
+  }, w=640.0)
+  desktop_audit::walk_on(t, 60)
+  t.set_frame_period(test_support_240)
+  let y = fn(w : String) -> Double { test_support_words(t, w).y }
+  let top = fn() -> Double { let (_, y, _, _) = t.all(view::Role::TextField)[0].rect; y }
+  for turn in ["one\ntwo\nthree\nfour", "", "one\ntwo\nthree\nfour"] {
+    let apart = top() - y("Message m59")
+    field.set(turn)
+    for f in 0..<120 {
+      let _ = t.frame_as_host()
+      debug_assert((top() - y("Message m59") - apart).abs() < 1.6, "lines written, frame \{f}: the newest \{top() - y("Message m59")} over the composer, not \{apart}")
+    }
+  }
+  for _turn in 0..<2 {
+    let was = y("Message m59")
+    open.set(!open.untracked())
+    for f in 0..<120 {
+      let _ = t.frame_as_host()
+      debug_assert((y("Message m59") - was).abs() < 1.0, "what is over it turned, frame \{f}: the newest at \{y("Message m59")}, not \{was}")
+    }
+  }
+  // (sent: one more under them, the six lines gone)
+  field.set("one\ntwo\nthree\nfour\nfive\nsix")
+  desktop_audit::walk_on(t, 60)
+  let was = y("Message m59")
+  view::transition(fn() {
+    field.set("")
+    let next = keys.untracked().copy()
+    next.push("m60")
+    keys.set(next)
+  })
+  let ys : Array[Double] = []
+  for _f in 0..<200 {
+    let _ = t.frame_as_host()
+    ys.push(y("Message m59"))
+  }
+  let comes = ys[ys.length() - 1]
+  debug_assert((comes - was).abs() > 5.0 && (ys[0] - was).abs() < 3.0, "a message sent: the one before it from \{was} to \{ys[0]} at once, on its way to \{comes}")
+  for f, at in ys {
+    let (low, high) = if was < comes { (was, comes) } else { (comes, was) }
+    debug_assert(at > low - 1.0 && at < high + 1.0, "a message sent, frame \{f}: the one before it at \{at}, not between \{was} and \{comes}")
+  }
+  // (read back, older ones put over what is read as the lines are taken back)
+  field.set("one\ntwo\nthree\nfour")
+  desktop_audit::walk_on(t, 60)
+  t.wheel(320.0, 300.0, -900.0)
+  desktop_audit::walk_on(t, 200)
+  let read = "Message m40"
+  let was = y(read)
+  view::transition(fn() {
+    field.set("")
+    let next = ["old1", "old2", "old3", "old4", "old5"]
+    for k in keys.untracked() { next.push(k) }
+    keys.set(next)
+  })
+  for f in 0..<120 {
+    let _ = t.frame_as_host()
+    debug_assert((y(read) - was).abs() < 1.0, "older ones put over what is read, frame \{f}: it is at \{y(read)}, not \{was}")
+  }
+  t.dispose()
+}
+
+test "m_reshape: a list at its foot in a page as tall as its sight, that page in a scroller of its own, is carried by a card that turns beside them" {
+  for before in [true, false] {
+    let open = signals::signal(false)
+    let scroll = view::Scroll::plain()
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let _ = p.box(fn(root) {
+        let _ = root.fill()
+        let card = fn() {
+          let _ = root.box(fn(c) {
+            let _ = c.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) }))
+            reshape_turns(c, fn() { open.get() })
+          })
+        }
+        if before { card() }
+        let _ = ui::scroll_box(root.fill(), fn(page : view::View) -> Unit {
+          let _ = page.height_share(1.0)
+          let _ = page.box(fn(h) { let _ = h.fills_across(true).shrink(0.0).height(20.0) })
+          let _ = page.box(fn(b) {
+            let _ = b.fill()
+            let _ = ui::scroll_box(b.fill(), scroll~, fn(list : view::View) -> Unit {
+              for i in 0..<40 {
+                let _ = list.box(fn(r) {
+                  let _ = r.fills_across(true).shrink(0.0).height(30.0)
+                  let _ = Label(r, text=fn() { "Row \{i}" })
+                })
+              }
+            })
+          })
+        })
+        if !before { card() }
+      })
+    }, w=480.0)
+    desktop_audit::walk_on(t, 4)
+    scroll.put(1.0 / 0.0)
+    desktop_audit::walk_on(t, 4)
+    debug_assert(signals::untracked(fn() { scroll.drawn_now() }) > 100.0, "the list is scrolled")
+    for turned in ["opened", "closed"] {
+      m_reshape_test_carried(t, "a list in a page, card before it \{before}, \{turned}", fn() { view::transition(fn() { open.set(!open.untracked()) }) })
+    }
+    t.dispose()
+  }
+}
+
+///| A scroller with a card after it (`across`: beside it, read right to left), the card opening by a hundred points as the
+///| first of the two boxes in the scroller goes from `was` to `now`: `look` is shown both boxes (the second `rest` long) and
+///| the card, on every frame of the way.
+fn m_reshape_test_two(across~ : Bool, was~ : Double, now~ : Double, rest~ : Double, look : (Int, view::Drawn, view::Drawn, view::Drawn) -> Unit) -> Unit {
+  let open = signals::signal(false)
+  let refs : Array[signals::Ref[Option[view::View]]] = [signals::ref_new(None), signals::ref_new(None), signals::ref_new(None)]
+  let long = fn(v : view::View, at : view::Live[Option[Double]]) { if across { v.shrink(0.0).height(40.0).width(at) } else { v.shrink(0.0).fills_across(true).height(at) } }
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = DirectionProvider(p, dir=fn() { if across { TextDirection::Rtl } else { TextDirection::Ltr } }, children=fn(root) {
+      let _ = root.fill().row(across)
+      let _ = ui::scroll_box(root.fill(), scroll=if across { view::Scroll::across() } else { view::Scroll::plain() }, fn(all : view::View) -> Unit {
+        let _ = all.row(across)
+        refs[0].v = Some(all.box(fn(a) { let _ = long(a, view::Live::By(fn() { Some(if open.get() { now } else { was }) })) }))
+        refs[1].v = Some(all.box(fn(b) {
+          let _ = long(b, view::Live::Is(Some(rest)))
+          let _ = Label(b, text=fn() { "Rest" })
+        }))
+      })
+      refs[2].v = Some(root.box(fn(c) {
+        let _ = long(c, view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) }))
+        reshape_turns(c, fn() { open.get() })
+      }))
+    })
+  }, w=520.0)
+  desktop_audit::walk_on(t, 4)
+  let see = fn(f : Int) { look(f, test_support_drawn(t, test_support_node(refs[0])), test_support_drawn(t, test_support_node(refs[1])), test_support_drawn(t, test_support_node(refs[2]))) }
+  see(-1)
+  view::transition(fn() { open.set(true) })
+  for f in 0..<120 {
+    if !t.frame_as_host() { break }
+    see(f)
+  }
+  t.dispose()
+}
+
+test "m_reshape: what a scroller holds grows shorter as the card under it opens: no ground is left bare between the two on the way" {
+  m_reshape_test_two(across=false, was=140.0, now=40.0, rest=620.0, fn(f, _first, rest, card) {
+    debug_assert(rest.y + rest.h > card.y - 0.5, "frame \{f}: \{card.y - rest.y - rest.h} bare over the card")
+  })
+}
+
+test "m_reshape: read right to left, a box that grows in a scroller across is never drawn over the next one as a card turns beside them" {
+  m_reshape_test_two(across=true, was=80.0, now=160.0, rest=60.0, fn(f, first, rest, _card) {
+    debug_assert(rest.x + rest.w < first.x + 0.5, "frame \{f}: the next box ends at \{rest.x + rest.w}, over the first, which starts at \{first.x}")
+  })
+}
+
+///| A nested scroller inside an outer scroller's page whose own width or min-height mutates alongside the card (forcing the
+///| outer scroller into probed layout), tested across inner scroll positions (clamped, end, pinned foot) and mid-flight
+///| reversals every 8 frames.
+fn m_reshape_test_nested_probed(before : Bool, mutate_min_h : Bool, at : Double) -> Unit {
+  let open = signals::signal(false)
+  let scroll = view::Scroll::plain()
+  let inner_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let last_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(root) {
+      let _ = root.fill()
+      let card = fn() {
+        let _ = root.box(fn(c) {
+          let _ = c.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) }))
+          reshape_turns(c, fn() { open.get() })
+        })
+      }
+      if before { card() }
+      let _ = ui::scroll_box(root.fill(), fn(page : view::View) -> Unit {
+        let _ = page.height_share(1.0)
+        let _ = if mutate_min_h {
+          page.min_height(view::Live::By(fn() { Some(if open.get() { 0.0 } else { 713.0 }) }))
+        } else {
+          page.width(view::Live::By(fn() { Some(if open.get() { 401.0 } else { 400.0 }) }))
+        }
+        let _ = page.box(fn(h) { let _ = h.fills_across(true).shrink(0.0).height(20.0) })
+        let _ = page.box(fn(b) {
+          let _ = b.fill()
+          inner_ref.v = Some(ui::scroll_box(b.fill(), scroll~, fn(list : view::View) -> Unit {
+            for i in 0..<40 {
+              let row = list.box(fn(r) {
+                let _ = r.fills_across(true).shrink(0.0).height(30.0)
+                let _ = Label(r, text=fn() { "Row \{i}" })
+              })
+              if i == 39 { last_ref.v = Some(row) }
+            }
+          }))
+        })
+      })
+      if !before { card() }
+    })
+  }, w=480.0)
+  desktop_audit::walk_on(t, 4)
+  scroll.put(at)
+  desktop_audit::walk_on(t, 4)
+  debug_assert(signals::untracked(fn() { scroll.drawn_now() }) > 100.0, "the nested list is scrolled")
+  let bottom = fn(r : signals::Ref[Option[view::View]]) {
+    let v = test_support_node(r)
+    let d = test_support_drawn(t, v)
+    let g = v.tree.ground_drawn_of(v.id())
+    d.y + g.dy + d.h + g.dh
+  }
+  let tag = "nested probed (before=\{before}, min_h=\{mutate_min_h}, at=\{at})"
+  if !mutate_min_h {
+    for turned in ["opened", "closed"] {
+      m_reshape_test_carried(t, "\{tag}, \{turned}", fn() { view::transition(fn() { open.set(!open.untracked()) }) })
+    }
+  } else {
+    // When `page` itself mutates `min_height` (713 <-> 0), `scrolls_anew` puts `page` and its nested scroller into the
+    // same probed World-P start room at once (clamping or end-pinning the inner scroll to match that start room so the
+    // last row never detaches from the inner viewport — zero gap), and every row then glides smoothly from its World-P
+    // start (`frames[0]`) to its settled World-B end (`now`) without overshooting either endpoint.
+    for turned in ["opened", "closed"] {
+      t.set_frame_period(test_support_240)
+      view::transition(fn() { open.set(!open.untracked()) })
+      let frames : Array[Map[Int, Array[Double]]] = []
+      let mut max_gap = 0.0
+      for _ in 0..<240 {
+        if !t.frame_as_host() { break }
+        let gap = bottom(inner_ref) - bottom(last_ref)
+        if gap > max_gap { max_gap = gap }
+        frames.push(m_reshape_test_edges(t))
+      }
+      debug_assert(frames.length() > 1, "\{tag}, \{turned}: expected animated frames")
+      debug_assert(max_gap <= 1.0, "\{tag}, \{turned}: inner viewport detached from last row by \{max_gap}pt")
+      let first = frames[0]
+      let now = frames[frames.length() - 1]
+      let mut row_checked = 0
+      for k in now.keys() {
+        guard first.get(k) is Some(a) && now.get(k) is Some(b) else { continue }
+        let name = m_reshape_test_named(t, k)
+        if !name.contains("Row ") { continue }
+        row_checked += 1
+        for f in 0..<frames.length() {
+          guard frames[f].get(k) is Some(at_e) else { continue }
+          for e in 0..<4 {
+            let lo = if a[e] < b[e] { a[e] } else { b[e] }
+            let hi = if a[e] > b[e] { a[e] } else { b[e] }
+            if at_e[e] < lo - 1.5 || at_e[e] > hi + 1.5 {
+              abort("\{tag}, \{turned}, frame \{f}: edge \{e} of \{name} at \{at_e[e]}, not between \{lo} and \{hi}")
+            }
+          }
+        }
+      }
+      debug_assert(row_checked > 0, "\{tag}, \{turned}: expected visible rows")
+    }
+  }
+  // Mid-flight reversal every 8 frames: no viewport/content gap; when `min_height` is unchanged, no single-frame jump.
+  t.set_frame_period(test_support_240)
+  let mut prev = m_reshape_test_edges(t)
+  for step in 0..<4 {
+    view::transition(fn() { open.set(!open.untracked()) })
+    for f in 0..<8 {
+      if !t.frame_as_host() { break }
+      let gap = bottom(inner_ref) - bottom(last_ref)
+      debug_assert(gap <= 1.0, "\{tag} reversal step \{step} frame \{f}: gap \{gap}pt")
+      let now = m_reshape_test_edges(t)
+      if !mutate_min_h {
+        for k in now.keys() {
+          guard now.get(k) is Some(cur) && prev.get(k) is Some(was) else { continue }
+          for e in 0..<4 {
+            let jump = (cur[e] - was[e]).abs()
+            if jump > 12.0 {
+              abort("\{tag} reversal step \{step} frame \{f}: edge \{e} of \{m_reshape_test_named(t, k)} jumped \{jump}pt (\{was[e]} -> \{cur[e]})")
+            }
+          }
+        }
+      }
+      prev = now
+    }
+  }
+  desktop_audit::walk_on(t, 60)
+  t.dispose()
+}
+
+test "m_reshape: a nested scroller at its end, clamped, or reversed mid-flight stays smooth when the outer scroller probes" {
+  for before in [true, false] {
+    for mutate_min_h in [false, true] {
+      for at in [520.0, 100000.0, 1.0 / 0.0] {
+        m_reshape_test_nested_probed(before, mutate_min_h, at)
+      }
+    }
+  }
+}
+
+test "nested685: the pinned last tile stays flush with a horizontal viewport in a vertical page" {
+  let open = signals::signal(false)
+  let scroll = view::Scroll::across()
+  let inner : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let last : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(root) {
+      let _ = root.fill()
+      let _ = ui::scroll_box(root.fill(), fn(page : view::View) -> Unit {
+        let _ = page.height_share(1.0).width(view::Live::By(fn() { Some(if open.get() { 400.0 } else { 320.0 }) }))
+        inner.v = Some(ui::scroll_box(page.fill(), scroll~, fn(list : view::View) -> Unit {
+          let _ = list.row(true)
+          for i in 0..<40 {
+            let tile = list.box(fn(tile) {
+              let _ = tile.shrink(0.0).fixed(40.0, 30.0)
+              let _ = Label(tile, text=fn() { "\{i}" })
+            })
+            if i == 39 { last.v = Some(tile) }
+          }
+        }))
+      })
+      let _ = root.box(fn(c) {
+        let _ = c.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) }))
+        reshape_turns(c, fn() { open.get() })
+      })
+    })
+  }, w=480.0)
+  scroll.put(1.0 / 0.0)
+  desktop_audit::walk_on(t, 4)
+  t.set_frame_period(test_support_240)
+  let right = fn(r : signals::Ref[Option[view::View]]) {
+    let v = test_support_node(r)
+    let d = test_support_drawn(t, v)
+    let g = v.tree.ground_drawn_of(v.id())
+    d.x + g.dx + d.w + g.dw
+  }
+  let start = right(inner)
+  debug_assert((start - right(last)).abs() < 1.0 && start == 344.0, "expected pinned last tile")
+  view::transition(fn() { open.set(true) })
+  let mut gap = 0.0
+  let mut seen = ""
+  let mut frames = 0
+  for f in 0..<180 {
+    if !t.frame_as_host() { break }
+    let x = right(inner)
+    let y = right(last)
+    if x - y > gap { gap = x - y }
+    if f == 0 || f == 4 || f == 12 || f == 20 { seen = seen + " f\{f}=(\{x},\{y})" }
+    frames += 1
+  }
+  let end = right(inner)
+  debug_assert(frames > 10 && (end - right(last)).abs() < 1.0 && end == 424.0, "expected pinned last tile after motion")
+  t.dispose()
+  debug_assert(gap <= 1.0, "visible gap \{gap}pt, endpoints \{start} -> \{end}, (viewport, last)\{seen}")
+}
+
+test "nested685: the last row and the footer stay together while a min-height page is clipped" {
+  let open = signals::signal(true)
+  let scroll = view::Scroll::plain()
+  let outer : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let inner : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let last : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let foot : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(root) {
+      let _ = root.fill()
+      outer.v = Some(ui::scroll_box(root.fill(), fn(page : view::View) -> Unit {
+        let _ = page.height_share(1.0).min_height(view::Live::By(fn() { Some(if open.get() { 0.0 } else { 713.0 }) }))
+        let _ = page.box(fn(h) { let _ = h.fills_across(true).shrink(0.0).height(20.0) })
+        let _ = page.box(fn(b) {
+          let _ = b.fill()
+          inner.v = Some(ui::scroll_box(b.fill(), scroll~, fn(list : view::View) -> Unit {
+            for i in 0..<40 {
+              let r = list.box(fn(r) {
+                let _ = r.fills_across(true).shrink(0.0).height(30.0)
+                let _ = Label(r, text=fn() { "Row \{i}" })
+              })
+              if i == 39 { last.v = Some(r) }
+            }
+          }))
+        })
+        foot.v = Some(page.box(fn(ft) {
+          let _ = ft.fills_across(true).shrink(0.0).height(160.0)
+          let _ = Label(ft, text=fn() { "Footer" })
+        }))
+      }))
+      let _ = root.box(fn(c) {
+        let _ = c.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) }))
+        reshape_turns(c, fn() { open.get() })
+      })
+    })
+  }, w=480.0)
+  scroll.put(1.0 / 0.0)
+  desktop_audit::walk_on(t, 4)
+  t.set_frame_period(test_support_240)
+  let bottom = fn(r : signals::Ref[Option[view::View]]) {
+    let v = test_support_node(r)
+    let d = test_support_drawn(t, v)
+    let g = v.tree.ground_drawn_of(v.id())
+    d.y + g.dy + d.h + g.dh
+  }
+  let start = bottom(inner)
+  debug_assert((start - bottom(last)).abs() < 1.0 && start == 476.0, "expected pinned last row")
+  view::transition(fn() { open.set(false) })
+  let mut peak = 0.0
+  let mut seen = ""
+  let mut frames = 0
+  for f in 0..<180 {
+    if !t.frame_as_host() { break }
+    let cut = bottom(outer)
+    let vp = bottom(inner)
+    let y = bottom(last)
+    let label = test_support_drawn(t, test_support_node(foot)).y
+    let gap = (if vp < cut { vp } else { cut }) - y
+    if gap > peak { peak = gap }
+    if f == 0 || f == 4 || f == 12 || f == 20 { seen = seen + " f\{f}=(\{cut},\{vp},\{y},\{label})" }
+    frames += 1
+  }
+  let end = bottom(inner)
+  debug_assert(frames > 10 && (end - bottom(last)).abs() < 1.0 && end == 577.0, "expected pinned last row after motion")
+  t.dispose()
+  debug_assert(peak <= 1.0, "visible gap \{peak}pt, endpoints \{start} -> \{end}, (outer, inner, last, footer)\{seen}")
+}
+
+test "nested685: a horizontal RTL list in a wider page keeps a mid-scroll tile stationary" {
+  let open = signals::signal(true)
+  let scroll = view::Scroll::across()
+  let watch : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = DirectionProvider(p, dir=fn() { TextDirection::Rtl }, children=fn(root) {
+      let _ = root.fill().row(true)
+      let _ = ui::scroll_box(root.fill(), scroll=view::Scroll::across(), fn(page : view::View) -> Unit {
+        let _ = page.row(true).width_share(1.0).min_width(view::Live::By(fn() { Some(if open.get() { 0.0 } else { 393.0 }) }))
+        let _ = page.box(fn(h) { let _ = h.shrink(0.0).fixed(20.0, 20.0) })
+        let _ = page.box(fn(b) {
+          let _ = b.fill()
+          let _ = ui::scroll_box(b.fill(), scroll~, fn(list : view::View) -> Unit {
+            let _ = list.row(true)
+            for i in 0..<40 {
+              let tile = list.box(fn(tile) {
+                let _ = tile.shrink(0.0).fixed(40.0, 30.0)
+                let _ = Label(tile, text=fn() { "\{i}" })
+              })
+              if i == 8 { watch.v = Some(tile) }
+            }
+          })
+        })
+      })
+      let _ = root.box(fn(c) {
+        let _ = c.shrink(0.0).height(40.0).width(view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) }))
+        reshape_turns(c, fn() { open.get() })
+      })
+    })
+  }, w=480.0)
+  scroll.put(235.0)
+  desktop_audit::walk_on(t, 4)
+  t.set_frame_period(test_support_240)
+  let x = fn() {
+    let v = test_support_node(watch)
+    test_support_drawn(t, v).x + v.tree.ground_drawn_of(v.id()).dx
+  }
+  let start = x()
+  let mut drift = 0.0
+  let mut seen = ""
+  let mut frames = 0
+  view::transition(fn() { open.set(false) })
+  for f in 0..<180 {
+    if !t.frame_as_host() { break }
+    let s = signals::untracked(fn() { scroll.drawn_now() })
+    debug_assert((s - 235.0).abs() < 0.5, "scroll moved to \{s}")
+    let pos = x()
+    if (pos - start).abs() > drift { drift = (pos - start).abs() }
+    if f == 0 || f == 4 || f == 12 || f == 20 { seen = seen + " f\{f}=\{pos}" }
+    frames += 1
+  }
+  let end = x()
+  debug_assert(frames > 10 && (end - start).abs() < 1.0, "tile must be at the same point at both ends")
+  t.dispose()
+  debug_assert(drift <= 1.0, "tile 8 moved \{drift}pt with unchanged scroll and endpoints \{start} -> \{end}\{seen}")
+}
+
+///| Matrix helper for 2-level nested scrollers across outer/inner axes, reading direction, card side, and scroll state.
+fn m_reshape_test_nested_matrix_case(
+  outer_across : Bool,
+  inner_across : Bool,
+  rtl : Bool,
+  before : Bool,
+  at : Double,
+  min_floor : Double,
+) -> Unit {
+  let open = signals::signal(false)
+  let scroll = if inner_across { view::Scroll::across() } else { view::Scroll::plain() }
+  let inner : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let last : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let mid : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = DirectionProvider(p, dir=fn() { if rtl { TextDirection::Rtl } else { TextDirection::Ltr } }, children=fn(root) {
+      let _ = root.fill().row(outer_across)
+      let card = fn() {
+        let _ = root.box(fn(c) {
+          let long = fn() { Some(if open.get() { 140.0 } else { 40.0 }) }
+          let _ = if outer_across { c.shrink(0.0).height(40.0).width(view::Live::By(long)) } else { c.shrink(0.0).fills_across(true).height(view::Live::By(long)) }
+          reshape_turns(c, fn() { open.get() })
+        })
+      }
+      if before { card() }
+      let _ = ui::scroll_box(root.fill(), scroll=if outer_across { view::Scroll::across() } else { view::Scroll::plain() }, fn(page : view::View) -> Unit {
+        let _ = if outer_across {
+          page.row(true).width_share(1.0).min_width(view::Live::By(fn() { Some(if open.get() { 0.0 } else { min_floor }) })).height(view::Live::By(fn() { Some(if open.get() { 400.0 } else { 320.0 }) }))
+        } else {
+          page.height_share(1.0).min_height(view::Live::By(fn() { Some(if open.get() { 0.0 } else { min_floor }) })).width(view::Live::By(fn() { Some(if open.get() { 400.0 } else { 320.0 }) }))
+        }
+        let _ = page.box(fn(h) { let _ = h.shrink(0.0).fixed(20.0, 20.0) })
+        let _ = page.box(fn(b) {
+          let _ = b.fill()
+          inner.v = Some(ui::scroll_box(b.fill(), scroll~, fn(list : view::View) -> Unit {
+            let _ = list.row(inner_across)
+            for i in 0..<40 {
+              let item = list.box(fn(item) { let _ = item.shrink(0.0).fixed(40.0, 30.0) })
+              if i == 8 { mid.v = Some(item) }
+              if i == 39 { last.v = Some(item) }
+            }
+          }))
+        })
+      })
+      if !before { card() }
+    })
+  }, w=480.0)
+  desktop_audit::walk_on(t, 4)
+  scroll.put(at)
+  desktop_audit::walk_on(t, 4)
+  let box_of = fn(r : signals::Ref[Option[view::View]]) {
+    let v = test_support_node(r)
+    let d = test_support_drawn(t, v)
+    let g = v.tree.ground_drawn_of(v.id())
+    (d.x + g.dx, d.y + g.dy, d.x + g.dx + d.w + g.dw, d.y + g.dy + d.h + g.dh)
+  }
+  let end_edge = fn(r : signals::Ref[Option[view::View]]) {
+    let b = box_of(r)
+    if inner_across {
+      if rtl { b.0 } else { b.2 }
+    } else {
+      b.3
+    }
+  }
+  let mid_pos = fn() {
+    let b = box_of(mid)
+    if inner_across { b.0 } else { b.1 }
+  }
+  let tag = "nested matrix (oa=\{outer_across}, ia=\{inner_across}, rtl=\{rtl}, before=\{before}, at=\{at}, floor=\{min_floor})"
+  for turned in ["opened", "closed"] {
+    let s0 = signals::untracked(fn() { scroll.drawn_now() })
+    let m0 = mid_pos()
+    let vp0 = box_of(inner)
+    let pinned_start = if inner_across && rtl { (end_edge(last) - end_edge(inner)).abs() < 1.5 } else { (end_edge(inner) - end_edge(last)).abs() < 1.5 }
+    t.set_frame_period(test_support_240)
+    view::transition(fn() { open.set(!open.untracked()) })
+    let mut max_gap = 0.0
+    let mid_frames : Array[Double] = []
+    let vp_frames : Array[(Double, Double, Double, Double)] = []
+    for _ in 0..<180 {
+      if !t.frame_as_host() { break }
+      let gap = if inner_across && rtl { end_edge(last) - end_edge(inner) } else { end_edge(inner) - end_edge(last) }
+      if gap > max_gap { max_gap = gap }
+      mid_frames.push(mid_pos())
+      vp_frames.push(box_of(inner))
+    }
+    let s1 = signals::untracked(fn() { scroll.drawn_now() })
+    let m1 = mid_pos()
+    let vp1 = box_of(inner)
+    let check_bound = fn(label : String, f : Int, a : Double, v : Double, b : Double) {
+      let lo = if a < b { a } else { b }
+      let hi = if a > b { a } else { b }
+      debug_assert(v >= lo - 1.1 && v <= hi + 1.1, "\{tag}, \{turned}, frame \{f}: viewport \{label}=\{v} outside [\{lo}, \{hi}]")
+    }
+    for f, vf in vp_frames {
+      check_bound("left", f, vp0.0, vf.0, vp1.0)
+      check_bound("top", f, vp0.1, vf.1, vp1.1)
+      check_bound("right", f, vp0.2, vf.2, vp1.2)
+      check_bound("bottom", f, vp0.3, vf.3, vp1.3)
+    }
+    let pinned_end = if inner_across && rtl { (end_edge(last) - end_edge(inner)).abs() < 1.5 } else { (end_edge(inner) - end_edge(last)).abs() < 1.5 }
+    if pinned_start && pinned_end {
+      debug_assert(max_gap <= 1.0, "\{tag}, \{turned}: pinned last item detached by \{max_gap}pt")
+    }
+    if (s1 - s0).abs() < 0.5 && (m1 - m0).abs() < 1.0 {
+      for f, mp in mid_frames {
+        debug_assert((mp - m0).abs() <= 1.5, "\{tag}, \{turned}, frame \{f}: stationary item jumped to \{mp} vs \{m0}")
+      }
+    }
+  }
+  t.dispose()
+}
+
+test "m_reshape: nested scrollers across cross-axes, RTL, resizing floors, and 3-level nesting keep flush edges and stationary reads" {
+  // 2-level cross-axis & RTL matrix (both exact-match floor and resizing floor).
+  for outer_across in [false, true] {
+    for inner_across in [false, true] {
+      for rtl in [false, true] {
+        if !outer_across && !inner_across && rtl { continue }
+        for before in [false, true] {
+          let floor = if outer_across { 350.0 } else { 713.0 }
+          for at in [0.0, 235.0, 1250.0, 100000.0, 1.0 / 0.0] {
+            m_reshape_test_nested_matrix_case(outer_across, inner_across, rtl, before, at, floor)
+          }
+        }
+      }
+    }
+  }
+  // 3-level nesting: V->H->V and H->H->H (RTL) with pinned end and mid-scroll.
+  for rtl_three in [false, true] {
+    for at in [235.0, 1.0 / 0.0] {
+      let open = signals::signal(true)
+      let sc2 = if rtl_three { view::Scroll::across() } else { view::Scroll::across() }
+      let sc3 = if rtl_three { view::Scroll::across() } else { view::Scroll::plain() }
+      let inner3 : signals::Ref[Option[view::View]] = signals::ref_new(None)
+      let last3 : signals::Ref[Option[view::View]] = signals::ref_new(None)
+      let mid3 : signals::Ref[Option[view::View]] = signals::ref_new(None)
+      let t = test_support_tester(test_support_preset(), fn(p) {
+        let _ = DirectionProvider(p, dir=fn() { if rtl_three { TextDirection::Rtl } else { TextDirection::Ltr } }, children=fn(root) {
+          let _ = root.fill().row(rtl_three)
+          let _ = ui::scroll_box(root.fill(), scroll=if rtl_three { view::Scroll::across() } else { view::Scroll::plain() }, fn(l1 : view::View) -> Unit {
+            let _ = if rtl_three {
+              l1.row(true).width_share(1.0).min_width(view::Live::By(fn() { Some(if open.get() { 0.0 } else { 350.0 }) }))
+            } else {
+              l1.height_share(1.0).width(view::Live::By(fn() { Some(if open.get() { 400.0 } else { 320.0 }) }))
+            }
+            let _ = ui::scroll_box(l1.fill(), scroll=sc2, fn(l2 : view::View) -> Unit {
+              let _ = if rtl_three { l2.row(true).width_share(1.0) } else { l2.height_share(1.0).width(420.0) }
+              inner3.v = Some(ui::scroll_box(l2.fill(), scroll=sc3, fn(l3 : view::View) -> Unit {
+                let _ = l3.row(rtl_three)
+                for i in 0..<40 {
+                  let item = l3.box(fn(item) { let _ = item.shrink(0.0).fixed(40.0, 30.0) })
+                  if i == 8 { mid3.v = Some(item) }
+                  if i == 39 { last3.v = Some(item) }
+                }
+              }))
+            })
+          })
+          let _ = root.box(fn(c) {
+            let long = fn() { Some(if open.get() { 140.0 } else { 40.0 }) }
+            let _ = if rtl_three { c.shrink(0.0).height(40.0).width(view::Live::By(long)) } else { c.shrink(0.0).fills_across(true).height(view::Live::By(long)) }
+            reshape_turns(c, fn() { open.get() })
+          })
+        })
+      }, w=480.0)
+      desktop_audit::walk_on(t, 4)
+      sc3.put(at)
+      desktop_audit::walk_on(t, 4)
+      let box_of = fn(r : signals::Ref[Option[view::View]]) {
+        let v = test_support_node(r)
+        let d = test_support_drawn(t, v)
+        let g = v.tree.ground_drawn_of(v.id())
+        (d.x + g.dx, d.y + g.dy, d.x + g.dx + d.w + g.dw, d.y + g.dy + d.h + g.dh)
+      }
+      let edge = fn(r : signals::Ref[Option[view::View]]) {
+        let b = box_of(r)
+        if rtl_three { b.0 } else { b.3 }
+      }
+      let pos_mid = fn() {
+        let b = box_of(mid3)
+        if rtl_three { b.0 } else { b.1 }
+      }
+      for _turn in 0..<2 {
+        let s0 = signals::untracked(fn() { sc3.drawn_now() })
+        let m0 = pos_mid()
+        let vp0 = box_of(inner3)
+        t.set_frame_period(test_support_240)
+        view::transition(fn() { open.set(!open.untracked()) })
+        let mut max_gap = 0.0
+        let mids : Array[Double] = []
+        let vp_frames : Array[(Double, Double, Double, Double)] = []
+        for _ in 0..<180 {
+          if !t.frame_as_host() { break }
+          let gap = if rtl_three { edge(last3) - edge(inner3) } else { edge(inner3) - edge(last3) }
+          if gap > max_gap { max_gap = gap }
+          mids.push(pos_mid())
+          vp_frames.push(box_of(inner3))
+        }
+        let s1 = signals::untracked(fn() { sc3.drawn_now() })
+        let m1 = pos_mid()
+        let vp1 = box_of(inner3)
+        let check_bound = fn(label : String, f : Int, a : Double, v : Double, b : Double) {
+          let lo = if a < b { a } else { b }
+          let hi = if a > b { a } else { b }
+          debug_assert(v >= lo - 1.1 && v <= hi + 1.1, "3-level rtl=\{rtl_three} frame \{f}: viewport \{label}=\{v} outside [\{lo}, \{hi}]")
+        }
+        for f, vf in vp_frames {
+          check_bound("left", f, vp0.0, vf.0, vp1.0)
+          check_bound("top", f, vp0.1, vf.1, vp1.1)
+          check_bound("right", f, vp0.2, vf.2, vp1.2)
+          check_bound("bottom", f, vp0.3, vf.3, vp1.3)
+        }
+        if at == 1.0 / 0.0 {
+          debug_assert(max_gap <= 1.0, "3-level rtl=\{rtl_three}: pinned last detached by \{max_gap}pt")
+        } else if (s1 - s0).abs() < 0.5 && (m1 - m0).abs() < 1.0 {
+          for f, mp in mids {
+            debug_assert((mp - m0).abs() <= 1.5, "3-level rtl=\{rtl_three} frame \{f}: stationary item moved \{mp} vs \{m0}")
+          }
+        }
+      }
+      t.dispose()
+    }
+  }
+}
+
+///| Helper verifying a nested scroller with a shrinking sibling header (`120 -> 20`) inside an outer scroller whose
+///| cross-axis width shifts (`398 -> 400`) alongside a growing card (`40 -> 140`): checks that both a short filled
+///| body (`long = 600.0`, which would bare in World P if probed) and a long scrolled body with visible scrollbar
+///| (`long = 1206.0`) keep the last row flush with the inner viewport and the visible scrollbar ink glued 2pt from the
+///| track bottom on every frame across frame rates and DPI scales.
+fn m_reshape_test_nested_header_end(long : Double, period : Double, scale : Double) -> Unit {
+  let on = signals::signal(false)
+  let s = view::Scroll::plain()
+  let vp : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let last : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(r) {
+      let _ = r.fill()
+      let _ = ui::scroll_box(r.fill(), bar=false, fn(page : view::View) -> Unit {
+        let _ = page.height_share(1.0).width(view::Live::By(fn() { Some(if on.get() { 400.0 } else { 398.0 }) }))
+        let _ = page.box(fn(h) {
+          let _ = h.shrink(0.0).fills_across(true).height(view::Live::By(fn() { Some(if on.get() { 20.0 } else { 120.0 }) }))
+        })
+        vp.v = Some(ui::scroll_box(page.fill(), scroll=s, bar=long > 700.0, fn(v : view::View) -> Unit {
+          last.v = Some(v.box(fn(a) { let _ = a.shrink(0.0).fills_across(true).height(long) }))
+        }))
+      })
+      let _ = r.box(fn(c) {
+        let _ = c.shrink(0.0).fills_across(true).height(view::Live::By(fn() { Some(if on.get() { 140.0 } else { 40.0 }) }))
+        reshape_turns(c, fn() { on.get() })
+      })
+    })
+  }, w=480.0)
+  t.set_scale(scale)
+  t.set_frame_period(period)
+  s.put(1.0 / 0.0)
+  desktop_audit::walk_on(t, 8)
+  if long > 700.0 {
+    t.move_to(420.0, 676.0)
+    desktop_audit::walk_on(t, 60)
+  }
+  let tree = test_support_node(vp).tree
+  let bottom = fn(v : view::View) {
+    let d = test_support_grounded(test_support_drawn(t, v))
+    d.y + d.h
+  }
+  let start_b = bottom(test_support_node(vp))
+  let sample_ink = fn() {
+    let mut top = -1.0
+    let mut bot = -1.0
+    let mut thumb_seen = false
+    for d in t.drawn() {
+      if d.alpha > 0.5 && tree.draws_thumb_at(d.id.at, d.id.gen) {
+        if tree.is_thumb(d.id) {
+          thumb_seen = true
+        } else {
+          let g = test_support_grounded(d)
+          top = g.y
+          bot = g.y + g.h
+        }
+      }
+    }
+    (top, bot, thumb_seen)
+  }
+  let (a_top, a_bot, a_seen) = sample_ink()
+  if long > 700.0 {
+    debug_assert(a_seen && a_top >= 0.0 && a_bot >= 0.0, "expected visible scrollbar thumb & ink at start")
+  }
+  view::transition(fn() { on.set(true) })
+  let mut frames = 0
+  let mut max_body_gap = 0.0
+  let mut max_ink_err = 0.0
+  let mut max_ink_step = 0.0
+  let mut min_top = a_top
+  let mut max_top = a_top
+  let mut min_bot = a_bot
+  let mut max_bot = a_bot
+  let mut prev_top = a_top
+  let mut prev_bot = a_bot
+  for f in 0..<240 {
+    if !t.frame_as_host() { break }
+    let b = bottom(test_support_node(vp))
+    let end = bottom(test_support_node(last))
+    let gap = (b - end).abs()
+    if gap > max_body_gap { max_body_gap = gap }
+    if f == 0 {
+      let max_f0 = if period < 6.0 { 4.0 } else { 20.0 }
+      debug_assert((end - start_b).abs() < max_f0 && (end - b).abs() < 1.0, "long=\{long} period=\{period} scale=\{scale}: frame 0 end jumped from \{start_b} to \{end} (viewport \{b})")
+    }
+    if long > 700.0 {
+      let (ink_top, ink_bot, seen) = sample_ink()
+      debug_assert(seen && ink_top >= 0.0 && ink_bot >= 0.0, "long=\{long} period=\{period} scale=\{scale} frame \{f}: scrollbar thumb/ink disappeared")
+      let err = (b - ink_bot - 2.0).abs()
+      if err > max_ink_err { max_ink_err = err }
+      for step in [(ink_top - prev_top).abs(), (ink_bot - prev_bot).abs()] {
+        if step > max_ink_step { max_ink_step = step }
+      }
+      if ink_top < min_top { min_top = ink_top }
+      if ink_top > max_top { max_top = ink_top }
+      if ink_bot < min_bot { min_bot = ink_bot }
+      if ink_bot > max_bot { max_bot = ink_bot }
+      prev_top = ink_top
+      prev_bot = ink_bot
+    }
+    frames += 1
+  }
+  t.dispose()
+  let step_limit = if period < 6.0 { 10.0 } else if period < 12.0 { 20.0 } else { 40.0 }
+  debug_assert(frames > 4, "long=\{long} period=\{period} scale=\{scale}: expected animated frames, got \{frames}")
+  debug_assert(max_body_gap < 1.0, "long=\{long} period=\{period} scale=\{scale}: max body/viewport gap \{max_body_gap}pt")
+  if long > 700.0 {
+    let over_top = (max_top - min_top) - (prev_top - a_top).abs()
+    let over_bot = (max_bot - min_bot) - (prev_bot - a_bot).abs()
+    debug_assert(max_ink_err < 1.0, "long=\{long} period=\{period} scale=\{scale}: max scrollbar ink margin error \{max_ink_err}pt")
+    debug_assert(max_ink_step < step_limit, "long=\{long} period=\{period} scale=\{scale}: max scrollbar ink step \{max_ink_step}pt >= \{step_limit}pt")
+    debug_assert(over_top < 1.0 && over_bot < 1.0, "long=\{long} period=\{period} scale=\{scale}: scrollbar ink overshot top=\{over_top}pt bot=\{over_bot}pt")
+  }
+}
+
+test "m_reshape: a nested scroller filled at both ends never bares its viewport when the outer scroller probes" {
+  for cfg in [(1000.0 / 60.0, 2.0), (1000.0 / 120.0, 1.5), (test_support_240, 3.0)] {
+    m_reshape_test_nested_header_end(600.0, cfg.0, cfg.1)
+  }
+}
+
+test "m_reshape: a nested scroller's visible scrollbar thumb and ink stay glued to the probed track edge" {
+  for cfg in [(1000.0 / 60.0, 2.0), (1000.0 / 120.0, 1.5), (test_support_240, 3.0)] {
+    m_reshape_test_nested_header_end(1206.0, cfg.0, cfg.1)
+  }
+}
+
+test "m_reshape: a wide horizontal scroller inside a probed outer page handles many siblings with inserts and removals" {
+  let open = signals::signal(false)
+  let count = signals::signal(44)
+  let scroll = view::Scroll::across()
+  let inner : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(root) {
+      let _ = root.fill()
+      let _ = ui::scroll_box(root.fill(), fn(page : view::View) -> Unit {
+        let _ = page.height_share(1.0).width(view::Live::By(fn() { Some(if open.get() { 400.0 } else { 320.0 }) }))
+        inner.v = Some(ui::scroll_box(page.fill(), scroll~, fn(list : view::View) -> Unit {
+          let _ = list.row(true)
+          let _ = list.each(fn() {
+            let n = count.get()
+            let ks : Array[Int] = []
+            for i in 0..<n { ks.push(i) }
+            ks
+          }, fn(i) { i }, fn(row_box, _i) {
+            let _ = row_box.shrink(0.0).fixed(24.0, 30.0)
+          })
+        }))
+      })
+      let _ = root.box(fn(c) {
+        let _ = c.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) }))
+        reshape_turns(c, fn() { open.get() })
+      })
+    })
+  }, w=480.0)
+  scroll.put(1.0 / 0.0)
+  desktop_audit::walk_on(t, 4)
+  let box_of = fn(r : signals::Ref[Option[view::View]]) {
+    let v = test_support_node(r)
+    let d = test_support_drawn(t, v)
+    let g = v.tree.ground_drawn_of(v.id())
+    (d.x + g.dx, d.y + g.dy, d.x + g.dx + d.w + g.dw, d.y + g.dy + d.h + g.dh)
+  }
+  let run_step = fn(label : String, next_open : Bool, next_count : Int) {
+    let vp0 = box_of(inner)
+    t.set_frame_period(test_support_240)
+    view::transition(fn() {
+      open.set(next_open)
+      count.set(next_count)
+    })
+    let vp_frames : Array[(Double, Double, Double, Double)] = []
+    for _ in 0..<180 {
+      if !t.frame_as_host() { break }
+      vp_frames.push(box_of(inner))
+    }
+    let vp1 = box_of(inner)
+    debug_assert(vp_frames.length() > 3, "\{label}: expected animated frames, got \{vp_frames.length()}")
+    let check_bound = fn(edge : String, f : Int, a : Double, v : Double, b : Double) {
+      let lo = if a < b { a } else { b }
+      let hi = if a > b { a } else { b }
+      debug_assert(v >= lo - 1.1 && v <= hi + 1.1, "\{label} frame \{f}: viewport \{edge}=\{v} outside [\{lo}, \{hi}]")
+    }
+    for f, vf in vp_frames {
+      check_bound("left", f, vp0.0, vf.0, vp1.0)
+      check_bound("top", f, vp0.1, vf.1, vp1.1)
+      check_bound("right", f, vp0.2, vf.2, vp1.2)
+      check_bound("bottom", f, vp0.3, vf.3, vp1.3)
+    }
+  }
+  run_step("open+insert", true, 48)
+  run_step("close+remove", false, 40)
+  debug_assert(t.scroll_faults().length() == 0, "wide horizontal scroller: unexpected scroll faults")
+  t.dispose()
+}
+
+test "m_reshape: padded single-layer and nested scrollers never bare their inner content viewport" {
+  for across in [false, true] {
+    for pad in [2.0, 12.0] {
+      let on = signals::signal(false)
+      let outer : signals::Ref[Option[view::View]] = signals::ref_new(None)
+      let body : signals::Ref[Option[view::View]] = signals::ref_new(None)
+      let s = if across { view::Scroll::across() } else { view::Scroll::plain() }
+      let t = test_support_tester(test_support_preset(), fn(p) {
+        let _ = p.box(fn(r) {
+          let _ = r.fill().row(across)
+          outer.v = Some(ui::scroll_box(r.fill(), scroll=s, bar=false, fn(page : view::View) -> Unit {
+            let _ = page.row(across)
+            let span = view::Live::By(fn() { Some((if on.get() { 612.0 } else { 712.0 }) - pad) })
+            body.v = Some(page.box(fn(a) {
+              let _ = if across { a.shrink(0.0).height(308.0).width(span) } else { a.shrink(0.0).width(308.0).height(span) }
+            }))
+          }))
+          let vp = test_support_node(outer)
+          let _ = if across { vp.padding((0.0, 0.0, pad, 0.0)) } else { vp.padding((0.0, 0.0, 0.0, pad)) }
+          let _ = r.box(fn(c) {
+            let len = view::Live::By(fn() { Some(if on.get() { 140.0 } else { 40.0 }) })
+            let _ = if across { c.shrink(0.0).height(50.0).width(len) } else { c.shrink(0.0).width(50.0).height(len) }
+            reshape_turns(c, fn() { on.get() })
+          })
+        })
+      }, w=800.0)
+      t.set_frame_period(test_support_240)
+      t.set_scale(3.0)
+      desktop_audit::walk_on(t, 5)
+      let end_of = fn(v : view::View) {
+        let b = test_support_grounded(test_support_drawn(t, v))
+        if across { b.x + b.w } else { b.y + b.h }
+      }
+      let vp = test_support_node(outer)
+      let row = test_support_node(body)
+      view::transition(fn() { on.set(true) })
+      for f in 0..<180 {
+        if !t.frame_as_host() { break }
+        let gap = end_of(vp) - end_of(row) - pad
+        debug_assert(gap <= 1.0, "single-layer across=\{across} pad=\{pad} frame \{f}: bared by \{gap}pt")
+      }
+      t.dispose()
+    }
+  }
+  for cfg in [(120.0, 600.0, 0.0, 2.0), (140.0, 566.0, 5.0, 12.0), (100.0, 580.0, 5.0, 12.0)] {
+    let (header, long, top_p, bot_p) = cfg
+    let on = signals::signal(false)
+    let s = view::Scroll::plain()
+    let vp : signals::Ref[Option[view::View]] = signals::ref_new(None)
+    let last : signals::Ref[Option[view::View]] = signals::ref_new(None)
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let _ = p.box(fn(r) {
+        let _ = r.fill()
+        let _ = ui::scroll_box(r.fill(), bar=false, fn(page : view::View) -> Unit {
+          let _ = page.height_share(1.0).width(view::Live::By(fn() { Some(if on.get() { 400.0 } else { 398.0 }) }))
+          let _ = page.box(fn(h) {
+            let _ = h.shrink(0.0).fills_across(true).height(view::Live::By(fn() { Some(if on.get() { 20.0 } else { header }) }))
+          })
+          vp.v = Some(ui::scroll_box(page.fill(), scroll=s, bar=false, fn(v : view::View) -> Unit {
+            last.v = Some(v.box(fn(a) { let _ = a.shrink(0.0).fills_across(true).height(long) }))
+          }))
+          let _ = test_support_node(vp).padding((0.0, top_p, 0.0, bot_p))
+        })
+        let _ = r.box(fn(c) {
+          let _ = c.shrink(0.0).fills_across(true).height(view::Live::By(fn() { Some(if on.get() { 140.0 } else { 40.0 }) }))
+          reshape_turns(c, fn() { on.get() })
+        })
+      })
+    }, w=480.0)
+    t.set_frame_period(test_support_240)
+    t.set_scale(3.0)
+    s.put(1.0 / 0.0)
+    desktop_audit::walk_on(t, 8)
+    let mut allowed = 0.0
+    for g in [712.0 - header - top_p - bot_p - long, 592.0 - top_p - bot_p - long] {
+      if g > allowed { allowed = g }
+    }
+    view::transition(fn() { on.set(true) })
+    for f in 0..<200 {
+      if !t.frame_as_host() { break }
+      let v = test_support_grounded(test_support_drawn(t, test_support_node(vp)))
+      let b = test_support_grounded(test_support_drawn(t, test_support_node(last)))
+      let gap = v.y + v.h - bot_p - (b.y + b.h)
+      debug_assert(gap <= allowed + 1.1, "nested pad header=\{header} L=\{long} pad=\{top_p},\{bot_p} frame \{f}: gap=\{gap}pt > \{allowed}")
+    }
+    t.dispose()
+  }
+}
+
+test "m_reshape: reversing a fallback nested reshape mid-flight stays inside bounds without jumping" {
+  for cut in [1, 6, 16] {
+    let on = signals::signal(false)
+    let s = view::Scroll::plain()
+    let vp : signals::Ref[Option[view::View]] = signals::ref_new(None)
+    let mark : signals::Ref[Option[view::View]] = signals::ref_new(None)
+    let last : signals::Ref[Option[view::View]] = signals::ref_new(None)
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let _ = p.box(fn(r) {
+        let _ = r.fill()
+        let _ = ui::scroll_box(r.fill(), bar=false, fn(page : view::View) -> Unit {
+          let _ = page.height_share(1.0).width(view::Live::By(fn() { Some(if on.get() { 400.0 } else { 398.0 }) }))
+          mark.v = Some(page.box(fn(h) {
+            let _ = h.shrink(0.0).fills_across(true).height(view::Live::By(fn() { Some(if on.get() { 20.0 } else { 120.0 }) }))
+          }))
+          vp.v = Some(ui::scroll_box(page.fill(), scroll=s, bar=false, fn(v : view::View) -> Unit {
+            last.v = Some(v.box(fn(a) { let _ = a.shrink(0.0).fills_across(true).height(600.0) }))
+          }))
+        })
+        let _ = r.box(fn(c) {
+          let _ = c.shrink(0.0).fills_across(true).height(view::Live::By(fn() { Some(if on.get() { 140.0 } else { 40.0 }) }))
+          reshape_turns(c, fn() { on.get() })
+        })
+      })
+    }, w=480.0)
+    t.set_frame_period(test_support_240)
+    t.set_scale(3.0)
+    s.put(1.0 / 0.0)
+    desktop_audit::walk_on(t, 8)
+    let mut prev_y = test_support_grounded(test_support_drawn(t, test_support_node(vp))).y
+    view::transition(fn() { on.set(true) })
+    for f in 0..<220 {
+      if f == cut { view::transition(fn() { on.set(false) }) }
+      if !t.frame_as_host() { break }
+      let v = test_support_grounded(test_support_drawn(t, test_support_node(vp)))
+      let b = test_support_grounded(test_support_drawn(t, test_support_node(last)))
+      let h = test_support_grounded(test_support_drawn(t, test_support_node(mark)))
+      debug_assert(v.y >= 42.5 && v.y <= 145.5, "cut=\{cut} frame \{f}: viewport y=\{v.y} outside [42.5, 145.5]")
+      debug_assert((v.y - prev_y).abs() < 14.0, "cut=\{cut} frame \{f}: viewport jumped \{prev_y} -> \{v.y}")
+      debug_assert((v.y - (h.y + h.h)).abs() < 1.1, "cut=\{cut} frame \{f}: seam drift \{v.y} vs \{h.y + h.h}")
+      debug_assert((v.y + v.h - (b.y + b.h)).abs() < 1.1, "cut=\{cut} frame \{f}: bottom gap \{v.y + v.h - (b.y + b.h)}")
+      prev_y = v.y
+    }
+    t.dispose()
+  }
+}
+
+test "m_reshape: fixed non-scrollbar overlays on a probed nested scroller stay pinned without drift" {
+  for bar in [false, true] {
+    let on = signals::signal(false)
+    let s = view::Scroll::plain()
+    let vp : signals::Ref[Option[view::View]] = signals::ref_new(None)
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let _ = p.box(fn(r) {
+        let _ = r.fill()
+        let _ = ui::scroll_box(r.fill(), bar=false, fn(page : view::View) -> Unit {
+          let _ = page.height_share(1.0).width(view::Live::By(fn() { Some(if on.get() { 400.0 } else { 398.0 }) }))
+          let _ = page.box(fn(h) { let _ = h.shrink(0.0).fills_across(true).height(20.0) })
+          vp.v = Some(ui::scroll_box(page.fill(), scroll=s, bar~, fn(body : view::View) -> Unit {
+            let _ = body.box(fn(a) { let _ = a.shrink(0.0).fills_across(true).height(1206.0) })
+          }))
+          let _ = test_support_node(vp).box(fn(floating) {
+            let _ = floating.over(true)
+            let _ = floating.box(fn(m) {
+              let _ = m.fixed(96.0, 32.0)
+              let _ = Label(m, text=fn() { "Pinned" })
+            })
+          })
+        })
+        let _ = r.box(fn(c) {
+          let _ = c.shrink(0.0).fills_across(true).height(view::Live::By(fn() { Some(if on.get() { 140.0 } else { 40.0 }) }))
+          reshape_turns(c, fn() { on.get() })
+        })
+      })
+    }, w=480.0)
+    t.set_frame_period(test_support_240)
+    t.set_scale(3.0)
+    s.put(300.0)
+    desktop_audit::walk_on(t, 8)
+    let rel = fn() {
+      let v = test_support_grounded(test_support_drawn(t, test_support_node(vp)))
+      let w = test_support_grounded(test_support_words(t, "Pinned"))
+      (w.x - v.x, w.y - v.y, w.w, w.h)
+    }
+    let a = rel()
+    view::transition(fn() { on.set(true) })
+    for f in 0..<200 {
+      if !t.frame_as_host() { break }
+      let z = rel()
+      debug_assert(
+        (z.0 - a.0).abs() <= 1.0 && (z.1 - a.1).abs() <= 1.0 && (z.2 - a.2).abs() <= 1.0 && (z.3 - a.3).abs() <= 1.0,
+        "bar=\{bar} frame \{f}: overlay label drifted from (\{a.0},\{a.1},\{a.2},\{a.3}) to (\{z.0},\{z.1},\{z.2},\{z.3})",
+      )
+    }
+    debug_assert(t.scroll_faults().length() == 0, "bar=\{bar}: unexpected scroll faults")
+    t.dispose()
+  }
+}
+
+test "m_reshape: probed nested scrollbar with clearances, min-thumb, extra, and RTL stays exact from frame 0" {
+  // Vertical min-thumb with asymmetric clearances (`top_covered=70`, `foot_covered=10`) and `bar_extra`.
+  for cfg in [(30000.0, 70.0, 10.0, 12000.0, 0.0), (1206.0, 0.0, 0.0, 300.0, 600.0)] {
+    let (long, s0, s1, off, extra) = cfg
+    let on = signals::signal(false)
+    let s = view::Scroll::plain()
+    let vp : signals::Ref[Option[view::View]] = signals::ref_new(None)
+    let last : signals::Ref[Option[view::View]] = signals::ref_new(None)
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let _ = p.box(fn(r) {
+        let _ = r.fill()
+        let _ = ui::scroll_box(r.fill(), bar=false, fn(page : view::View) -> Unit {
+          let _ = page.height_share(1.0).width(view::Live::By(fn() { Some(if on.get() { 400.0 } else { 398.0 }) }))
+          let _ = page.box(fn(h) { let _ = h.shrink(0.0).fills_across(true).height(20.0) })
+          vp.v = Some(page.fill().box(fn(sc) {
+            let bar = view::ScrollBar::{ ..ui::tree_scroll_bar(), least: 28.0, inset: 2.0, hold_ms: 10000.0 }
+            let _ = sc.scrolls(s, fn(v) {
+              last.v = Some(v.box(fn(a) { let _ = a.shrink(0.0).fills_across(true).height(long) }))
+            }, bar~, bar_clear=fn() { (s0, s1) }, bar_extra=fn() { extra }, fill=false)
+            let _ = sc.fill()
+          }))
+        })
+        let _ = r.box(fn(c) {
+          let _ = c.shrink(0.0).fills_across(true).height(view::Live::By(fn() { Some(if on.get() { 140.0 } else { 40.0 }) }))
+          reshape_turns(c, fn() { on.get() })
+        })
+      })
+    }, w=480.0)
+    t.set_frame_period(test_support_240)
+    t.set_scale(3.0)
+    s.put(off)
+    desktop_audit::walk_on(t, 8)
+    t.move_to(420.0, 376.0)
+    desktop_audit::walk_on(t, 60)
+    let tree = test_support_node(vp).tree
+    let sample = fn() {
+      let v = test_support_grounded(test_support_drawn(t, test_support_node(vp)))
+      let b = test_support_grounded(test_support_drawn(t, test_support_node(last)))
+      let mut i0 = -1.0
+      let mut i1 = -1.0
+      for d in t.drawn() {
+        if d.alpha > 0.5 && tree.draws_thumb_at(d.id.at, d.id.gen) && !tree.is_thumb(d.id) {
+          let g = test_support_grounded(d)
+          i0 = g.y
+          i1 = g.y + g.h
+        }
+      }
+      let pos = v.y - b.y
+      let (st, ln, _) = view::bar_track_of(v.y, v.h, v.h, long + extra, pos, s0, s1, 28.0, 2.0)
+      (i0, i1, (i0 - st).abs(), (i1 - st - ln).abs())
+    }
+    let a = sample()
+    debug_assert(a.0 >= 0.0 && a.2 < 1.2 && a.3 < 1.2, "start ink mismatch: (\{a.0},\{a.1},\{a.2},\{a.3})")
+    let mut prev = a
+    view::transition(fn() { on.set(true) })
+    for f in 0..<240 {
+      if !t.frame_as_host() { break }
+      let z = sample()
+      debug_assert(z.0 >= 0.0, "frame \{f}: ink disappeared")
+      debug_assert((z.0 - prev.0).abs() < 10.0 && (z.1 - prev.1).abs() < 10.0, "frame \{f}: ink jumped (\{prev.0},\{prev.1}) -> (\{z.0},\{z.1})")
+      debug_assert(z.2 < 4.0 && z.3 < 4.0, "frame \{f}: ink deviated from bar_track_of (\{z.2},\{z.3})")
+      prev = z
+    }
+    t.dispose()
+  }
+  // Horizontal LTR & RTL with asymmetric clearances and min-thumb.
+  for rtl in [false, true] {
+    let on = signals::signal(false)
+    let s = view::Scroll::across()
+    let vp : signals::Ref[Option[view::View]] = signals::ref_new(None)
+    let last : signals::Ref[Option[view::View]] = signals::ref_new(None)
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let _ = DirectionProvider(p, dir=fn() { if rtl { TextDirection::Rtl } else { TextDirection::Ltr } }, children=fn(r) {
+        let _ = r.fill().row(true)
+        let _ = ui::scroll_box(r.fill(), scroll=view::Scroll::across(), bar=false, fn(page : view::View) -> Unit {
+          let _ = page.row(true).width_share(1.0).height(view::Live::By(fn() { Some(if on.get() { 400.0 } else { 398.0 }) }))
+          let _ = page.box(fn(h) { let _ = h.shrink(0.0).fills_across(true).width(20.0) })
+          vp.v = Some(page.fill().box(fn(sc) {
+            let bar = view::ScrollBar::{ ..ui::tree_scroll_bar(), least: 28.0, inset: 5.0, hold_ms: 10000.0 }
+            let _ = sc.scrolls(s, fn(v) {
+              let _ = v.row(true)
+              last.v = Some(v.box(fn(a) { let _ = a.shrink(0.0).fills_across(true).width(30000.0) }))
+            }, bar~, bar_clear=fn() { (70.0, 10.0) }, fill=false)
+            let _ = sc.fill()
+          }))
+        })
+        let _ = r.box(fn(c) {
+          let _ = c.shrink(0.0).fills_across(true).width(view::Live::By(fn() { Some(if on.get() { 140.0 } else { 40.0 }) }))
+          reshape_turns(c, fn() { on.get() })
+        })
+      })
+    }, w=800.0)
+    t.set_frame_period(test_support_240)
+    t.set_scale(3.0)
+    s.put(12000.0)
+    desktop_audit::walk_on(t, 8)
+    t.move_to(380.0, 420.0)
+    desktop_audit::walk_on(t, 60)
+    let tree = test_support_node(vp).tree
+    let sample = fn() {
+      let v = test_support_grounded(test_support_drawn(t, test_support_node(vp)))
+      let b = test_support_grounded(test_support_drawn(t, test_support_node(last)))
+      let left = if rtl { 800.0 - v.x - v.w } else { v.x }
+      let base = if rtl { 800.0 - b.x - b.w } else { b.x }
+      let mut i0 = -1.0
+      let mut i1 = -1.0
+      for d in t.drawn() {
+        if d.alpha > 0.5 && tree.draws_thumb_at(d.id.at, d.id.gen) && !tree.is_thumb(d.id) {
+          let g = test_support_grounded(d)
+          let along = if rtl { 800.0 - g.x - g.w } else { g.x }
+          i0 = along
+          i1 = along + g.w
+        }
+      }
+      let pos = left - base
+      let (st, ln, _) = view::bar_track_of(left + 70.0, v.w - 80.0, v.w - 80.0, 30000.0 - 80.0, pos, 0.0, 0.0, 28.0, 5.0)
+      (i0, i1, (i0 - st).abs(), (i1 - st - ln).abs())
+    }
+    let a = sample()
+    debug_assert(a.0 >= 0.0 && a.2 < 1.2 && a.3 < 1.2, "rtl=\{rtl} start ink mismatch: (\{a.0},\{a.1},\{a.2},\{a.3})")
+    let mut prev = a
+    view::transition(fn() { on.set(true) })
+    for f in 0..<240 {
+      if !t.frame_as_host() { break }
+      let z = sample()
+      debug_assert(z.0 >= 0.0, "rtl=\{rtl} frame \{f}: ink disappeared")
+      debug_assert((z.0 - prev.0).abs() < 10.0 && (z.1 - prev.1).abs() < 10.0, "rtl=\{rtl} frame \{f}: ink jumped (\{prev.0},\{prev.1}) -> (\{z.0},\{z.1})")
+      debug_assert(z.2 < 4.0 && z.3 < 4.0, "rtl=\{rtl} frame \{f}: ink deviated from bar_track_of (\{z.2},\{z.3})")
+      prev = z
+    }
+    t.dispose()
+  }
+}
+
+fn m_reshape_test_drawn_bounds(t : ui::Tester, r : signals::Ref[Option[view::View]]) -> (Double, Double, Double, Double) {
+  let v = test_support_node(r)
+  let d = test_support_drawn(t, v)
+  let g = v.tree.ground_drawn_of(v.id())
+  (d.x + g.dx, d.y + g.dy, d.x + g.dx + d.w + g.dw, d.y + g.dy + d.h + g.dh)
+}
+
+test "m_reshape: page with footer reversed mid-flight leaves nothing bare at foot" {
+  for after in [1, 3, 6, 60] {
+    let open = signals::signal(false)
+    let vp : signals::Ref[Option[view::View]] = signals::ref_new(None)
+    let page_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let _ = p.box(fn(root) {
+        let _ = root.fill()
+        let _ = root.box(fn(c) {
+          let _ = c.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) }))
+          reshape_turns(c, fn() { open.get() })
+        })
+        vp.v = Some(ui::scroll_box(root.fill(), scroll=view::Scroll::plain(), fn(page : view::View) -> Unit {
+          let _ = page.min_height_share(1.0)
+          let _ = page.box(fn(b) { let _ = b.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if open.get() { 700.0 } else { 120.0 }) })) })
+          let _ = page.box(fn(sp) { let _ = sp.grow(1.0) })
+          let _ = page.box(fn(ft) { let _ = ft.fills_across(true).shrink(0.0).height(36.0) })
+          page_ref.v = Some(page)
+        }))
+      })
+    }, w=480.0)
+    desktop_audit::walk_on(t, 4)
+    view::transition(fn() { open.set(true) })
+    for _ in 0..<after { let _ = t.frame_as_host() }
+    view::transition(fn() { open.set(false) })
+    for f in 0..<120 {
+      if !t.frame_as_host() { break }
+      let sight = m_reshape_test_drawn_bounds(t, vp)
+      let page = m_reshape_test_drawn_bounds(t, page_ref)
+      debug_assert(sight.3 - page.3 < 1.0, "after=\{after} f=\{f}: \{sight.3 - page.3} pt bare under footer")
+    }
+    t.dispose()
+  }
+}
+
+test "m_reshape: horizontal strip as tall as tiles leaves nothing bare as tiles shrink" {
+  for padded in [false, true] {
+    for rtl in [false, true] {
+      for fixed in [false, true] {
+        let open = signals::signal(false)
+        let vp : signals::Ref[Option[view::View]] = signals::ref_new(None)
+        let tile_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+        let pad_b = if padded { 10.0 } else { 0.0 }
+        let t = test_support_tester(test_support_preset(), fn(p) {
+          let _ = DirectionProvider(p, dir=fn() { if rtl { TextDirection::Rtl } else { TextDirection::Ltr } }, children=fn(root) {
+            let _ = root.fill().row(true)
+            let _ = root.box(fn(col) {
+              let _ = col.fill()
+              let strip = ui::scroll_box(col, fill=false, scroll=view::Scroll::across(), fn(all : view::View) -> Unit {
+                let _ = all.row(true)
+                for i in 0..<8 {
+                  let tile = all.box(fn(b) {
+                    let _ = b.shrink(0.0).width(view::Live::By(fn() { Some(if open.get() && !fixed { 120.0 } else { 160.0 }) })).height(view::Live::By(fn() { Some(if open.get() { 120.0 } else { 220.0 }) }))
+                  })
+                  if i == 0 { tile_ref.v = Some(tile) }
+                }
+              })
+              let _ = strip.fills_across(true).shrink(0.0)
+              if padded {
+                let _ = strip.padding((9.0, 4.0, 7.0, 10.0))
+              }
+              vp.v = Some(strip)
+              let _ = col.box(fn(b) { let _ = b.fill() })
+            })
+            let _ = root.box(fn(c) {
+              let _ = c.fills_across(true).shrink(0.0).width(view::Live::By(fn() { Some(if open.get() { 160.0 } else { 60.0 }) }))
+              reshape_turns(c, fn() { open.get() })
+            })
+          })
+        }, w=640.0)
+        desktop_audit::walk_on(t, 4)
+        for turned in ["opened", "closed"] {
+          view::transition(fn() { open.set(!open.untracked()) })
+          for f in 0..<120 {
+            if !t.frame_as_host() { break }
+            let sight = m_reshape_test_drawn_bounds(t, vp)
+            let tile = m_reshape_test_drawn_bounds(t, tile_ref)
+            debug_assert(
+              (sight.3 - pad_b - tile.3).abs() < 1.0,
+              "padded=\{padded} rtl=\{rtl} fixed=\{fixed} \{turned} f=\{f}: tiles end \{sight.3 - pad_b - tile.3} pt off strip foot",
+            )
+          }
+        }
+        t.dispose()
+      }
+    }
+  }
+}
+
+test "m_reshape: ScrollArea bar at end stays inside sight as header over it turns" {
+  let open = signals::signal(false)
+  let area_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let scroll = view::Scroll::new()
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(root) {
+      let _ = root.fill()
+      let _ = ui::scroll_box(root.fill(), fn(page : view::View) -> Unit {
+        let _ = page.height_share(1.0).width(view::Live::By(fn() { Some(if open.get() { 401.0 } else { 400.0 }) }))
+        let _ = page.box(fn(h) { let _ = h.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if open.get() { 20.0 } else { 120.0 }) })) })
+        area_ref.v = Some(ScrollArea(page, scroll~, label=fn() { "List" }, children=fn(list : view::View) -> Unit {
+          for _ in 0..<40 { let _ = list.box(fn(r) { let _ = r.fills_across(true).shrink(0.0).height(30.0) }) }
+        }).fill())
+      })
+      let _ = root.box(fn(c) {
+        let _ = c.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) }))
+        reshape_turns(c, fn() { open.get() })
+      })
+    })
+  }, w=480.0)
+  desktop_audit::walk_on(t, 4)
+  scroll.put(100000.0)
+  desktop_audit::walk_on(t, 4)
+  for turned in ["opened", "closed"] {
+    t.wheel(200.0, 500.0, -30.0)
+    t.wheel(200.0, 500.0, 60.0)
+    desktop_audit::walk_on(t, 10)
+    view::transition(fn() { open.set(!open.untracked()) })
+    for f in 0..<60 {
+      if !t.frame_as_host() { break }
+      let area = test_support_node(area_ref)
+      let ks = area.kids()
+      let thumb = ks[ks.length() - 1].kids()[0]
+      let d = test_support_drawn(t, thumb)
+      let g = thumb.tree.ground_drawn_of(thumb.id())
+      let sight = m_reshape_test_drawn_bounds(t, area_ref)
+      let foot = d.y + g.dy + d.h + g.dh
+      debug_assert(foot < sight.3 + 4.0, "\{turned} f=\{f}: thumb ends \{foot - sight.3} pt past list foot")
+    }
+  }
+  t.dispose()
+}
+
+test "m_reshape: in-flight fold inside scrolled page continues when outside card turns" {
+  for deep in [false, true] {
+    let open = signals::signal(false)
+    let fold = signals::signal(false)
+    let fold_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let _ = p.box(fn(root) {
+        let _ = root.fill()
+        let _ = ui::scroll_box(root.fill(), scroll=view::Scroll::plain(), fn(page : view::View) -> Unit {
+          let _ = page.box(fn(holder) {
+            let _ = holder.fills_across(true).shrink(0.0)
+            if deep { let _ = holder.height(200.0) }
+            fold_ref.v = Some(holder.box(fn(c) {
+              let _ = c.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if fold.get() { 160.0 } else { 60.0 }) }))
+              reshape_turns(c, fn() { fold.get() })
+            }))
+          })
+          let _ = page.box(fn(b) { let _ = b.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if open.get() { 800.0 } else { 700.0 }) })) })
+        })
+        let _ = root.box(fn(c) {
+          let _ = c.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) }))
+          reshape_turns(c, fn() { open.get() })
+        })
+      })
+    }, w=480.0)
+    desktop_audit::walk_on(t, 4)
+    let tall = fn() { let b = m_reshape_test_drawn_bounds(t, fold_ref); b.3 - b.1 }
+    view::transition(fn() { fold.set(true) })
+    for _ in 0..<3 { let _ = t.frame_as_host() }
+    let before = tall()
+    view::transition(fn() { open.set(true) })
+    let _ = t.frame_as_host()
+    let after = tall()
+    desktop_audit::walk_on(t, 60)
+    let end = tall()
+    debug_assert(before < end - 20.0 && after < end - 10.0, "deep=\{deep}: fold \{before} -> \{after} -> \{end}")
+    t.dispose()
+  }
+}
+
+fn m_reshape_test_stationary_edge_case(across : Bool, rtl : Bool, bar : Bool, pad : Bool, spill : Bool, at : Double) -> Unit {
+  let on = signals::signal(false)
+  let vp : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let tail : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let s = if across { view::Scroll::across() } else { view::Scroll::plain() }
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = DirectionProvider(p, dir=fn() { if rtl { TextDirection::Rtl } else { TextDirection::Ltr } }, children=fn(r) {
+      let _ = r.fill().row(across)
+      let change = fn(c : view::View, from : Double, to : Double) {
+        let span = view::Live::By(fn() { Some(if on.get() { to } else { from }) })
+        let _ = if across { c.shrink(0.0).fills_across(true).width(span) } else { c.shrink(0.0).fills_across(true).height(span) }
+      }
+      let _ = ui::scroll_box(r.fill(), scroll=if across { view::Scroll::across() } else { view::Scroll::plain() }, bar=false, fn(page : view::View) -> Unit {
+        let cross = view::Live::By(fn() { Some(if on.get() { 400.0 } else { 398.0 }) })
+        let _ = if across { page.row(true).width_share(1.0).height(cross) } else { page.height_share(1.0).width(cross) }
+        let _ = page.box(fn(h) { change(h, 20.0, 120.0) })
+        vp.v = Some(ui::scroll_box(page.fill(), scroll=s, bar~, fn(body : view::View) -> Unit {
+          let _ = body.row(across)
+          if spill {
+            let _ = if across { body.width_share(1.0) } else { body.height_share(1.0) }
+          }
+          for i in 0..<30 {
+            let item = body.box(fn(a) { let _ = a.shrink(0.0).fixed(40.0, 40.0) })
+            if i == 29 { tail.v = Some(item) }
+          }
+        }))
+        if pad {
+          let _ = test_support_node(vp).padding((11.0, 5.0, 7.0, 13.0))
+        }
+        let _ = page.box(fn(ft) { change(ft, 120.0, 20.0) })
+      })
+      let _ = r.box(fn(c) {
+        change(c, 40.0, 140.0)
+        reshape_turns(c, fn() { on.get() })
+      })
+    })
+  }, w=800.0)
+  t.set_frame_period(test_support_240)
+  t.set_scale(3.0)
+  desktop_audit::walk_on(t, 6)
+  s.put(at)
+  desktop_audit::walk_on(t, 6)
+  let edge = fn(r : signals::Ref[Option[view::View]]) {
+    let z = m_reshape_test_drawn_bounds(t, r)
+    if across { if rtl { z.0 } else { z.2 } } else { z.3 }
+  }
+  let tag = "across=\{across} rtl=\{rtl} bar=\{bar} pad=\{pad} spill=\{spill} at=\{at}"
+  for turn in 0..<2 {
+    let e = edge(vp)
+    let j = edge(tail)
+    let b = m_reshape_test_drawn_bounds(t, vp)
+    view::transition(fn() { on.set(!on.untracked()) })
+    let xs : Array[(Double, Double)] = []
+    for _ in 0..<200 {
+      if !t.frame_as_host() { break }
+      xs.push((edge(vp), edge(tail)))
+    }
+    let z = m_reshape_test_drawn_bounds(t, vp)
+    let distance = if across { (b.2 - b.0) - (z.2 - z.0) } else { (b.3 - b.1) - (z.3 - z.1) }
+    debug_assert(xs.length() > 3 && (distance.abs() - 100.0).abs() < 0.6, "invalid scene \{tag}: d=\{distance}, frames=\{xs.length()}")
+    debug_assert((e - edge(vp)).abs() < 0.6, "endpoints differ \{tag}: \{e} to \{edge(vp)}")
+    for f, x in xs {
+      debug_assert((x.0 - e).abs() < 1.1, "\{tag} turn=\{turn} f=\{f}: viewport edge \{e} -> \{x.0} -> \{edge(vp)}")
+      if (j - edge(tail)).abs() < 0.6 {
+        debug_assert((x.1 - j).abs() < 1.1, "\{tag} turn=\{turn} f=\{f}: row edge \{j} -> \{x.1} -> \{edge(tail)}")
+      }
+    }
+  }
+  t.dispose()
+}
+
+test "m_reshape: nested pane with stationary trailing edge holds steady across directions and padding" {
+  m_reshape_test_stationary_edge_case(false, false, false, false, false, 100000.0)
+  m_reshape_test_stationary_edge_case(false, false, false, true, false, 0.0)
+  m_reshape_test_stationary_edge_case(false, false, true, true, false, 320.0)
+  m_reshape_test_stationary_edge_case(false, false, false, true, true, 100000.0)
+  m_reshape_test_stationary_edge_case(true, false, false, true, false, 100000.0)
+  m_reshape_test_stationary_edge_case(true, true, false, true, false, 100000.0)
+  m_reshape_test_stationary_edge_case(true, true, true, true, false, 130.0)
+  m_reshape_test_stationary_edge_case(true, false, true, true, true, 0.0)
+}
+
+fn m_reshape_test_overflow_scroll_case(across : Bool, rtl : Bool, bar : Bool, pad : Bool, spill : Bool, at : Double) -> Unit {
+  let on = signals::signal(false)
+  let vp : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let tail : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let s = if across { view::Scroll::across() } else { view::Scroll::plain() }
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = DirectionProvider(p, dir=fn() { if rtl { TextDirection::Rtl } else { TextDirection::Ltr } }, children=fn(r) {
+      let _ = r.fill().row(across)
+      let change = fn(c : view::View, from : Double, to : Double) {
+        let span = view::Live::By(fn() { Some(if on.get() { to } else { from }) })
+        let _ = if across { c.shrink(0.0).fills_across(true).width(span) } else { c.shrink(0.0).fills_across(true).height(span) }
+      }
+      let _ = ui::scroll_box(r.fill(), scroll=if across { view::Scroll::across() } else { view::Scroll::plain() }, bar=false, fn(page : view::View) -> Unit {
+        let cross = view::Live::By(fn() { Some(if on.get() { 400.0 } else { 398.0 }) })
+        let _ = if across { page.row(true).width_share(1.0).height(cross) } else { page.height_share(1.0).width(cross) }
+        let _ = page.box(fn(h) { change(h, 20.0, 20.0) })
+        vp.v = Some(ui::scroll_box(page.fill(), scroll=s, bar~, fn(body : view::View) -> Unit {
+          let _ = body.row(across)
+          if spill {
+            let _ = if across { body.width_share(1.0) } else { body.height_share(1.0) }
+          }
+          for i in 0..<30 {
+            let item = body.box(fn(a) { let _ = a.shrink(0.0).fixed(40.0, 40.0) })
+            if i == 29 { tail.v = Some(item) }
+          }
+        }))
+        if pad {
+          let _ = test_support_node(vp).padding((11.0, 5.0, 7.0, 13.0))
+        }
+        let _ = page.box(fn(ft) { change(ft, 20.0, 20.0) })
+      })
+      let _ = r.box(fn(c) {
+        change(c, 40.0, 140.0)
+        reshape_turns(c, fn() { on.get() })
+      })
+    })
+  }, w=800.0)
+  t.set_frame_period(test_support_240)
+  t.set_scale(3.0)
+  desktop_audit::walk_on(t, 6)
+  s.put(at)
+  desktop_audit::walk_on(t, 6)
+  let edge = fn(r : signals::Ref[Option[view::View]]) {
+    let z = m_reshape_test_drawn_bounds(t, r)
+    if across { if rtl { z.0 } else { z.2 } } else { z.3 }
+  }
+  let tag = "across=\{across} rtl=\{rtl} bar=\{bar} pad=\{pad} spill=\{spill} at=\{at}"
+  for turn in 0..<2 {
+    let e = edge(vp)
+    let j = edge(tail)
+    let b = m_reshape_test_drawn_bounds(t, vp)
+    view::transition(fn() { on.set(!on.untracked()) })
+    let xs : Array[(Double, Double)] = []
+    for _ in 0..<200 {
+      if !t.frame_as_host() { break }
+      xs.push((edge(vp), edge(tail)))
+    }
+    let z = m_reshape_test_drawn_bounds(t, vp)
+    let distance = if across { (b.2 - b.0) - (z.2 - z.0) } else { (b.3 - b.1) - (z.3 - z.1) }
+    debug_assert(xs.length() > 3 && (distance.abs() - 100.0).abs() < 0.6, "invalid scene \{tag}: d=\{distance}, frames=\{xs.length()}")
+    let start = if at > 2000.0 { j - e } else { j }
+    let end = if at > 2000.0 { edge(tail) - edge(vp) } else { edge(tail) }
+    debug_assert((end - start).abs() < 0.6, "invalid start/end \{tag}: \{start} -> \{end}")
+    for f, x in xs {
+      let m = if at > 2000.0 { x.1 - x.0 } else { x.1 }
+      debug_assert((m - start).abs() < 1.2, "\{tag} turn=\{turn} f=\{f}: \{start} -> \{m} -> \{end}, viewport=\{e}->\{x.0}->\{edge(vp)}")
+    }
+  }
+  t.dispose()
+}
+
+test "m_reshape: nested scroll body overflowing share box stays aligned across bar and scroll modes" {
+  m_reshape_test_overflow_scroll_case(false, false, false, false, true, 100000.0)
+  m_reshape_test_overflow_scroll_case(false, false, false, true, true, 100000.0)
+  m_reshape_test_overflow_scroll_case(false, false, false, true, true, 300.0)
+  m_reshape_test_overflow_scroll_case(false, false, true, true, true, 100000.0)
+  m_reshape_test_overflow_scroll_case(false, false, true, false, true, 300.0)
+  m_reshape_test_overflow_scroll_case(false, false, false, true, false, 100000.0)
+  m_reshape_test_overflow_scroll_case(true, false, false, true, true, 100000.0)
+  m_reshape_test_overflow_scroll_case(true, true, false, true, true, 100000.0)
+  m_reshape_test_overflow_scroll_case(true, false, true, true, true, 300.0)
+  m_reshape_test_overflow_scroll_case(true, true, true, true, true, 300.0)
+  m_reshape_test_overflow_scroll_case(true, true, false, true, false, 100000.0)
+  m_reshape_test_overflow_scroll_case(false, false, false, false, true, 0.0)
+  for bar in [false, true] {
+    let open = signals::signal(false)
+    let vp : signals::Ref[Option[view::View]] = signals::ref_new(None)
+    let last : signals::Ref[Option[view::View]] = signals::ref_new(None)
+    let scroll = view::Scroll::plain()
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let _ = p.box(fn(root) {
+        let _ = root.fill()
+        let _ = ui::scroll_box(root.fill(), scroll=view::Scroll::plain(), fn(page : view::View) -> Unit {
+          let _ = page.height_share(1.0).width(view::Live::By(fn() { Some(if open.get() { 401.0 } else { 400.0 }) }))
+          vp.v = Some(ui::scroll_box(page, scroll~, bar~, fn(list : view::View) -> Unit {
+            let _ = list.height_share(1.0)
+            for i in 0..<40 {
+              let r = list.box(fn(r) { let _ = r.fills_across(true).shrink(0.0).height(30.0) })
+              if i == 39 { last.v = Some(r) }
+            }
+          }).fill())
+        })
+        let _ = root.box(fn(c) {
+          let _ = c.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) }))
+          reshape_turns(c, fn() { open.get() })
+        })
+      })
+    }, w=480.0)
+    desktop_audit::walk_on(t, 4)
+    scroll.put(100000.0)
+    desktop_audit::walk_on(t, 4)
+    for turned in ["opened", "closed"] {
+      view::transition(fn() { open.set(!open.untracked()) })
+      for f in 0..<120 {
+        if !t.frame_as_host() { break }
+        let past = m_reshape_test_drawn_bounds(t, last).3 - m_reshape_test_drawn_bounds(t, vp).3
+        debug_assert(past.abs() < 1.0, "bar=\{bar} \{turned} f=\{f}: last row foot is \{past} pt off list foot")
+      }
+    }
+    t.dispose()
+  }
+}
+
+fn m_reshape_test_clamped_nested_case(
+  across : Bool,
+  rtl : Bool,
+  bar : Bool,
+  banner_from : Double,
+  banner_to : Double,
+  max_span : Double,
+  row_count : Int,
+  spill : Bool,
+) -> Unit {
+  let open = signals::signal(false)
+  let vp : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let last : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let inner_scroll = if across { view::Scroll::across() } else { view::Scroll::plain() }
+  let outer_scroll = if across { view::Scroll::across() } else { view::Scroll::plain() }
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = DirectionProvider(p, dir=fn() { if rtl { TextDirection::Rtl } else { TextDirection::Ltr } }, children=fn(root) {
+      let _ = root.fixed(480.0, 480.0).row(across)
+      let _ = ui::scroll_box(root, scroll=outer_scroll, fn(page : view::View) -> Unit {
+        let cross = view::Live::By(fn() { Some(if open.get() { 401.0 } else { 400.0 }) })
+        let _ = if across { page.row(true).width_share(1.0).height(cross) } else { page.height_share(1.0).width(cross) }
+        let _ = page.box(fn(banner) {
+          let span = view::Live::By(fn() { Some(if open.get() { banner_to } else { banner_from }) })
+          let _ = if across { banner.fills_across(true).shrink(0.0).width(span) } else { banner.fills_across(true).shrink(0.0).height(span) }
+        })
+        let inner = ui::scroll_box(page, scroll=inner_scroll, bar~, fill=false, fn(list : view::View) -> Unit {
+          let _ = list.row(across)
+          if spill {
+            let _ = if across { list.width_share(1.0) } else { list.height_share(1.0) }
+          }
+          for i in 0..<row_count {
+            let item = list.box(fn(r) {
+              let _ = if across { r.fills_across(true).shrink(0.0).width(30.0) } else { r.fills_across(true).shrink(0.0).height(30.0) }
+            })
+            if i == row_count - 1 { last.v = Some(item) }
+          }
+        }).fills_across(true).fill()
+        let _ = if across { inner.min_width(140.0) } else { inner.min_height(140.0) }
+        if max_span > 0.0 {
+          let _ = if across { inner.max_width(max_span) } else { inner.max_height(max_span) }
+        }
+        vp.v = Some(inner)
+      })
+      let _ = root.box(fn(c) {
+        let span = view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) })
+        let _ = if across { c.fills_across(true).shrink(0.0).width(span) } else { c.fills_across(true).shrink(0.0).height(span) }
+        reshape_turns(c, fn() { open.get() })
+      })
+    })
+  }, w=480.0)
+  desktop_audit::walk_on(t, 4)
+  inner_scroll.put(100000.0)
+  desktop_audit::walk_on(t, 4)
+  let tag = "across=\{across} rtl=\{rtl} bar=\{bar} banner=\{banner_from}->\{banner_to} max=\{max_span} rows=\{row_count} spill=\{spill}"
+  let span_of = fn(b : (Double, Double, Double, Double)) { if across { b.2 - b.0 } else { b.3 - b.1 } }
+  let end_edge = fn(b : (Double, Double, Double, Double)) { if across { if rtl { b.0 } else { b.2 } } else { b.3 } }
+  let s0 = span_of(m_reshape_test_drawn_bounds(t, vp))
+  view::transition(fn() { open.set(true) })
+  let mut prev_s = s0
+  let mut frames = 0
+  for f in 0..<120 {
+    if !t.frame_as_host() { break }
+    frames = frames + 1
+    let vb = m_reshape_test_drawn_bounds(t, vp)
+    let cur_s = span_of(vb)
+    if f == 0 {
+      debug_assert((cur_s - s0).abs() < 60.0, "\{tag}: frame 0 snapped \{s0} -> \{cur_s}")
+    }
+    debug_assert((cur_s - prev_s).abs() < 60.0, "\{tag} f=\{f}: snapped \{prev_s} -> \{cur_s}")
+    if spill {
+      let lb = m_reshape_test_drawn_bounds(t, last)
+      let past = (end_edge(lb) - end_edge(vb)).abs()
+      debug_assert(past < 1.5, "\{tag} f=\{f}: overflowing last item off end by \{past} pt")
+    }
+    prev_s = cur_s
+  }
+  debug_assert(frames > 2, "\{tag}: expected animated frames, got \{frames}")
+  t.dispose()
+}
+
+test "m_reshape: clamped nested scroller in rigid branch glides without frame-0 size snap" {
+  for bar in [false, true] {
+    // Vertical min_height clamp (shrinking 260->140 and 360->140)
+    m_reshape_test_clamped_nested_case(false, false, bar, 180.0, 320.0, 0.0, 20, false)
+    m_reshape_test_clamped_nested_case(false, false, bar, 80.0, 320.0, 0.0, 20, false)
+    // Growing 140->240 (clamped by max_height 240 in World P & B) with 180pt content scrolled to bottom
+    m_reshape_test_clamped_nested_case(false, false, bar, 320.0, 100.0, 240.0, 6, false)
+    // Clamped + height_share(1.0) 40-row overflow
+    m_reshape_test_clamped_nested_case(false, false, bar, 180.0, 320.0, 0.0, 40, true)
+    // Horizontal min_width clamp (LTR + RTL)
+    m_reshape_test_clamped_nested_case(true, false, bar, 180.0, 320.0, 0.0, 20, false)
+    m_reshape_test_clamped_nested_case(true, true, bar, 180.0, 320.0, 0.0, 20, false)
+  }
+}
+
+fn m_reshape_test_lies_along_nested_case(
+  across : Bool,
+  rtl : Bool,
+  bar : Bool,
+  lies : view::Lies,
+  len_a : Double,
+  len_b : Double,
+  check_start_unbared : Bool,
+) -> Unit {
+  let open = signals::signal(false)
+  let vp : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let first : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let inner_scroll = if across { view::Scroll::across() } else { view::Scroll::plain() }
+  let outer_scroll = if across { view::Scroll::across() } else { view::Scroll::plain() }
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = DirectionProvider(p, dir=fn() { if rtl { TextDirection::Rtl } else { TextDirection::Ltr } }, children=fn(root) {
+      let _ = root.fixed(480.0, 480.0).row(across)
+      let _ = ui::scroll_box(root, scroll=outer_scroll, fn(page : view::View) -> Unit {
+        let cross = view::Live::By(fn() { Some(if open.get() { 401.0 } else { 400.0 }) })
+        let _ = if across { page.row(true).width_share(1.0).height(cross) } else { page.height_share(1.0).width(cross) }
+        let _ = page.box(fn(hdr) {
+          let _ = if across { hdr.fills_across(true).shrink(0.0).width(240.0) } else { hdr.fills_across(true).shrink(0.0).height(240.0) }
+        })
+        let inner = ui::scroll_box(page, scroll=inner_scroll, bar~, fn(list : view::View) -> Unit {
+          let _ = list.row(across)
+          first.v = Some(list.box(fn(r) {
+            let span = view::Live::By(fn() { Some(if open.get() { len_b } else { len_a }) })
+            let _ = if across { r.fills_across(true).shrink(0.0).width(span) } else { r.fills_across(true).shrink(0.0).height(span) }
+          }))
+        })
+        let _ = inner.lies_along(view::Live::Is(lies))
+        vp.v = Some(inner)
+      })
+      let _ = root.box(fn(c) {
+        let span = view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) })
+        let _ = if across { c.fills_across(true).shrink(0.0).width(span) } else { c.fills_across(true).shrink(0.0).height(span) }
+        reshape_turns(c, fn() { open.get() })
+      })
+    })
+  }, w=480.0)
+  desktop_audit::walk_on(t, 4)
+  view::transition(fn() { open.set(true) })
+  let tag = "nested across=\{across} rtl=\{rtl} bar=\{bar} len=\{len_a}->\{len_b}"
+  for f in 0..<120 {
+    if !t.frame_as_host() { break }
+    let vb = m_reshape_test_drawn_bounds(t, vp)
+    let rb = m_reshape_test_drawn_bounds(t, first)
+    if check_start_unbared {
+      let start_gap = if across {
+        if rtl { vb.2 - rb.2 } else { rb.0 - vb.0 }
+      } else {
+        rb.1 - vb.1
+      }
+      debug_assert(start_gap <= 1.0, "\{tag} f=\{f}: bared start by \{start_gap} pt")
+    } else {
+      let end_gap = if across {
+        if rtl { rb.0 - vb.0 } else { vb.2 - rb.2 }
+      } else {
+        vb.3 - rb.3
+      }
+      debug_assert(end_gap.abs() <= 1.5, "\{tag} f=\{f}: end-aligned item drifted from end by \{end_gap} pt")
+    }
+  }
+  t.dispose()
+}
+
+fn m_reshape_test_lies_along_outer_case(
+  across : Bool,
+  rtl : Bool,
+  lies : view::Lies,
+  len_a : Double,
+  len_b : Double,
+  check_start_unbared : Bool,
+) -> Unit {
+  let open = signals::signal(false)
+  let vp : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let first : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let outer_scroll = if across { view::Scroll::across() } else { view::Scroll::plain() }
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = DirectionProvider(p, dir=fn() { if rtl { TextDirection::Rtl } else { TextDirection::Ltr } }, children=fn(root) {
+      let _ = root.fixed(480.0, 480.0).row(across)
+      let outer = ui::scroll_box(root, scroll=outer_scroll, bar=false, fn(page : view::View) -> Unit {
+        let _ = page.row(across)
+        first.v = Some(page.box(fn(r) {
+          let span = view::Live::By(fn() { Some(if open.get() { len_b } else { len_a }) })
+          let _ = if across { r.fills_across(true).shrink(0.0).width(span) } else { r.fills_across(true).shrink(0.0).height(span) }
+        }))
+      }).fill()
+      let _ = outer.lies_along(view::Live::Is(lies))
+      vp.v = Some(outer)
+      let _ = root.box(fn(c) {
+        let span = view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) })
+        let _ = if across { c.fills_across(true).shrink(0.0).width(span) } else { c.fills_across(true).shrink(0.0).height(span) }
+        reshape_turns(c, fn() { open.get() })
+      })
+    })
+  }, w=480.0)
+  desktop_audit::walk_on(t, 4)
+  view::transition(fn() { open.set(true) })
+  let tag = "outer across=\{across} rtl=\{rtl} len=\{len_a}->\{len_b}"
+  for f in 0..<120 {
+    if !t.frame_as_host() { break }
+    let vb = m_reshape_test_drawn_bounds(t, vp)
+    let rb = m_reshape_test_drawn_bounds(t, first)
+    if check_start_unbared {
+      let start_gap = if across {
+        if rtl { vb.2 - rb.2 } else { rb.0 - vb.0 }
+      } else {
+        rb.1 - vb.1
+      }
+      debug_assert(start_gap <= 1.0, "\{tag} f=\{f}: bared start by \{start_gap} pt")
+    } else {
+      let end_gap = if across {
+        if rtl { rb.0 - vb.0 } else { vb.2 - rb.2 }
+      } else {
+        vb.3 - rb.3
+      }
+      debug_assert(end_gap.abs() <= 1.5, "\{tag} f=\{f}: end-aligned item drifted from end by \{end_gap} pt")
+    }
+  }
+  t.dispose()
+}
+
+test "m_reshape: lies_along End and Middle scrollers do not bare start edge in frame 0" {
+  for lies in [view::Lies::End, view::Lies::Middle] {
+    // Nested scroller: vertical (bar=false/true), horizontal LTR & RTL
+    for bar in [false, true] {
+      m_reshape_test_lies_along_nested_case(false, false, bar, lies, 200.0, 160.0, true)
+      m_reshape_test_lies_along_nested_case(true, false, bar, lies, 200.0, 160.0, true)
+      m_reshape_test_lies_along_nested_case(true, true, bar, lies, 200.0, 160.0, true)
+    }
+    // Outer scroller: vertical, horizontal LTR & RTL
+    m_reshape_test_lies_along_outer_case(false, false, lies, 440.0, 340.0, true)
+    m_reshape_test_lies_along_outer_case(true, false, lies, 440.0, 340.0, true)
+    m_reshape_test_lies_along_outer_case(true, true, lies, 440.0, 340.0, true)
+  }
+  // Normal lies_along(End) where neither A nor B fills the start edge stays end-anchored
+  m_reshape_test_lies_along_nested_case(false, false, false, view::Lies::End, 120.0, 80.0, false)
+  m_reshape_test_lies_along_nested_case(true, false, false, view::Lies::End, 120.0, 80.0, false)
+  m_reshape_test_lies_along_nested_case(true, true, false, view::Lies::End, 120.0, 80.0, false)
+  m_reshape_test_lies_along_outer_case(false, false, view::Lies::End, 200.0, 160.0, false)
+  m_reshape_test_lies_along_outer_case(false, false, view::Lies::End, 200.0, 100.0, false)
+}
+
+fn m_reshape_test_margin_mid_scroll_case(
+  across : Bool,
+  rtl : Bool,
+  bar : Bool,
+  pad : (Double, Double, Double, Double),
+  margin : (Double, Double, Double, Double),
+  at : Double,
+  assert_probed : Bool,
+) -> Unit {
+  let open = signals::signal(false)
+  let vp : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let first : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let probe_mark : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let inner_scroll = if across { view::Scroll::across() } else { view::Scroll::plain() }
+  let outer_scroll = if across { view::Scroll::across() } else { view::Scroll::plain() }
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = DirectionProvider(p, dir=fn() { if rtl { TextDirection::Rtl } else { TextDirection::Ltr } }, children=fn(root) {
+      let _ = root.fixed(480.0, 480.0).row(across)
+      let _ = ui::scroll_box(root, scroll=outer_scroll, fn(page : view::View) -> Unit {
+        let cross = view::Live::By(fn() { Some(if open.get() { 401.0 } else { 400.0 }) })
+        let _ = if across { page.row(true).width_share(1.0).height(cross) } else { page.height_share(1.0).width(cross) }
+        probe_mark.v = Some(page.box(fn(hdr) {
+          let span = view::Live::By(fn() { Some(if open.get() { 80.0 } else { 40.0 }) })
+          let _ = if across { hdr.fills_across(true).shrink(0.0).width(span) } else { hdr.fills_across(true).shrink(0.0).height(span) }
+        }))
+        let inner = ui::scroll_box(page, scroll=inner_scroll, bar~, fn(list : view::View) -> Unit {
+          let _ = list.row(across).margin(view::Live::Is(margin))
+          for i in 0..<25 {
+            let item = list.box(fn(r) {
+              let _ = if across { r.fills_across(true).shrink(0.0).width(30.0) } else { r.fills_across(true).shrink(0.0).height(30.0) }
+            })
+            if i == 0 { first.v = Some(item) }
+          }
+        }).fill().padding(view::Live::Is(pad))
+        vp.v = Some(inner)
+      })
+      let _ = root.box(fn(c) {
+        let span = view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) })
+        let _ = if across { c.fills_across(true).shrink(0.0).width(span) } else { c.fills_across(true).shrink(0.0).height(span) }
+        reshape_turns(c, fn() { open.get() })
+      })
+    })
+  }, w=480.0)
+  desktop_audit::walk_on(t, 4)
+  inner_scroll.put(at)
+  desktop_audit::walk_on(t, 4)
+  let rel = fn() {
+    let vb = m_reshape_test_drawn_bounds(t, vp)
+    let fb = m_reshape_test_drawn_bounds(t, first)
+    if across {
+      if rtl { vb.2 - fb.2 } else { fb.0 - vb.0 }
+    } else {
+      fb.1 - vb.1
+    }
+  }
+  let tag = "margin_scroll across=\{across} rtl=\{rtl} bar=\{bar} at=\{at}"
+  let rel0 = rel()
+  view::transition(fn() { open.set(true) })
+  let mut frames = 0
+  let mut max_drift = 0.0
+  for f in 0..<120 {
+    if !t.frame_as_host() { break }
+    frames = frames + 1
+    let r = rel()
+    let d = (r - rel0).abs()
+    if d > max_drift { max_drift = d }
+    if f == 0 && assert_probed {
+      let mb = m_reshape_test_drawn_bounds(t, probe_mark)
+      let mspan = if across { mb.2 - mb.0 } else { mb.3 - mb.1 }
+      debug_assert((mspan - 80.0).abs() < 1.5, "\{tag}: false fallback at s=0 (probe_mark span=\{mspan}, expected 80)")
+    }
+    if bar {
+      let area = test_support_node(vp)
+      let ks = area.kids()
+      let over = ks[ks.length() - 1]
+      if over.kids().length() > 0 {
+        let thumb = over.kids()[0]
+        let td = test_support_drawn(t, thumb)
+        let tg = thumb.tree.ground_drawn_of(thumb.id())
+        let vb = m_reshape_test_drawn_bounds(t, vp)
+        if across {
+          let tx0 = td.x + tg.dx
+          let tx1 = tx0 + td.w + tg.dw
+          debug_assert(tx0 >= vb.0 - 2.5 && tx1 <= vb.2 + 2.5, "\{tag} f=\{f}: thumb grab [\{tx0}, \{tx1}] outside vp [\{vb.0}, \{vb.2}]")
+          if thumb.kids().length() > 0 {
+            let ink = thumb.kids()[0]
+            let id = test_support_drawn(t, ink)
+            let ig = ink.tree.ground_drawn_of(ink.id())
+            let ix0 = id.x + ig.dx
+            let ix1 = ix0 + id.w + ig.dw
+            debug_assert(ix0 >= vb.0 - 0.5 && ix1 <= vb.2 + 0.5, "\{tag} f=\{f}: thumb ink [\{ix0}, \{ix1}] outside vp [\{vb.0}, \{vb.2}]")
+          }
+        } else {
+          let ty0 = td.y + tg.dy
+          let ty1 = ty0 + td.h + tg.dh
+          debug_assert(ty0 >= vb.1 - 2.5 && ty1 <= vb.3 + 2.5, "\{tag} f=\{f}: thumb grab [\{ty0}, \{ty1}] outside vp [\{vb.1}, \{vb.3}]")
+          if thumb.kids().length() > 0 {
+            let ink = thumb.kids()[0]
+            let id = test_support_drawn(t, ink)
+            let ig = ink.tree.ground_drawn_of(ink.id())
+            let iy0 = id.y + ig.dy
+            let iy1 = iy0 + id.h + ig.dh
+            debug_assert(iy0 >= vb.1 - 0.5 && iy1 <= vb.3 + 0.5, "\{tag} f=\{f}: thumb ink [\{iy0}, \{iy1}] outside vp [\{vb.1}, \{vb.3}]")
+          }
+        }
+      }
+    }
+  }
+  debug_assert(frames > 2, "\{tag}: expected animated frames, got \{frames}")
+  if at < 50000.0 {
+    debug_assert(max_drift <= 2.0, "\{tag}: first item drifted \{max_drift} pt relative to viewport (rel0=\{rel0})")
+  }
+  t.dispose()
+}
+
+test "m_reshape: scroll_held margin keeps mid-scroll, top s=0, and combined padding aligned" {
+  // P1-1: mid-scroll (s=100) with margin_start=20 across vertical, horizontal LTR, horizontal RTL, bar=false/true
+  for bar in [false, true] {
+    m_reshape_test_margin_mid_scroll_case(false, false, bar, (0.0, 0.0, 0.0, 0.0), (0.0, 20.0, 0.0, 0.0), 100.0, false)
+    m_reshape_test_margin_mid_scroll_case(true, false, bar, (0.0, 0.0, 0.0, 0.0), (20.0, 0.0, 0.0, 0.0), 100.0, false)
+    m_reshape_test_margin_mid_scroll_case(true, true, bar, (0.0, 0.0, 0.0, 0.0), (0.0, 0.0, 20.0, 0.0), 100.0, false)
+  }
+  // P1-1 edge (s=0): margin_start=20 at top must NOT trigger false box_overflows fallback
+  m_reshape_test_margin_mid_scroll_case(false, false, false, (0.0, 0.0, 0.0, 0.0), (0.0, 20.0, 0.0, 0.0), 0.0, true)
+  m_reshape_test_margin_mid_scroll_case(true, false, false, (0.0, 0.0, 0.0, 0.0), (20.0, 0.0, 0.0, 0.0), 0.0, true)
+  m_reshape_test_margin_mid_scroll_case(true, true, false, (0.0, 0.0, 0.0, 0.0), (0.0, 0.0, 20.0, 0.0), 0.0, true)
+  // Combined asymmetric scroller padding + asymmetric scroll_held margin across LTR & RTL (s=0, s=100, pinned end)
+  let pad = (11.0, 5.0, 7.0, 13.0)
+  let mar = (9.0, 17.0, 15.0, 6.0)
+  for bar in [false, true] {
+    for at in [0.0, 100.0, 100000.0] {
+      m_reshape_test_margin_mid_scroll_case(false, false, bar, pad, mar, at, false)
+      m_reshape_test_margin_mid_scroll_case(true, false, bar, pad, mar, at, false)
+      m_reshape_test_margin_mid_scroll_case(true, true, bar, pad, mar, at, false)
+    }
+  }
+}
+
+fn m_reshape_test_margin_lies_end_case(
+  nested : Bool,
+  across : Bool,
+  rtl : Bool,
+  bar : Bool,
+  m_start : Double,
+  m_end : Double,
+  lies : view::Lies,
+  len_a : Double,
+  len_b : Double,
+) -> Unit {
+  let open = signals::signal(false)
+  let vp : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let first : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let outer_scroll = if across { view::Scroll::across() } else { view::Scroll::plain() }
+  let inner_scroll = if across { view::Scroll::across() } else { view::Scroll::plain() }
+  let margin = if across {
+    if rtl { (m_end, 0.0, m_start, 0.0) } else { (m_start, 0.0, m_end, 0.0) }
+  } else {
+    (0.0, m_start, 0.0, m_end)
+  }
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = DirectionProvider(p, dir=fn() { if rtl { TextDirection::Rtl } else { TextDirection::Ltr } }, children=fn(root) {
+      let _ = root.fixed(480.0, 480.0).row(across)
+      if nested {
+        let _ = ui::scroll_box(root, scroll=outer_scroll, fn(page : view::View) -> Unit {
+          let cross = view::Live::By(fn() { Some(if open.get() { 401.0 } else { 400.0 }) })
+          let _ = if across { page.row(true).width_share(1.0).height(cross) } else { page.height_share(1.0).width(cross) }
+          let _ = page.box(fn(hdr) {
+            let _ = if across { hdr.fills_across(true).shrink(0.0).width(200.0) } else { hdr.fills_across(true).shrink(0.0).height(200.0) }
+          })
+          let inner = ui::scroll_box(page, scroll=inner_scroll, bar~, fn(list : view::View) -> Unit {
+            let _ = list.row(across).margin(view::Live::Is(margin))
+            first.v = Some(list.box(fn(r) {
+              let span = view::Live::By(fn() { Some(if open.get() { len_b } else { len_a }) })
+              let _ = if across { r.fills_across(true).shrink(0.0).width(span) } else { r.fills_across(true).shrink(0.0).height(span) }
+            }))
+          })
+          let _ = inner.lies_along(view::Live::Is(lies))
+          vp.v = Some(inner)
+        })
+      } else {
+        let outer = ui::scroll_box(root, scroll=outer_scroll, bar=false, fn(page : view::View) -> Unit {
+          let _ = page.row(across).margin(view::Live::Is(margin))
+          first.v = Some(page.box(fn(r) {
+            let span = view::Live::By(fn() { Some(if open.get() { len_b } else { len_a }) })
+            let _ = if across { r.fills_across(true).shrink(0.0).width(span) } else { r.fills_across(true).shrink(0.0).height(span) }
+          }))
+        }).fill()
+        let _ = outer.lies_along(view::Live::Is(lies))
+        vp.v = Some(outer)
+      }
+      let _ = root.box(fn(c) {
+        let span = view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) })
+        let _ = if across { c.fills_across(true).shrink(0.0).width(span) } else { c.fills_across(true).shrink(0.0).height(span) }
+        reshape_turns(c, fn() { open.get() })
+      })
+    })
+  }, w=480.0)
+  desktop_audit::walk_on(t, 4)
+  let tag = "margin_lies nested=\{nested} across=\{across} rtl=\{rtl} bar=\{bar} ms=\{m_start} me=\{m_end}"
+  view::transition(fn() { open.set(true) })
+  for f in 0..<120 {
+    if !t.frame_as_host() { break }
+    let vb = m_reshape_test_drawn_bounds(t, vp)
+    let rb = m_reshape_test_drawn_bounds(t, first)
+    let start_gap = if across {
+      if rtl { vb.2 - rb.2 } else { rb.0 - vb.0 }
+    } else {
+      rb.1 - vb.1
+    }
+    let end_gap = if across {
+      if rtl { rb.0 - vb.0 } else { vb.2 - rb.2 }
+    } else {
+      vb.3 - rb.3
+    }
+    debug_assert(start_gap <= m_start + 1.5, "\{tag} f=\{f}: bared start by \{start_gap - m_start} pt")
+    debug_assert(end_gap <= m_end + 1.5, "\{tag} f=\{f}: bared end by \{end_gap - m_end} pt")
+  }
+  t.dispose()
+}
+
+test "m_reshape: scroll_held margin_start and margin_end prevent start and end baring under lies_along" {
+  // P1-2: outer (420->320) & nested (220->120) with margin_start=20 and lies_along(End)
+  m_reshape_test_margin_lies_end_case(false, false, false, false, 20.0, 0.0, view::Lies::End, 420.0, 320.0)
+  m_reshape_test_margin_lies_end_case(false, true, false, false, 20.0, 0.0, view::Lies::End, 420.0, 320.0)
+  m_reshape_test_margin_lies_end_case(false, true, true, false, 20.0, 0.0, view::Lies::End, 420.0, 320.0)
+  for bar in [false, true] {
+    m_reshape_test_margin_lies_end_case(true, false, false, bar, 20.0, 0.0, view::Lies::End, 220.0, 120.0)
+    m_reshape_test_margin_lies_end_case(true, true, false, bar, 20.0, 0.0, view::Lies::End, 220.0, 120.0)
+    m_reshape_test_margin_lies_end_case(true, true, true, bar, 20.0, 0.0, view::Lies::End, 220.0, 120.0)
+  }
+  // P2: margin_end=20 with Lies::Start and Lies::End (outer & nested)
+  m_reshape_test_margin_lies_end_case(false, false, false, false, 0.0, 20.0, view::Lies::Start, 420.0, 320.0)
+  m_reshape_test_margin_lies_end_case(false, false, false, false, 0.0, 20.0, view::Lies::End, 420.0, 320.0)
+  m_reshape_test_margin_lies_end_case(true, false, false, false, 0.0, 20.0, view::Lies::Start, 220.0, 120.0)
+  m_reshape_test_margin_lies_end_case(true, false, false, true, 0.0, 20.0, view::Lies::End, 220.0, 120.0)
+}
+
+test "m_reshape: cross-axis lines_up(End) with margin_start and dynamic margin shift do not jump" {
+  // Cross-axis lines_up(End) + cross-axis margin_start=20 (outer & nested)
+  for nested in [false, true] {
+    let open = signals::signal(false)
+    let vp : signals::Ref[Option[view::View]] = signals::ref_new(None)
+    let item : signals::Ref[Option[view::View]] = signals::ref_new(None)
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let _ = p.box(fn(root) {
+        let _ = root.fixed(480.0, 480.0)
+        if nested {
+          let _ = ui::scroll_box(root, scroll=view::Scroll::plain(), fn(page : view::View) -> Unit {
+            let _ = page.height_share(1.0).width(view::Live::By(fn() { Some(if open.get() { 401.0 } else { 400.0 }) }))
+            let inner = ui::scroll_box(page, scroll=view::Scroll::plain(), bar=false, fn(list : view::View) -> Unit {
+              let _ = list.margin(view::Live::Is((20.0, 0.0, 0.0, 0.0))).width(view::Live::By(fn() { Some(if open.get() { 260.0 } else { 380.0 }) }))
+              item.v = Some(list.box(fn(r) { let _ = r.fills_across(true).shrink(0.0).height(460.0) }))
+            }).fill().lines_up(view::Live::Is(Some(view::Along::End)))
+            vp.v = Some(inner)
+          })
+        } else {
+          let outer = ui::scroll_box(root, scroll=view::Scroll::plain(), bar=false, fn(page : view::View) -> Unit {
+            let _ = page.margin(view::Live::Is((20.0, 0.0, 0.0, 0.0))).width(view::Live::By(fn() { Some(if open.get() { 340.0 } else { 460.0 }) }))
+            item.v = Some(page.box(fn(r) { let _ = r.fills_across(true).shrink(0.0).height(460.0) }))
+          }).fill().lines_up(view::Live::Is(Some(view::Along::End)))
+          vp.v = Some(outer)
+        }
+        let _ = root.box(fn(c) {
+          let _ = c.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) }))
+          reshape_turns(c, fn() { open.get() })
+        })
+      })
+    }, w=480.0)
+    desktop_audit::walk_on(t, 4)
+    let x0 = m_reshape_test_drawn_bounds(t, item).0 - m_reshape_test_drawn_bounds(t, vp).0
+    view::transition(fn() { open.set(true) })
+    let _ = t.frame_as_host()
+    let x1 = m_reshape_test_drawn_bounds(t, item).0 - m_reshape_test_drawn_bounds(t, vp).0
+    debug_assert((x1 - x0).abs() < 40.0, "cross lines_up(End) nested=\{nested}: frame 0 jumped x0=\{x0} -> x1=\{x1}")
+    desktop_audit::walk_on(t, 120)
+    t.dispose()
+  }
+  // Dynamic scroll_held margin_start 0->20 and 20->0 in the same act (both registration orders, s=0 and s=100, bar=false/true)
+  for bar in [false, true] {
+    for turns_first in [false, true] {
+      for at in [0.0, 100.0] {
+        let open = signals::signal(false)
+        let vp : signals::Ref[Option[view::View]] = signals::ref_new(None)
+        let first : signals::Ref[Option[view::View]] = signals::ref_new(None)
+        let inner_scroll = view::Scroll::plain()
+        let t = test_support_tester(test_support_preset(), fn(p) {
+          let _ = p.box(fn(root) {
+            let _ = root.fixed(480.0, 480.0)
+            if turns_first {
+              let _ = root.box(fn(c) {
+                let _ = c.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) }))
+                reshape_turns(c, fn() { open.get() })
+              })
+            }
+            let _ = ui::scroll_box(root, scroll=view::Scroll::plain(), fn(page : view::View) -> Unit {
+              let _ = page.height_share(1.0).width(view::Live::By(fn() { Some(if open.get() { 401.0 } else { 400.0 }) }))
+              let inner = ui::scroll_box(page, scroll=inner_scroll, bar~, fn(list : view::View) -> Unit {
+                let _ = list.margin(view::Live::By(fn() { if open.get() { (0.0, 20.0, 0.0, 0.0) } else { (0.0, 0.0, 0.0, 0.0) } }))
+                for i in 0..<25 {
+                  let r = list.box(fn(r) { let _ = r.fills_across(true).shrink(0.0).height(30.0) })
+                  if i == 0 { first.v = Some(r) }
+                }
+              }).fill()
+              vp.v = Some(inner)
+            })
+            if !turns_first {
+              let _ = root.box(fn(c) {
+                let _ = c.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) }))
+                reshape_turns(c, fn() { open.get() })
+              })
+            }
+          })
+        }, w=480.0)
+        desktop_audit::walk_on(t, 4)
+        inner_scroll.put(at)
+        desktop_audit::walk_on(t, 4)
+        for step in 0..<2 {
+          let rel0 = m_reshape_test_drawn_bounds(t, first).1 - m_reshape_test_drawn_bounds(t, vp).1
+          view::transition(fn() { open.set(!open.untracked()) })
+          let _ = t.frame_as_host()
+          let rel1 = m_reshape_test_drawn_bounds(t, first).1 - m_reshape_test_drawn_bounds(t, vp).1
+          debug_assert(
+            (rel1 - rel0).abs() < 10.0,
+            "dyn_margin bar=\{bar} turns_first=\{turns_first} at=\{at} step=\{step}: frame 0 snapped \{rel0} -> \{rel1}",
+          )
+          desktop_audit::walk_on(t, 120)
+        }
+        t.dispose()
+      }
+    }
+  }
+  // Dynamic cross-axis margin_start 0<->20 on outer scroller (registration order independent)
+  for turns_first in [false, true] {
+    let open = signals::signal(false)
+    let vp : signals::Ref[Option[view::View]] = signals::ref_new(None)
+    let item : signals::Ref[Option[view::View]] = signals::ref_new(None)
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let _ = p.box(fn(root) {
+        let _ = root.fixed(480.0, 480.0)
+        if turns_first {
+          let _ = root.box(fn(c) {
+            let _ = c.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) }))
+            reshape_turns(c, fn() { open.get() })
+          })
+        }
+        let outer = ui::scroll_box(root, scroll=view::Scroll::plain(), bar=false, fn(page : view::View) -> Unit {
+          let _ = page.margin(view::Live::By(fn() { if open.get() { (20.0, 0.0, 0.0, 0.0) } else { (0.0, 0.0, 0.0, 0.0) } }))
+          item.v = Some(page.box(fn(r) {
+            let _ = r.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if open.get() { 600.0 } else { 520.0 }) }))
+          }))
+        }).fill()
+        vp.v = Some(outer)
+        if !turns_first {
+          let _ = root.box(fn(c) {
+            let _ = c.fills_across(true).shrink(0.0).height(view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) }))
+            reshape_turns(c, fn() { open.get() })
+          })
+        }
+      })
+    }, w=480.0)
+    desktop_audit::walk_on(t, 4)
+    for step in 0..<2 {
+      let x0 = m_reshape_test_drawn_bounds(t, item).0 - m_reshape_test_drawn_bounds(t, vp).0
+      view::transition(fn() { open.set(!open.untracked()) })
+      let _ = t.frame_as_host()
+      let x1 = m_reshape_test_drawn_bounds(t, item).0 - m_reshape_test_drawn_bounds(t, vp).0
+      debug_assert((x1 - x0).abs() < 10.0, "dyn_cross_margin turns_first=\{turns_first} step=\{step}: frame 0 snapped \{x0} -> \{x1}")
+      desktop_audit::walk_on(t, 120)
+    }
+    t.dispose()
+  }
+}
+
+fn m_reshape_test_probed_scroll_interval_case(
+  across : Bool,
+  rtl : Bool,
+  start_open : Bool,
+  at : Double,
+  label : String,
+) -> Unit {
+  let open = signals::signal(start_open)
+  let vp : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let first : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let last : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let outer_scroll = if across { view::Scroll::across() } else { view::Scroll::plain() }
+  let inner_scroll = if across { view::Scroll::across() } else { view::Scroll::plain() }
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = DirectionProvider(p, dir=fn() { if rtl { TextDirection::Rtl } else { TextDirection::Ltr } }, children=fn(root) {
+      let _ = root.fixed(480.0, 480.0).row(across)
+      let _ = ui::scroll_box(root, scroll=outer_scroll, fn(page : view::View) -> Unit {
+        let cross = view::Live::By(fn() { Some(if open.get() { 401.0 } else { 400.0 }) })
+        let _ = if across { page.row(true).width_share(1.0).height(cross) } else { page.height_share(1.0).width(cross) }
+        let _ = page.box(fn(hdr) {
+          let _ = if across { hdr.fills_across(true).shrink(0.0).width(200.0) } else { hdr.fills_across(true).shrink(0.0).height(200.0) }
+        })
+        let inner = ui::scroll_box(page, scroll=inner_scroll, bar=false, fn(list : view::View) -> Unit {
+          let _ = list.row(across)
+          for i in 0..<20 {
+            let item = list.box(fn(r) {
+              let span = view::Live::By(fn() { Some(if open.get() { 13.0 } else { 30.0 }) })
+              let _ = if across { r.fills_across(true).shrink(0.0).width(span) } else { r.fills_across(true).shrink(0.0).height(span) }
+            })
+            if i == 0 { first.v = Some(item) }
+            if i == 19 { last.v = Some(item) }
+          }
+        }).fill()
+        vp.v = Some(inner)
+      })
+      let _ = root.box(fn(c) {
+        let span = view::Live::By(fn() { Some(if open.get() { 140.0 } else { 40.0 }) })
+        let _ = if across { c.fills_across(true).shrink(0.0).width(span) } else { c.fills_across(true).shrink(0.0).height(span) }
+        reshape_turns(c, fn() { open.get() })
+      })
+    })
+  }, w=480.0)
+  desktop_audit::walk_on(t, 4)
+  inner_scroll.put(at)
+  desktop_audit::walk_on(t, 4)
+  let drawn_s = fn() -> Double {
+    let vb = m_reshape_test_drawn_bounds(t, vp)
+    let fb = m_reshape_test_drawn_bounds(t, first)
+    if across {
+      if rtl { fb.2 - vb.2 } else { vb.0 - fb.0 }
+    } else {
+      vb.1 - fb.1
+    }
+  }
+  let end_gap = fn() -> Double {
+    let vb = m_reshape_test_drawn_bounds(t, vp)
+    let lb = m_reshape_test_drawn_bounds(t, last)
+    if across {
+      if rtl { lb.0 - vb.0 } else { vb.2 - lb.2 }
+    } else {
+      vb.3 - lb.3
+    }
+  }
+  let s0 = drawn_s()
+  let pinned_start = end_gap().abs() < 1.5
+  t.set_frame_period(test_support_240)
+  view::transition(fn() { open.set(!start_open) })
+  let frames : Array[Double] = []
+  let mut max_gap = 0.0
+  for _ in 0..<180 {
+    if !t.frame_as_host() { break }
+    frames.push(drawn_s())
+    let g = end_gap()
+    if g > max_gap { max_gap = g }
+  }
+  let s1 = drawn_s()
+  let lo = if s0 < s1 { s0 } else { s1 }
+  let hi = if s0 > s1 { s0 } else { s1 }
+  for f, sv in frames {
+    debug_assert(
+      sv >= lo - 1.5 && sv <= hi + 1.5,
+      "probed_scroll_interval \{label} frame \{f}: drawn_s=\{sv} escaped [\{lo}, \{hi}] (s0=\{s0}, s1=\{s1})",
+    )
+  }
+  let pinned_end = end_gap().abs() < 1.5
+  if pinned_start && pinned_end {
+    debug_assert(max_gap <= 1.5, "probed_scroll_interval \{label}: pinned end detached by \{max_gap}pt")
+  }
+  t.dispose()
+}
+
+test "m_reshape: nested scroller probed scroll stays inside [min(s_a, s_b), max(s_a, s_b)] when viewport and content resize together" {
+  // Shrink viewport (240->140) + content (600->260) simultaneously (s_p=20 < min(s_a, s_b))
+  m_reshape_test_probed_scroll_interval_case(false, false, false, 100.0, "v_shrink_mid")
+  m_reshape_test_probed_scroll_interval_case(false, false, false, 200.0, "v_shrink_clamped_b")
+  m_reshape_test_probed_scroll_interval_case(false, false, false, 100000.0, "v_shrink_pinned_end")
+  m_reshape_test_probed_scroll_interval_case(true, false, false, 100.0, "h_ltr_shrink_mid")
+  m_reshape_test_probed_scroll_interval_case(true, true, false, 100.0, "h_rtl_shrink_mid")
+  // Symmetric expand viewport (140->240) + content (260->600) while pinned at end (s_p=460 > max(s_a, s_b))
+  m_reshape_test_probed_scroll_interval_case(false, false, true, 100000.0, "v_expand_pinned_end")
+  m_reshape_test_probed_scroll_interval_case(true, false, true, 100000.0, "h_ltr_expand_pinned_end")
+  m_reshape_test_probed_scroll_interval_case(true, true, true, 100000.0, "h_rtl_expand_pinned_end")
+}
