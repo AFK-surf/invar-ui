@@ -597,7 +597,7 @@ test "suite: a density moves a sidebar's rows, a tree's with its guides' elbows,
     }
     h - over - desktop_tokens::tree_stroke / 2.0
   }
-  let rows = fn() -> (Double, Double) { (apart("Inbox", "Team") - desktop_tokens::sidebar_row_between, apart("Sources", "Main")) }
+  let rows = fn() -> (Double, Double) { (apart("Inbox", "Team") - desktop_tokens::sidebar_row_between, apart("Sources", "Main") - desktop_tokens::tree_row_gap) }
   debug_assert(rows() == (28.0, 28.0) && test_support_near(elbow(), 14.0), "\{rows().0} \{rows().1} \{elbow()}")
   let laid = test_support_laid(t, fn() { preset.set(preset.get().with_density(desktop_tokens::Density::Comfortable)) }, frames=30)
   let mut frames = 0

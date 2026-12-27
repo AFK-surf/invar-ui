@@ -830,3 +830,4 @@ A change to a public name adds its row here, in the pull request that makes it.
 | Phone: a day of a `DateSheet` that is not chosen was told a screen reader with nothing of it | told as not chosen: a test that holds what is read out whole has `unselected` in it |
 | Phone: the links of a `MarkdownView` were pressed by a finger alone, and a screen reader was told their words as part of the text | each is a stop of a keyboard's Tab in the order they are read, followed by Return, and told as a link: a test that tabs through a page with Markdown in it counts them |
 | Desktop: the focus's ring of a link in a `MarkdownView` was in Invar's grey | in the look's accent, as every other control's |
+| Desktop `TreeNode::{ … }` written out field by field | it has `badge : String` too (`""` for none): use `TreeNode::new(…)` |

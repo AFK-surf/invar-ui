@@ -56,7 +56,7 @@ fn tree_view_test_shown(plan : TreePlan, open : Array[String]) -> Array[String] 
     opened.set(id, true)
   }
   let out : Array[String] = []
-  for i, h in tree_view_table(plan, opened, 28.0).talls {
+  for i, h in tree_view_table(plan, opened, 28.0, 0.0).talls {
     if h > 0.0 {
       out.push(plan.spots[i].node.id)
     }
@@ -107,7 +107,7 @@ test "tree view: rows 28pt, each level further in, a smooth twig to each child a
   let t = tree_view_test_scene(nodes, open, chosen)
   let docs = test_support_words(t, "docs")
   let guides = test_support_words(t, "guides")
-  surfaces_support_check(test_support_near(guides.y - docs.y, desktop_tokens::tree_row_h, tol=0.5), "a row's height: \{guides.y - docs.y}")
+  surfaces_support_check(test_support_near(guides.y - docs.y, desktop_tokens::tree_row_h + desktop_tokens::tree_row_gap, tol=0.5), "a row's height and gap: \{guides.y - docs.y}")
   surfaces_support_check(test_support_near(guides.x - docs.x, desktop_tokens::tree_indent, tol=0.5), "a level in: \{guides.x - docs.x}")
   // (two children of docs: two twigs, each turning out of the line with the smooth round)
   surfaces_support_check(tree_view_test_elbows(t).length() == 2, "two twigs: \{tree_view_test_elbows(t).length()}")
@@ -147,7 +147,8 @@ test "tree view: opening a row lays its children in once and draws its way on th
   surfaces_support_check(n >= 3, "frames of its way")
   surfaces_support_check(open.get() == ["docs"], "opened")
   let under1 = test_support_words(t, "Under the tree").y
-  surfaces_support_check(test_support_near(under1 - under0, 2.0 * desktop_tokens::tree_row_h, tol=0.5), "what stands under rides down two rows: \{under1 - under0}")
+  let pitch = desktop_tokens::tree_row_h + desktop_tokens::tree_row_gap
+  surfaces_support_check(test_support_near(under1 - under0, 2.0 * pitch, tol=0.5), "what stands under rides down two rows: \{under1 - under0}")
   // (closing, the row under rides back up from where it is drawn, through every place between: never a jump)
   let src0 = test_support_words(t, "src").y
   t.press_at(lead_x, y)
@@ -157,7 +158,7 @@ test "tree view: opening a row lays its children in once and draws its way on th
     let _ = t.frame_as_host()
     seen.push(test_support_words(t, "src").y)
   }
-  let src1 = src0 - 2.0 * desktop_tokens::tree_row_h
+  let src1 = src0 - 2.0 * pitch
   surfaces_support_check(seen[0] > src1 + 1.0 && seen[0] <= src0, "still on its way: \{seen[0]}")
   desktop_audit::walk_on(t, 60)
   surfaces_support_check(test_support_near(test_support_words(t, "src").y, src1, tol=0.5), "there")
@@ -213,10 +214,9 @@ test "tree view: choosing lights the way to the row, a colour only; a row added 
   let chosen = signals::signal("")
   let t = tree_view_test_scene(nodes, open, chosen)
   let th = desktop_tokens::Theme::light()
+  // (guides are drawn on the slot over the gap and over Selection: one lit ink throughout)
   let lit_ink = desktop_tokens::tree_guide_ink(th, th.canvas, 1.0)
-  // (and over the chosen row, over its own grey)
-  let lit_chosen = desktop_tokens::tree_guide_ink(th, selection_fill_of(th, SelectionTone::Quiet, th.canvas), 1.0)
-  let lit_count = fn() { test_support_count(t, fn(d) { d.edge.0 == desktop_tokens::tree_stroke && (d.edge.1 == lit_ink || d.edge.1 == lit_chosen) && surfaces_support_seen(d) > 0.0 }) }
+  let lit_count = fn() { test_support_count(t, fn(d) { d.edge.0 == desktop_tokens::tree_stroke && d.edge.1 == lit_ink && surfaces_support_seen(d) > 0.0 }) }
   surfaces_support_check(lit_count() == 0, "nothing lit at rest")
   test_support_composited(t, fn() { chosen.set("deploy") }, label="choose")
   // (the twigs of guides and deploy)
@@ -239,8 +239,8 @@ test "tree view: the lit way into a last child's twig stops where its smooth cor
   let chosen = signals::signal("deploy")
   let t = tree_view_test_scene(nodes, open, chosen)
   let th = desktop_tokens::Theme::light()
-  // (over the chosen row's own grey)
-  let lit_ink = desktop_tokens::tree_guide_ink(th, selection_fill_of(th, SelectionTone::Quiet, th.canvas), 1.0)
+  // (guides sit on the slot above Selection, so they use the canvas ground)
+  let lit_ink = desktop_tokens::tree_guide_ink(th, th.canvas, 1.0)
   let s = desktop_tokens::tree_stroke
   let r = desktop_tokens::tree_elbow_r
   // (deploy's twig: the lowest elbow lit, its foot the row's middle)
@@ -508,7 +508,7 @@ test "tree view: compact, 24pt rows a 12pt level in, Caption words; a tinted cho
     let page = test_support_words(t, "Page 1")
     let frame = test_support_words(t, "Frame 12")
     let button = test_support_words(t, "Button")
-    debug_assert(test_support_near(frame.y - page.y, desktop_tokens::ControlStep::Xs.metrics().h, tol=0.5), "a compact row \{dark}: \{frame.y - page.y}")
+    debug_assert(test_support_near(frame.y - page.y, desktop_tokens::ControlStep::Xs.metrics().h + desktop_tokens::tree_row_gap, tol=0.5), "a compact row and gap \{dark}: \{frame.y - page.y}")
     debug_assert(test_support_near(frame.x - page.x, desktop_tokens::tree_compact_indent, tol=0.5), "a compact level \{dark}: \{frame.x - page.x}")
     assert_eq(frame.words_look.size, desktop_tokens::TextStyle::Caption.size())
     // (the chosen row a wash of the accent over the tree's ground)
@@ -587,6 +587,678 @@ test "tree view: a design tool's suite stands its rows 32pt, each level 24pt in,
     standard = n.rect.3
   }
   debug_assert(test_support_near(standard, desktop_tokens::tree_row_h, tol=0.6), "said Standard: \{standard}")
+  // (DesignTool's Spacious density gives twigs the wider reach `tree_spacious_twig_reach`, leaving 2pt before the lead)
+  let over = desktop_tokens::tree_elbow_r + desktop_tokens::tree_stroke
+  let spacious_w = desktop_tokens::tree_spacious_twig_reach + over
+  debug_assert(test_support_count(t, fn(d) { test_support_near(d.w, spacious_w, tol=0.2) && d.h > 0.0 }) >= 1, "Spacious twig reach")
+  assert_eq(desktop_tokens::TreeDensity::Spacious.twig_reach(), desktop_tokens::sp_14)
+  assert_eq(desktop_tokens::TreeDensity::Standard.twig_reach(), desktop_tokens::tree_twig_reach)
+  assert_eq(desktop_tokens::TreeDensity::Compact.twig_reach(), desktop_tokens::tree_twig_reach)
+  assert_eq(desktop_tokens::TreeDensity::Compact.count_style(), desktop_tokens::TextStyle::Caption)
+  assert_eq(desktop_tokens::TreeDensity::Standard.count_style(), desktop_tokens::tree_count_style)
+  assert_eq(desktop_tokens::TreeDensity::Spacious.count_style(), desktop_tokens::tree_count_style)
+}
+
+test "tree view: row gap separates rounded rows while slot-level guides span continuously across the gap" {
+  let nodes = signals::signal_by(tree_view_test_nodes(), same=fn(_a, _b) { false })
+  let open = signals::signal(["docs", "guides"])
+  let t = tree_view_test_scene(nodes, open, signals::signal("deploy"))
+  let docs = t.get(view::Role::TreeItem, label="docs").rect
+  let guides = t.get(view::Role::TreeItem, label="guides").rect
+  let setup = t.get(view::Role::TreeItem, label="setup.md").rect
+  let deploy = t.get(view::Role::TreeItem, label="deploy.md").rect
+  let readme = t.get(view::Role::TreeItem, label="README.md").rect
+  debug_assert(test_support_near(guides.1 - (docs.1 + docs.3), desktop_tokens::tree_row_gap, tol=0.5), "gap docs->guides: \{guides.1 - (docs.1 + docs.3)}")
+  debug_assert(test_support_near(setup.1 - (guides.1 + guides.3), desktop_tokens::tree_row_gap, tol=0.5), "gap guides->setup: \{setup.1 - (guides.1 + guides.3)}")
+  debug_assert(test_support_near(deploy.1 - (setup.1 + setup.3), desktop_tokens::tree_row_gap, tol=0.5), "gap setup->deploy: \{deploy.1 - (setup.1 + setup.3)}")
+  debug_assert(test_support_near(readme.1 - (deploy.1 + deploy.3), desktop_tokens::tree_row_gap, tol=0.5), "gap deploy->readme: \{readme.1 - (deploy.1 + deploy.3)}")
+  // (collect vertical stem pieces of docs' line: adjacent pieces must meet edge-to-edge across the bottom gap)
+  let s = desktop_tokens::tree_stroke
+  let docs_line_x = docs.0 + desktop_tokens::tree_side + desktop_tokens::tree_lead / 2.0 - s / 2.0
+  let pieces : Array[view::Drawn] = []
+  for d in t.drawn() {
+    if test_support_near(d.w, s, tol=0.2) && test_support_near(d.x, docs_line_x, tol=0.6) && d.h > 0.0 && (d.ground & 0xFFL) > 0L && surfaces_support_seen(d) > 0.0 {
+      pieces.push(d)
+    }
+  }
+  for i = 1; i < pieces.length(); i = i + 1 {
+    for j = i; j > 0 && pieces[j].y < pieces[j - 1].y; j = j - 1 {
+      let e = pieces[j]
+      pieces[j] = pieces[j - 1]
+      pieces[j - 1] = e
+    }
+  }
+  debug_assert(pieces.length() >= 3, "expected at least 3 guide pieces on docs' line, got \{pieces.length()}")
+  for i = 0; i + 1 < pieces.length(); i = i + 1 {
+    let a = pieces[i]
+    let b = pieces[i + 1]
+    debug_assert(a.y + a.h >= b.y - 0.01, "gap in docs' guide line: \{a.y} + \{a.h} < \{b.y}")
+  }
+  // (last visible row has no trailing gap below it)
+  let license = t.get(view::Role::TreeItem, label="LICENSE").rect
+  let src = t.get(view::Role::TreeItem, label="src").rect
+  debug_assert(test_support_near(license.1 - (src.1 + src.3), desktop_tokens::tree_row_gap, tol=0.5), "gap src->license")
+  let tbl = tree_view_table(tree_view_plan(tree_view_test_nodes(), 0), {
+    let m : Map[String, Bool] = Map::new()
+    m.set("docs", true)
+    m.set("guides", true)
+    m
+  }, desktop_tokens::tree_row_h, desktop_tokens::tree_row_gap)
+  debug_assert(test_support_near(tbl.talls[tbl.talls.length() - 1], desktop_tokens::tree_row_h, tol=0.01), "last visible row has no bottom gap")
+  t.dispose()
+}
+
+test "tree view: deleting the first row while scrolled keeps the next row's top steady with zero 2pt jump" {
+  let make = fn(from : Int, to : Int) -> Array[TreeNode] {
+    let out : Array[TreeNode] = []
+    for i = from; i < to; i = i + 1 {
+      out.push(TreeNode::new("n\{i}", "Row \{i}", glyph=invar_icons::file()))
+    }
+    out
+  }
+  let nodes = signals::signal_by(make(0, 40), same=fn(_a, _b) { false })
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(280.0))).height(view::Live::Is(Some(240.0)))
+      let _ = ScrollArea(holder, children=fn(page) {
+        let _ = TreeView(page, nodes=fn() { nodes.get() }, expanded=fn() { [] }, on_expand=fn(_ids) { () }, selected=fn() { "n10" }, on_select=fn(_id) { () }, label=fn() { "Rows" })
+      })
+    })
+  })
+  desktop_audit::walk_on(t, 40)
+  for _k = 0; _k < 3; _k = _k + 1 {
+    t.wheel(100.0, 120.0, 60.0)
+    t.frame(ms=16.0)
+  }
+  desktop_audit::walk_on(t, 40)
+  let r10_before = t.get(view::Role::TreeItem, label="Row 10").rect.1
+  nodes.set(make(1, 40))
+  desktop_audit::walk_on(t, 40)
+  let r10_after = t.get(view::Role::TreeItem, label="Row 10").rect.1
+  debug_assert((r10_after - r10_before).abs() <= 0.5, "row jumped when first row deleted: \{r10_before} -> \{r10_after}")
+  t.dispose()
+}
+
+test "tree view: right-clicking a visible row mid-fold hits that row rather than the final table row, and guides stay visible mid-fold" {
+  let did : Array[String] = []
+  let open = signals::signal(["a"])
+  let nodes = fn() -> Array[TreeNode] {
+    [
+      TreeNode::new("a", "Folder A", glyph=invar_icons::folder(), children=[
+        TreeNode::new("c", "Child C", glyph=invar_icons::file()),
+        TreeNode::new("c2", "Child C2", glyph=invar_icons::file()),
+        TreeNode::new("c3", "Child C3", glyph=invar_icons::file()),
+      ]),
+      TreeNode::new("b", "Row B", glyph=invar_icons::file()),
+      TreeNode::new("d", "Row D", glyph=invar_icons::file()),
+      TreeNode::new("e", "Row E", glyph=invar_icons::file()),
+    ]
+  }
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(280.0)))
+      let _ = TreeView(
+        holder,
+        nodes~,
+        expanded=fn() { open.get() },
+        on_expand=fn(ids) { open.set(ids) },
+        selected=fn() { "" },
+        on_select=fn(_id) { () },
+        label=fn() { "Files" },
+        entries=fn(id) { [MenuEntry::item("Act", on_press=fn() { did.push(id) })] },
+      )
+    })
+  })
+  t.set_frame_period(1000.0 / 240.0)
+  desktop_audit::walk_on(t, 40)
+  let guides_before = tree_view_test_elbows(t).length()
+  debug_assert(guides_before >= 3, "guides visible while open: \{guides_before}")
+  // (start folding A and advance a few frames while B is still visibly lower than its final spot)
+  view::transition(fn() { open.set([]) })
+  let mut checked_guide = false
+  for _i = 0; _i < 4; _i = _i + 1 {
+    let _ = t.frame(ms=8.0)
+    if tree_view_test_elbows(t).length() > 0 {
+      checked_guide = true
+    }
+  }
+  debug_assert(checked_guide, "guides disappeared immediately on fold start")
+  let (bx, by) = test_support_mid_of(t, view::Role::TreeItem, "Row B")
+  t.right_click(bx, by)
+  desktop_audit::walk_on(t, 40)
+  nav_support_tap(t, view::Role::MenuItem, "Act")
+  desktop_audit::walk_on(t, 40)
+  assert_eq(did, ["b"])
+  t.dispose()
+}
+
+test "tree view: badge shows quiet tabular figures, is read out by screen readers, turns readable on solid selection, and updates dynamically" {
+  for dark in [false, true] {
+    let count = signals::signal("12")
+    let chosen = signals::signal("src")
+    let t = test_support_tester(test_support_preset(dark~), fn(p) {
+      let _ = p.box(fn(holder : view::View) -> Unit {
+        let _ = holder.width(view::Live::Is(Some(280.0)))
+        let _ = TreeView(
+          holder,
+          nodes=fn() {
+            [
+              TreeNode::new("docs", "docs", glyph=invar_icons::folder(), badge=count.get()),
+              TreeNode::new("src", "src", glyph=invar_icons::folder(), badge="7"),
+            ]
+          },
+          expanded=fn() { [] },
+          on_expand=fn(_ids) { () },
+          selected=fn() { chosen.get() },
+          on_select=fn(id) { chosen.set(id) },
+          label=fn() { "Files" },
+          selection_tone=SelectionTone::Solid,
+        )
+      })
+    })
+    desktop_audit::walk_on(t, 30)
+    let th = desktop_tokens::Theme::of(dark)
+    let b = test_support_words(t, "12")
+    assert_eq(b.ink, th.ink3)
+    assert_eq(b.words_look.tabular, Some(true))
+    assert_eq(b.words_look.size, desktop_tokens::tree_count_style.size())
+    // (no pill/capsule ground drawn tightly around the badge)
+    let held = test_support_count(t, fn(d) {
+      d.words == "" &&
+      (d.ground & 0xFFL) != 0L &&
+      d.x <= b.x &&
+      d.x + d.w >= b.x + b.w &&
+      d.y <= b.y &&
+      d.y + d.h >= b.y + b.h &&
+      d.w < 4.0 * b.w
+    })
+    assert_eq(held, 0)
+    // (solid chosen row badge reads in on_accent_fill)
+    let sb = test_support_words(t, "7")
+    assert_eq(sb.ink, th.on_accent_fill)
+    // (accessibility value exposed; zero unheard words)
+    assert_eq(t.get(view::Role::TreeItem, label="docs").value, "12")
+    assert_eq(t.get(view::Role::TreeItem, label="src").value, "7")
+    assert_eq(desktop_audit::unheard_words(t), [])
+    // (dynamic badge update and clearing)
+    count.set("99")
+    desktop_audit::walk_on(t, 20)
+    assert_eq(t.get(view::Role::TreeItem, label="docs").value, "99")
+    let _ = test_support_words(t, "99")
+    count.set("")
+    desktop_audit::walk_on(t, 20)
+    assert_eq(t.get(view::Role::TreeItem, label="docs").value, "")
+    assert_eq(test_support_count(t, fn(d) { d.words == "99" }), 0)
+    assert_eq(test_support_idle(t), 0)
+    t.dispose()
+  }
+}
+
+test "tree view: entries menu replaces badge in place on hover/focus with zero layout, supports click/keys/right-click/passthrough, and aligns badges" {
+  let did : Array[String] = []
+  let selects : signals::Ref[Int] = signals::ref_new(0)
+  let chosen = signals::signal("docs")
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = ContextMenu(p, entries=fn() { [MenuEntry::item("New file", on_press=fn() { did.push("outer") })] }, children=fn(round) {
+      let _ = round.width(view::Live::Is(Some(300.0)))
+      let _ = TreeView(
+        round,
+        nodes=fn() {
+          [
+            TreeNode::new("docs", "docs", glyph=invar_icons::folder(), badge="4", children=[
+              TreeNode::new("readme", "README.md", glyph=invar_icons::file_text(), badge="9"),
+            ]),
+            TreeNode::new("src", "src", glyph=invar_icons::folder(), badge="2"),
+            TreeNode::new("ruleonly", "RULES", glyph=invar_icons::file()),
+            TreeNode::new("license", "LICENSE", glyph=invar_icons::file()),
+          ]
+        },
+        expanded=fn() { ["docs"] },
+        on_expand=fn(_ids) { () },
+        selected=fn() { chosen.get() },
+        on_select=fn(id) {
+          selects.v = selects.v + 1
+          chosen.set(id)
+        },
+        label=fn() { "Files" },
+        entries=fn(id) {
+          if id == "src" || id == "license" {
+            []
+          } else if id == "ruleonly" {
+            [MenuEntry::rule()]
+          } else {
+            [MenuEntry::item("Rename", on_press=fn() { did.push("rename " + id) })]
+          }
+        },
+      )
+    })
+  })
+  let settle = fn() { desktop_audit::walk_on(t, 60) }
+  let choose = fn(entry : String) -> String {
+    settle()
+    nav_support_tap(t, view::Role::MenuItem, entry)
+    settle()
+    did.pop().unwrap_or("nothing")
+  }
+  settle()
+  // (badges on menu row and non-menu row share the same horizontal center line)
+  let docs_b = test_support_words(t, "4")
+  let src_b = test_support_words(t, "2")
+  debug_assert(test_support_near(docs_b.x + docs_b.w / 2.0, src_b.x + src_b.w / 2.0, tol=0.5), "aligned badge centers: \{docs_b.x + docs_b.w / 2.0} vs \{src_b.x + src_b.w / 2.0}")
+  assert_eq(test_support_seen(docs_b), 1.0)
+  // (hovering unselected README.md fades out badge and brings in ⋯ with zero layout shift; clicking ⋯ never calls on_select)
+  let readme_title_x = test_support_words(t, "README.md").x
+  let (ux, uy) = test_support_mid_of(t, view::Role::TreeItem, "README.md")
+  test_support_composited(t, fn() { t.move_to(ux, uy) }, label="hover brings ⋯")
+  assert_eq(test_support_seen(test_support_words(t, "9")), 0.0)
+  assert_eq(test_support_words(t, "README.md").x, readme_title_x)
+  nav_support_tap(t, view::Role::Button, "More options, README.md")
+  assert_eq(choose("Rename"), "rename readme")
+  assert_eq(chosen.get(), "docs")
+  assert_eq(selects.v, 0)
+  // (rule-only menu shows no ⋯ and passes right-click through to outer ContextMenu)
+  let (ox, oy) = test_support_mid_of(t, view::Role::TreeItem, "RULES")
+  t.move_to(ox, oy)
+  settle()
+  assert_eq(t.all(view::Role::Button, label="More options, RULES").length(), 0)
+  t.right_click(ox, oy)
+  assert_eq(choose("New file"), "outer")
+  // (right-click on menu row opens its menu; on empty-menu row passes through to ContextMenu)
+  let (rx, ry) = test_support_mid_of(t, view::Role::TreeItem, "README.md")
+  t.right_click(rx, ry)
+  assert_eq(choose("Rename"), "rename readme")
+  let (sx, sy) = test_support_mid_of(t, view::Role::TreeItem, "src")
+  t.right_click(sx, sy)
+  assert_eq(choose("New file"), "outer")
+  // (keyboard: focus row, menu key opens menu and returns focus to row; Tab reaches ⋯ and returns focus to ⋯)
+  t.move_to(1100.0, 700.0)
+  // (after right-clicking non-menu rows, press Home to bring keyboard focus back to docs)
+  t.key(ui::key_code_home)
+  settle()
+  debug_assert(test_support_focus(t).contains("\"docs"), "Home to docs: \{test_support_focus(t)}")
+  assert_eq(test_support_seen(test_support_words(t, "4")), 0.0)
+  t.key(ui::key_code_context_menu)
+  settle()
+  t.key(ui::key_code_enter)
+  settle()
+  assert_eq(did.pop().unwrap_or("nothing"), "rename docs")
+  debug_assert(test_support_focus(t).contains("\"docs"), "focus back to row: \{test_support_focus(t)}")
+  t.tab()
+  settle()
+  debug_assert(test_support_focus(t).contains("More options, docs"), "Tab to ⋯: \{test_support_focus(t)}")
+  t.key(ui::key_code_enter)
+  settle()
+  t.key(ui::key_code_enter)
+  settle()
+  assert_eq(did.pop().unwrap_or("nothing"), "rename docs")
+  debug_assert(test_support_focus(t).contains("More options, docs"), "focus back to ⋯: \{test_support_focus(t)}")
+  assert_eq(test_support_idle(t), 0)
+  t.dispose()
+}
+
+test "tree view: hovering ⋯ and focusing it (plus after closing its menu) pass desktop audit with zero corner or focus-ring faults across Compact, Standard, and Spacious" {
+  for density in [desktop_tokens::TreeDensity::Compact, desktop_tokens::TreeDensity::Standard, desktop_tokens::TreeDensity::Spacious] {
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let _ = p.box(fn(holder : view::View) -> Unit {
+        let _ = holder.width(view::Live::Is(Some(280.0)))
+        let _ = TreeView(
+          holder,
+          nodes=fn() { [TreeNode::new("docs", "docs", glyph=invar_icons::folder(), badge="12")] },
+          expanded=fn() { [] },
+          on_expand=fn(_ids) { () },
+          selected=fn() { "docs" },
+          on_select=fn(_id) { () },
+          label=fn() { "Files" },
+          density~,
+          entries=fn(_id) { [MenuEntry::item("Rename", on_press=fn() { () })] },
+        )
+      })
+    })
+    desktop_audit::walk_on(t, 40)
+    let (rx, ry) = test_support_mid_of(t, view::Role::TreeItem, "docs")
+    t.move_to(rx, ry)
+    desktop_audit::walk_on(t, 40)
+    let (bx, by) = test_support_mid_of(t, view::Role::Button, "More options, docs")
+    t.move_to(bx, by)
+    desktop_audit::walk_on(t, 40)
+    desktop_audit::assert_desktop_native(t, label="tree entries \{density.name()}")
+    desktop_audit::assert_aligned(t, label="tree entries \{density.name()}")
+    assert_eq(desktop_audit::page_faults(t), [])
+    // (keyboard Tab to ⋯: inner focus ring never clipped)
+    t.move_to(1100.0, 700.0)
+    test_support_tab_to(t, "docs")
+    t.tab()
+    desktop_audit::walk_on(t, 20)
+    debug_assert(test_support_focus(t).contains("More options, docs"), "Tab to ⋯ \{density.name()}")
+    debug_assert(desktop_audit::focus_ring_faults(t) == [], "⋯ ring \{density.name()}: \{desktop_audit::focus_ring_faults(t).join(" | ")}")
+    // (open and close menu by Escape: ring returns whole on ⋯)
+    t.key(ui::key_code_enter)
+    desktop_audit::walk_on(t, 30)
+    t.key(ui::key_escape)
+    desktop_audit::walk_on(t, 30)
+    debug_assert(test_support_focus(t).contains("More options, docs"), "focus back \{density.name()}")
+    debug_assert(desktop_audit::focus_ring_faults(t) == [], "⋯ ring after menu \{density.name()}: \{desktop_audit::focus_ring_faults(t).join(" | ")}")
+    assert_eq(test_support_idle(t), 0)
+    t.dispose()
+  }
+}
+
+test "tree view: strong selection (Solid and Contrast, light and dark) keeps badge, title, glyph, chevron, and ⋯ readable and interpolates smoothly" {
+  for tone in [SelectionTone::Solid, SelectionTone::Contrast] {
+    for dark in [false, true] {
+      let chosen = signals::signal("docs")
+      let t = test_support_tester(test_support_preset(dark~), fn(p) {
+        let _ = p.box(fn(holder : view::View) -> Unit {
+          let _ = holder.width(view::Live::Is(Some(280.0)))
+          let _ = TreeView(
+            holder,
+            nodes=fn() {
+              [
+                TreeNode::new("docs", "docs", glyph=invar_icons::folder(), badge="5", children=[
+                  TreeNode::new("readme", "README.md", glyph=invar_icons::file_text(), badge="2"),
+                ]),
+              ]
+            },
+            expanded=fn() { ["docs"] },
+            on_expand=fn(_ids) { () },
+            selected=fn() { chosen.get() },
+            on_select=fn(id) { chosen.set(id) },
+            label=fn() { "Files" },
+            selection_tone=tone,
+            entries=fn(_id) { [MenuEntry::item("Rename", on_press=fn() { () })] },
+          )
+        })
+      })
+      desktop_audit::walk_on(t, 40)
+      let th = desktop_tokens::Theme::of(dark)
+      let want = selection_ink_of(th, tone, true)
+      assert_eq(test_support_words(t, "docs").ink, want)
+      assert_eq(test_support_words(t, "5").ink, want)
+      let (rx, ry) = test_support_mid_of(t, view::Role::TreeItem, "docs")
+      t.move_to(rx, ry)
+      desktop_audit::walk_on(t, 40)
+      let (bx, by, bw, bh) = t.get(view::Role::Button, label="More options, docs").rect
+      let mut found = false
+      for d in t.drawn() {
+        if d.shapes.length() > 0 && d.x >= bx && d.x + d.w <= bx + bw && d.y >= by && d.y + d.h <= by + bh {
+          found = true
+          assert_eq(d.tint, want)
+        }
+      }
+      debug_assert(found, "⋯ icon not found on strong selected row \{dark}")
+      // (switching selection blends foreground smoothly rather than snapping ahead of fill)
+      chosen.set("readme")
+      let mut blended = false
+      for _f = 0; _f < 6; _f = _f + 1 {
+        let _ = t.frame(ms=16.0)
+        let mid = test_support_words(t, "README.md").ink
+        if mid != th.ink && mid != want {
+          blended = true
+          break
+        }
+      }
+      debug_assert(blended, "expected blended ink mid-transition (\{tone == SelectionTone::Solid}, \{dark})")
+      desktop_audit::walk_on(t, 40)
+      assert_eq(test_support_words(t, "README.md").ink, want)
+      t.dispose()
+    }
+  }
+}
+
+test "tree view: expanding the last folder keeps the parent row fully opaque on every frame" {
+  let open = signals::signal([])
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(280.0)))
+      let _ = TreeView(
+        holder,
+        nodes=fn() {
+          [
+            TreeNode::new("top", "Top", glyph=invar_icons::file()),
+            TreeNode::new("last", "Last", glyph=invar_icons::folder(), children=[
+              TreeNode::new("child", "Child", glyph=invar_icons::file()),
+            ]),
+          ]
+        },
+        expanded=fn() { open.get() },
+        on_expand=fn(ids) { open.set(ids) },
+        selected=fn() { "" },
+        on_select=fn(_id) { () },
+        label=fn() { "Files" },
+      )
+    })
+  })
+  t.set_frame_period(1000.0 / 240.0)
+  desktop_audit::walk_on(t, 20)
+  view::transition(fn() { open.set(["last"]) })
+  for f = 0; f < 30; f = f + 1 {
+    let _ = t.frame(ms=1000.0 / 240.0)
+    let w = test_support_words(t, "Last")
+    debug_assert(test_support_near(test_support_seen(w), 1.0, tol=0.001), "frame \{f}: Last faded to \{test_support_seen(w)}")
+  }
+  t.dispose()
+}
+
+test "tree view: dynamic entries becoming empty keeps the row node and hands focus back from ⋯ to the row" {
+  let has = signals::signal(true)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(280.0)))
+      let _ = TreeView(
+        holder,
+        nodes=fn() { [TreeNode::new("docs", "docs", glyph=invar_icons::folder(), badge="4")] },
+        expanded=fn() { [] },
+        on_expand=fn(_ids) { () },
+        selected=fn() { "" },
+        on_select=fn(_id) { () },
+        label=fn() { "Files" },
+        entries=fn(_id) { if has.get() { [MenuEntry::item("Rename", on_press=fn() { () })] } else { [] } },
+      )
+    })
+  })
+  desktop_audit::walk_on(t, 30)
+  test_support_tab_to(t, "docs")
+  let row_id = match t.focused() { Some(n) => n.id; None => abort("no row focus") }
+  t.tab()
+  desktop_audit::walk_on(t, 20)
+  debug_assert(test_support_focus(t).contains("More options, docs"), "Tab to ⋯")
+  has.set(false)
+  desktop_audit::walk_on(t, 30)
+  let after = match t.focused() { Some(n) => n; None => abort("focus lost when ⋯ disappeared") }
+  assert_eq(after.id, row_id)
+  assert_eq(after.label, "docs")
+  t.dispose()
+}
+
+test "tree view: clearing entries while the ⋯ menu is open closes the menu and restores visible focus to the row" {
+  let has = signals::signal(true)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(280.0)))
+      let _ = TreeView(
+        holder,
+        nodes=fn() { [TreeNode::new("docs", "docs", glyph=invar_icons::folder(), badge="4")] },
+        expanded=fn() { [] },
+        on_expand=fn(_ids) { () },
+        selected=fn() { "" },
+        on_select=fn(_id) { () },
+        label=fn() { "Files" },
+        entries=fn(_id) { if has.get() { [MenuEntry::item("Rename", on_press=fn() { () })] } else { [] } },
+      )
+    })
+  })
+  desktop_audit::walk_on(t, 30)
+  test_support_tab_to(t, "docs")
+  let row_id = match t.focused() { Some(n) => n.id; None => abort("no row focus") }
+  t.tab()
+  desktop_audit::walk_on(t, 20)
+  t.key(ui::key_code_enter)
+  desktop_audit::walk_on(t, 30)
+  assert_eq(t.all(view::Role::Menu).length(), 1)
+  has.set(false)
+  desktop_audit::walk_on(t, 40)
+  assert_eq(t.all(view::Role::Menu).length(), 0)
+  let after = match t.focused() { Some(n) => n; None => abort("focus lost after clearing entries while menu open") }
+  assert_eq(after.id, row_id)
+  assert_eq(after.label, "docs")
+  debug_assert(desktop_audit::focus_ring_faults(t) == [], "row ring after menu cleared: \{desktop_audit::focus_ring_faults(t).join(" | ")}")
+  t.dispose()
+}
+
+test "tree view: clearing entries after mouse-opening ⋯ shows no focus ring, and clearing while a menu item focuses an external Input keeps focus there" {
+  // (a) mouse click opens ⋯ menu; clearing entries leaves no keyboard focus ring on the row
+  let has = signals::signal(true)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(280.0)))
+      let _ = TreeView(
+        holder,
+        nodes=fn() { [TreeNode::new("docs", "docs", glyph=invar_icons::folder(), badge="4")] },
+        expanded=fn() { [] },
+        on_expand=fn(_ids) { () },
+        selected=fn() { "" },
+        on_select=fn(_id) { () },
+        label=fn() { "Files" },
+        entries=fn(_id) { if has.get() { [MenuEntry::item("Rename", on_press=fn() { () })] } else { [] } },
+      )
+    })
+  })
+  desktop_audit::walk_on(t, 30)
+  let (rx, ry) = test_support_mid_of(t, view::Role::TreeItem, "docs")
+  t.move_to(rx, ry)
+  desktop_audit::walk_on(t, 20)
+  nav_support_tap(t, view::Role::Button, "More options, docs")
+  desktop_audit::walk_on(t, 20)
+  assert_eq(t.all(view::Role::Menu).length(), 1)
+  has.set(false)
+  desktop_audit::walk_on(t, 40)
+  assert_eq(t.all(view::Role::Menu).length(), 0)
+  debug_assert(desktop_audit::focus_ring_faults(t, expect_visible=false) == [], "mouse-cleared menu showed ring: \{desktop_audit::focus_ring_faults(t, expect_visible=false).join(" | ")}")
+  t.dispose()
+  // (b) menu item focuses an external Input and clears entries while menu exits: focus stays on Input
+  let has2 = signals::signal(true)
+  let field = ui::Field::new()
+  let t2 = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(280.0))).gap(view::Live::Is(desktop_tokens::sp_8))
+      let _ = TreeView(
+        holder,
+        nodes=fn() { [TreeNode::new("docs", "docs", glyph=invar_icons::folder(), badge="4")] },
+        expanded=fn() { [] },
+        on_expand=fn(_ids) { () },
+        selected=fn() { "" },
+        on_select=fn(_id) { () },
+        label=fn() { "Files" },
+        entries=fn(_id) {
+          if has2.get() {
+            [MenuEntry::item("Edit name", on_press=fn() {
+              signals::after_flush(fn() { field.focus() })
+              has2.set(false)
+            })]
+          } else {
+            []
+          }
+        },
+      )
+      let _ = Input(holder, field~, label=fn() { "Name" })
+    })
+  })
+  desktop_audit::walk_on(t2, 30)
+  let (rx2, ry2) = test_support_mid_of(t2, view::Role::TreeItem, "docs")
+  t2.move_to(rx2, ry2)
+  desktop_audit::walk_on(t2, 20)
+  nav_support_tap(t2, view::Role::Button, "More options, docs")
+  desktop_audit::walk_on(t2, 20)
+  nav_support_tap(t2, view::Role::MenuItem, "Edit name")
+  desktop_audit::walk_on(t2, 40)
+  debug_assert(test_support_focus(t2).contains("Name"), "focus stolen from Input: \{test_support_focus(t2)}")
+  t2.dispose()
+}
+
+test "tree view: solid light selection keeps the ⋯ inner focus ring readable and menu shares one cached entries read" {
+  let calls = signals::ref_new(0)
+  let verb = signals::signal("Rename")
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(holder : view::View) -> Unit {
+      let _ = holder.width(view::Live::Is(Some(280.0)))
+      let _ = TreeView(
+        holder,
+        nodes=fn() { [TreeNode::new("docs", "docs", glyph=invar_icons::folder(), badge="4")] },
+        expanded=fn() { [] },
+        on_expand=fn(_ids) { () },
+        selected=fn() { "docs" },
+        on_select=fn(_id) { () },
+        label=fn() { "Files" },
+        selection_tone=SelectionTone::Solid,
+        entries=fn(_id) {
+          calls.v = calls.v + 1
+          [MenuEntry::item(verb.get(), on_press=fn() { () })]
+        },
+      )
+    })
+  })
+  desktop_audit::walk_on(t, 30)
+  test_support_tab_to(t, "docs")
+  t.tab()
+  desktop_audit::walk_on(t, 20)
+  let th = desktop_tokens::Theme::light()
+  let (bx, by, bw, bh) = t.get(view::Role::Button, label="More options, docs").rect
+  let mut ring_ok = false
+  for d in t.drawn() {
+    if d.ring.0 > 0.0 && test_support_near(d.x, bx, tol=1.0) && test_support_near(d.y, by, tol=1.0) && test_support_near(d.w, bw, tol=1.0) && test_support_near(d.h, bh, tol=1.0) {
+      let lc = desktop_tokens::apca(d.ring.2, th.accent_fill)
+      debug_assert(lc >= desktop_tokens::focus_contrast_least - 0.01, "solid ⋯ ring contrast too low: \{lc}")
+      ring_ok = true
+    }
+  }
+  debug_assert(ring_ok, "no focus ring drawn on ⋯")
+  let before_open = calls.v
+  t.key(ui::key_code_enter)
+  desktop_audit::walk_on(t, 30)
+  assert_eq(t.all(view::Role::Menu).length(), 1)
+  debug_assert(calls.v - before_open <= 1, "entries called \{calls.v - before_open} times when opening menu")
+  // (updating entries while the menu is open evaluates entries(id) strictly once)
+  let before_update = calls.v
+  verb.set("Move")
+  desktop_audit::walk_on(t, 20)
+  assert_eq(t.all(view::Role::MenuItem, label="Move").length(), 1)
+  assert_eq(calls.v - before_update, 1)
+  t.dispose()
+}
+
+test "tree view: wide badge keeps ⋯ centered with zero layout shift on hover, and RTL mirrors menu anchor" {
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = DirectionProvider(p, dir=fn() { TextDirection::Rtl }, children=fn(dir) {
+      let _ = dir.box(fn(holder : view::View) -> Unit {
+        let _ = holder.width(view::Live::Is(Some(280.0)))
+        let _ = TreeView(
+          holder,
+          nodes=fn() { [TreeNode::new("docs", "docs", glyph=invar_icons::folder(), badge="99999+")] },
+          expanded=fn() { [] },
+          on_expand=fn(_ids) { () },
+          selected=fn() { "" },
+          on_select=fn(_id) { () },
+          label=fn() { "Files" },
+          entries=fn(_id) { [MenuEntry::item("Rename", on_press=fn() { () })] },
+        )
+      })
+    })
+  })
+  desktop_audit::walk_on(t, 30)
+  let title_x = test_support_words(t, "docs").x
+  let badge_w = test_support_words(t, "99999+").w
+  let badge_cx = test_support_words(t, "99999+").x + badge_w / 2.0
+  let (rx, ry) = test_support_mid_of(t, view::Role::TreeItem, "docs")
+  test_support_composited(t, fn() { t.move_to(rx, ry) }, label="hover wide badge")
+  assert_eq(test_support_words(t, "docs").x, title_x)
+  let (bx, _, bw, _) = t.get(view::Role::Button, label="More options, docs").rect
+  debug_assert(test_support_near(bx + bw / 2.0, badge_cx, tol=0.5), "⋯ centered over wide badge")
+  // (in RTL, clicking ⋯ opens the menu aligned to the button's right/start edge)
+  nav_support_tap(t, view::Role::Button, "More options, docs")
+  desktop_audit::walk_on(t, 30)
+  let menu = t.get(view::Role::Menu).rect
+  debug_assert(test_support_near(menu.0 + menu.2, bx + bw, tol=4.0), "RTL menu right edge \{menu.0 + menu.2} near ⋯ right edge \{bx + bw}")
+  t.dispose()
 }
 
 ///| How many effects run as a row holding one is closed, `under` rows in sight under it.

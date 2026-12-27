@@ -45,7 +45,14 @@ pub fn focus_ring_on(face : view::View, by~ : view::View, inside~ : Bool = false
   let _ = by.focus_ring(view::Live::Is(None))
   face.ring_inset(view::Live::Is(inside)).ring(view::Live::By(fn() {
     if by.focus_shown() {
-      (desktop_tokens::focus_w, gap, focus_ring_ink(face, pressable_faded(by)))
+      let faded = pressable_faded(by)
+      let base = focus_ring_ink(face, faded)
+      let ink = if inside && !faded {
+        desktop_tokens::ensure_lc(base, surface_fill_here(face), desktop_tokens::focus_contrast_least)
+      } else {
+        base
+      }
+      (desktop_tokens::focus_w, gap, ink)
     } else {
       (0.0, 0.0, 0L)
     }

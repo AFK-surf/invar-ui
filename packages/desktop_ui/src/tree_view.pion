@@ -30,15 +30,17 @@ import "ui"
 import "view"
 
 ///| One thing of a tree: `id` names it (in what is open and what is chosen, and keeps its row as the tree changes),
-///| `title` its words, `glyph` the icon leading them (`""`: none), `children` what it holds. `accent`: a kind of thing
+///| `title` its words, `glyph` the icon leading them (`""`: none), `children` what it holds, `accent` a kind of thing
 ///| told by a colour of the suite's (`AccentColor`, its light or dark as the look is: a design tool's components in
-///| violet), its glyph and words drawn in it (kept readable on the row), what reads on a solid choice where it is one.
+///| violet), its glyph and words drawn in it (kept readable on the row), what reads on a solid choice where it is one,
+///| `badge` what trails its words (a count or a short word, drawn as quiet tabular figures; `""`: none).
 pub struct TreeNode {
   pub id : String
   pub title : String
   pub glyph : Option[invar_icons::Icon]
   pub children : Array[TreeNode]
   pub accent : Option[desktop_tokens::AccentColor]
+  pub badge : String
 }
 
 ///|
@@ -48,8 +50,9 @@ pub fn TreeNode::new(
   glyph? : invar_icons::Icon,
   children~ : Array[TreeNode] = [],
   accent? : desktop_tokens::AccentColor,
+  badge~ : String = "",
 ) -> TreeNode {
-  TreeNode::{ id, title, glyph, children, accent }
+  TreeNode::{ id, title, glyph, children, accent, badge }
 }
 
 ///| A thing of a tree as a line: how many levels in, the line it is under (`-1`: a root), whether it is the last there,
@@ -200,42 +203,64 @@ fn tree_view_same(open : Map[String, Bool], ids : Array[String]) -> Bool {
   now.length() == open.length()
 }
 
-///| Where each line of `plan` stands, `row` tall, `open` the rows open.
-fn tree_view_table(plan : TreePlan, open : Map[String, Bool], row : Double) -> LineTable {
+///| Where each line of `plan` stands, `row` tall with `gap` under every visible row except the last, `open` the rows
+///| open.
+fn tree_view_table(plan : TreePlan, open : Map[String, Bool], row : Double, gap : Double) -> LineTable {
   let out = LineTable::new()
   // (how deep the closed row stands that what comes now is in: `-1`, none)
   let mut shut = -1
+  let mut last_shown = -1
   for spot in plan.spots {
     if shut >= 0 && spot.depth > shut {
       out.folded()
     } else {
-      out.line(row)
+      out.line(row + gap)
+      last_shown = out.talls.length() - 1
       shut = if spot.node.children.length() > 0 && !open.contains(spot.node.id) { spot.depth } else { -1 }
+    }
+  }
+  if last_shown >= 0 && gap > 0.0 {
+    out.talls[last_shown] = row
+    out.total = out.total - gap
+    for k = last_shown + 1; k < out.tops.length(); k = k + 1 {
+      out.tops[k] = out.total
     }
   }
   out
 }
 
-///| A line as it is drawn: its own key, what its thing says, whether it is open, whether the line down each level over it
-///| runs on past it (`stems`) and is on the way to the chosen row (`lit`), and whether its twig is (`twig_lit`). Worked
-///| out for the lines there are, so a row is told as its own turns alone.
+///| A line as it is drawn: its own key, what its thing says, whether a row gap lies under it (`under_gap`), whether it
+///| is open, whether it has menu entries (`acts`), whether the line down each level over it runs on past it (`stems`) and
+///| is on the way to the chosen row (`lit`), and whether its twig is (`twig_lit`). Worked out for the lines there are,
+///| so a row is told as its own turns alone.
 #derive(Eq)
 struct TreeLine {
   key : String
   id : String
   title : String
+  badge : String
   glyph : Option[invar_icons::Icon]
   accent : Option[desktop_tokens::AccentColor]
   depth : Int
+  under_gap : Bool
   kids : Bool
   open : Bool
+  acts : Bool
   stems : Array[Bool]
   lit : Array[Bool]
   twig_lit : Bool
 }
 
-///| Line `i` of `plan`, `open` the rows open, `way` the lines down to the chosen row.
-fn tree_view_line(plan : TreePlan, i : Int, open : Map[String, Bool], way : Array[Int]) -> TreeLine {
+///| Line `i` of `plan`, `open` the rows open, `way` the lines down to the chosen row; `last_shown`: the index of the
+///| last visible line (`-1`: none assumed); `acts`: whether anything may be done to the row of an id.
+fn tree_view_line(
+  plan : TreePlan,
+  i : Int,
+  open : Map[String, Bool],
+  way : Array[Int],
+  last_shown~ : Int = -1,
+  acts~ : (String) -> Bool = fn(_id) { false },
+) -> TreeLine {
   let spot = plan.spots[i]
   let n = spot.node
   let depth = spot.depth
@@ -248,11 +273,14 @@ fn tree_view_line(plan : TreePlan, i : Int, open : Map[String, Bool], way : Arra
     key: plan.key(i),
     id: n.id,
     title: n.title,
+    badge: n.badge,
     glyph: n.glyph,
     accent: n.accent,
     depth,
+    under_gap: last_shown >= 0 && i != last_shown,
     kids: n.children.length() > 0,
     open: open.contains(n.id),
+    acts: acts(n.id),
     stems: plan.stems(i),
     lit,
     twig_lit: depth > 0 && depth < way.length() && way[depth] == i,
@@ -261,7 +289,7 @@ fn tree_view_line(plan : TreePlan, i : Int, open : Map[String, Bool], way : Arra
 
 ///| The key of the node of `l`: its own, and what its node is made by for good (how many levels in, whether it holds
 ///| more and whether a glyph leads it), so a thing moved to another level, come to hold more or nothing, or to a glyph
-///| or none, is made again; a glyph turned to another is drawn in its place.
+///| or none, is made again; a glyph, badge or menu action turned to another updates in place.
 fn tree_view_made_as(l : TreeLine) -> String {
   let kids = if l.kids { 1 } else { 0 }
   let led = if l.glyph is Some(_) { 1 } else { 0 }
@@ -285,10 +313,29 @@ fn tree_view_toggled(ids : Array[String], id : String) -> Array[String] {
   }
 }
 
+///| The one menu of a tree's lines: its card, where in the window it was asked for, and the key of the line asked of.
+struct TreeActs {
+  card : MenuCard
+  at : signals::Ref[(Double, Double)]
+  of : signals::Signal[String]
+}
+
+///| The menu of the line `key`, opened at `at`.
+fn TreeActs::shows(self : TreeActs, key : String, at : (Double, Double), by_keys~ : Bool = false) -> Unit {
+  self.at.v = at
+  self.of.set(key)
+  self.card.show(by_keys~, anew=true)
+}
+
 ///| What a tree shares with its rows: its lines, whether a row is chosen; what chooses one and what opens or closes one;
-///| how it is drawn.
+///| how it is drawn; the gap under each visible row except the last; and what may be done to its lines, where its owner
+///| says any.
 struct TreeState {
+  plan : signals::Computed[TreePlan]
+  shape : signals::Computed[TreeShape]
   lines : LineColumn
+  gap : signals::Computed[Double]
+  acts : Option[TreeActs]
   is_chosen : (String) -> Bool
   on_select : (String) -> Unit
   toggle : (String) -> Unit
@@ -304,8 +351,10 @@ struct TreeState {
 ///| an editor's files, `24pt` rows in Caption words; `Spacious` a design tool's layers, `32pt` rows; by default its
 ///| suite's, `FromSuite`, read as it is made, its chosen row flush to its sides where the suite's metrics say so,
 ///| `TreeSelectStyle::Flush`). `selection_tone`: how the chosen row is drawn
-///| (`SelectionTone::Tinted`: a design tool's light blue chosen layer; `Solid` the accent's solid fill, its words and
-///| glyph in what reads on it).
+///| (`SelectionTone::Tinted`: a design tool's light blue chosen layer; `Solid` the accent's solid fill, `Contrast` the
+///| ink's fill, both with words and glyphs in what reads on them). `entries`: what may be done to the row of an id: a
+///| menu at the end of its line under the pointer or the keys (in place of its count), and wherever a menu is asked for
+///| on it; none for a row it gives none.
 #render_thread
 pub fn TreeView(
   parent : view::View,
@@ -318,6 +367,7 @@ pub fn TreeView(
   guides~ : Bool = true,
   density~ : desktop_tokens::TreeDensity = desktop_tokens::TreeDensity::FromSuite,
   selection_tone~ : SelectionTone = SelectionTone::Quiet,
+  entries? : (String) -> Array[MenuEntry],
 ) -> view::View {
   // (the suite's density and how its chosen row stands, read as the tree is made)
   let said_density = density
@@ -335,6 +385,43 @@ pub fn TreeView(
         None => 0
       })
     }, loc="tree plan")
+    let acts = match entries {
+      Some(_) => Some(TreeActs::{ card: MenuCard::new(), at: ui::ref_new((0.0, 0.0)), of: signals::signal("") })
+      None => None
+    }
+    let open_id = match acts {
+      Some(a) => tv.memo(fn() {
+        let key = a.of.get()
+        if key == "" {
+          ""
+        } else {
+          let p = plan.get()
+          let i = p.find(key)
+          if i >= 0 { p.spots[i].node.id } else { "" }
+        }
+      }, loc="tree open id")
+      None => fn() { "" }
+    }
+    let open_entries = match entries {
+      Some(of) => {
+        let cached = signals::computed_ref(fn(_last) -> Array[MenuEntry] {
+          let id = open_id()
+          if id != "" { of(id) } else { [] }
+        }, loc="tree open entries")
+        Some(fn() { cached.get() })
+      }
+      None => None
+    }
+    let has_acts = match (entries, open_entries) {
+      (Some(of), Some(shared)) => fn(id : String) -> Bool {
+        if id == open_id() {
+          menu_entries_any(shared())
+        } else {
+          menu_entries_any(of(id))
+        }
+      }
+      _ => fn(_id : String) -> Bool { false }
+    }
     let began = signals::untracked(expanded)
     let turns = signals::ref_new(0)
     let shape = signals::computed_ref(fn(last : Option[TreeShape]) {
@@ -357,8 +444,16 @@ pub fn TreeView(
     }, loc="tree shape")
     let chosen_at = fn() -> Int { plan.get().by_id().first.get(selected()).unwrap_or(-1) }
     let row = signals::computed(fn(_last) { row_now(tv, density.row_h()) }, loc="tree row")
+    let gap = signals::computed(fn(_last) {
+      if flush { 0.0 } else { desktop_tokens::theme(tv).gap(desktop_tokens::tree_row_gap) }
+    }, loc="tree gap")
+    let table = signals::computed_ref(fn(_last) { tree_view_table(plan.get(), shape.get().open, row.get(), gap.get()) }, loc="tree table")
+    let last_shown = tv.memo(fn() {
+      let sh = table.get().shown
+      if sh.length() > 0 { sh[sh.length() - 1] } else { -1 }
+    }, loc="tree last")
     let lines = LineColumn::new(
-      table=fn() { tree_view_table(plan.get(), shape.get().open, row.get()) },
+      table=fn() { table.get() },
       data=fn() { plan.get().turn },
       act=fn() { shape.get().turn },
       motion=desktop_tokens::Motion::Small,
@@ -375,7 +470,11 @@ pub fn TreeView(
     )
     let way = tv.memo(fn() { plan.get().way(chosen_at()) }, loc="tree way")
     let st = TreeState::{
+      plan,
+      shape,
       lines,
+      gap,
+      acts,
       is_chosen: tv.selected(fn() { Some(selected()) }),
       on_select,
       toggle: fn(id) { view::transition(fn() { on_expand(tree_view_toggled(signals::untracked(expanded), id)) }) },
@@ -386,12 +485,14 @@ pub fn TreeView(
     }
     let _ = tv.box(fn(all : view::View) -> Unit {
       let _ = all.fills_across(view::Live::Is(true))
-      lines_in(all, lines, item=fn(i) { tree_view_line(plan.get(), i, shape.get().open, way()) }, key=fn(l) { tree_view_made_as(l) }, part=fn(i) { plan.get().part(i) }, row=fn(slot, line) { tree_view_row(slot, st, line) })
+      if open_entries is Some(shared) { tree_view_menu(all, st, shared) }
+      lines_in(all, lines, item=fn(i) { tree_view_line(plan.get(), i, shape.get().open, way(), last_shown=last_shown(), acts=has_acts) }, key=fn(l) { tree_view_made_as(l) }, part=fn(i) { plan.get().part(i) }, row=fn(slot, line) { tree_view_row(slot, st, line) })
     })
   })
 }
 
-///| One row of the tree in `slot`, the node of `line`: its words, glyph, chevron, guides and choice; a press chooses it.
+///| One row of the tree in `slot`, the node of `line`: its words, glyph, chevron, count, menu action, guides and choice;
+///| a press chooses it.
 fn tree_view_row(slot : view::View, st : TreeState, line : signals::Signal[LineAt[TreeLine]]) -> Unit {
   let first = line.untracked().of
   let (density, tone, flush) = (st.density, st.tone, st.flush)
@@ -400,6 +501,9 @@ fn tree_view_row(slot : view::View, st : TreeState, line : signals::Signal[LineA
   let row = line_is(slot, line)
   let chosen = fn() { (st.is_chosen)(id) }
   let open_now = fn() { row().open }
+  let under = fn() { if row().under_gap && !flush { st.gap.get() } else { 0.0 } }
+  let more_on = signals::ref_new(false)
+  let more_seen = signals::ref_new(false)
   let toggle = fn() {
     st.lines.stays(line.untracked().at)
     (st.toggle)(id)
@@ -417,6 +521,7 @@ fn tree_view_row(slot : view::View, st : TreeState, line : signals::Signal[LineA
   let target = Pressable(
     slot,
     label=fn() { row().title },
+    value=fn() { row().badge },
     on_press=fn() { (st.on_select)(id) },
     feel=PressFeel::None,
     role=view::Role::TreeItem,
@@ -427,7 +532,27 @@ fn tree_view_row(slot : view::View, st : TreeState, line : signals::Signal[LineA
       let lit = pressable_lift(b, by=b, tint=fn() { 1.0 }, also=fn() { b.focus_shown() || chosen() })
       // (a rounded highlight, or a square bar flush to the tree's sides)
       let corners = if flush { SurfaceRadius::Keep } else { SurfaceRadius::R(desktop_tokens::r_s) }
-      let _ = Selection(b, selected=fn() { chosen() }, tone~, radius=corners, by=b, children=fn(face : view::View) -> Unit {
+      let _ = b.box(fn(face : view::View) -> Unit {
+        let strong = tone == SelectionTone::Solid || tone == SelectionTone::Contrast
+        let chosen_ink = fn(v : view::View) { selection_ink_of(desktop_tokens::theme(v), tone, true) }
+        let shown = selection_fill(
+          face,
+          selected=chosen,
+          tone~,
+          radius=corners,
+          by=b,
+          tint_also?=if strong {
+            Some(fn() {
+              let th = desktop_tokens::theme(face)
+              desktop_tokens::turn_tint(selection_fill_of(th, tone, surface_fill_round(face)), th.ink, chosen_ink(face))
+            })
+          } else {
+            None
+          },
+        )
+        let on_chosen = fn(v : view::View, ink : Int64) -> Int64 {
+          if strong { desktop_tokens::lerp_color(ink, chosen_ink(v), shown()) } else { ink }
+        }
         // (where it holds nothing, no chevron: the room of one left before it)
         let lead_in = desktop_tokens::tree_side + depth.to_double() * density.indent() + (if first.kids { 0.0 } else { density.lead() + desktop_tokens::tree_gap })
         let _ = face
@@ -437,32 +562,13 @@ fn tree_view_row(slot : view::View, st : TreeState, line : signals::Signal[LineA
         .padding_logical(view::Live::Is((0.0, desktop_tokens::tree_side, 0.0, lead_in)))
         .gap(view::Live::Is(desktop_tokens::tree_gap))
         .lines_up(view::Live::Is(Some(view::Along::Middle)))
-        // (a solid choice: its words and glyph in what reads on it; a kind told by a colour: its glyph and words in
-        // that colour, kept readable on the row)
-        let solid_now = fn() { tone == SelectionTone::Solid && chosen() }
+        // (a kind told by a colour: its glyph and words in that colour, kept readable on the row)
         let kind_ink = fn() -> Option[Int64] {
           let th = desktop_tokens::theme(face)
           match row().accent {
             Some(a) => Some(desktop_tokens::ensure_lc(a.color(th.dark), surface_fill_here(face), desktop_tokens::control_words_least))
             None => None
           }
-        }
-        if st.guides {
-          tree_guide(
-            face,
-            depth~,
-            density~,
-            mid=fn() { row_now(face, density.row_h()) / 2.0 },
-            stem=fn(j) {
-              let on = row().stems
-              j < on.length() && on[j]
-            },
-            lit=fn(j) {
-              let on = row().lit
-              j < on.length() && on[j]
-            },
-            twig_lit=fn() { row().twig_lit },
-          )
         }
         // (the lead: the chevron where it holds more, a press on it opening or closing the row alone)
         if first.kids {
@@ -473,9 +579,8 @@ fn tree_view_row(slot : view::View, st : TreeState, line : signals::Signal[LineA
               let _ = hit.focusable(view::Live::Is(false))
               pressable_extend(hit, visual=density.lead())
               let up = pressable_lift(hit, by=hit, tint=fn() { 1.0 })
-              // (on a solid chosen row, what reads on its ground)
               let _ = Glyph(hit, name=invar_icons::chevron_right(), size=desktop_tokens::tree_chevron, ink_by=fn() {
-                if solid_now() { desktop_tokens::theme(hit).on_accent_fill } else { desktop_tokens::lerp_color(glyph_ink_on(hit, Ink::Tertiary), glyph_lit_ink(hit), up()) }
+                on_chosen(hit, desktop_tokens::lerp_color(glyph_ink_on(hit, Ink::Tertiary), glyph_lit_ink(hit), up()))
               }, turn=fn() { desktop_tokens::fold_quarter * turn.shown(hit) })
             })
           })
@@ -483,31 +588,178 @@ fn tree_view_row(slot : view::View, st : TreeState, line : signals::Signal[LineA
         // (its glyph as its thing says now: another drawn in its place as that changes)
         if first.glyph is Some(ic) {
           let _ = Glyph(face, name=ic, name_by=fn() { row().glyph.unwrap_or(ic) }, size=density.glyph(), ink_by=fn() {
-            if solid_now() {
-              desktop_tokens::theme(face).on_accent_fill
-            } else {
-              match kind_ink() {
-                Some(c) => c
-                None => glyph_lifted_ink(face, lit())
-              }
+            let base = match kind_ink() {
+              Some(c) => c
+              None => glyph_lifted_ink(face, lit())
             }
+            on_chosen(face, base)
           }) // optical-exempt: on the row, in no disc
         }
         let _ = gives_way(Label(face, text=fn() { row().title }, style=density.style(), lines=Lines::One, ink_by=fn() {
-          if solid_now() {
-            desktop_tokens::theme(face).on_accent_fill
-          } else {
-            match kind_ink() {
-              Some(c) => c
-              None => ink_on(face, Ink::Primary)
-            }
+          let base = match kind_ink() {
+            Some(c) => c
+            None => ink_on(face, Ink::Primary)
           }
+          on_chosen(face, base)
         }))
+        let count = fn(at : view::View) -> Unit {
+          // (quiet tabular figures in the tertiary ink, no capsule round them; on a strong chosen row, blended toward
+          // what reads on its ground)
+          let _ = stands_while_said(
+            Label(at, text=fn() { row().badge }, style=density.count_style(), ink_by=fn() {
+              on_chosen(at, ink_on(at, Ink::Tertiary))
+            }, tabular=true, lines=Lines::Clip).shrink(view::Live::Is(0.0)),
+            fn() { row().badge },
+          )
+        }
+        match st.acts {
+          Some(_) => {
+            face.switch_by(fn() { row().acts }, contents=true, fn(tail, has_menu) {
+              if has_menu {
+                tree_view_acts(tail, st, b, row, on_chosen, more_on, more_seen, count)
+              } else {
+                // (aligned with the ⋯ and counts of rows that carry menu entries)
+                while_said(tail, fn() { row().badge }, fn(holder) {
+                  let side = control_h(holder, desktop_tokens::item_action_step)
+                  let _ = holder.box(fn(end : view::View) -> Unit {
+                    let _ = end.min_width(side).height(side).shrink(view::Live::Is(0.0)).center()
+                    count(end)
+                  })
+                })
+              }
+            })
+          }
+          None => count(face)
+        }
       })
     },
   )
+  match st.acts {
+    Some(a) => {
+      let _ = target.on_menu(fn(m : view::Menu) {
+        let now = signals::untracked(row)
+        if now.acts {
+          more_seen.v = m.by is view::MenuBy::Keys
+          a.shows(now.key, (m.wx, m.wy), by_keys=m.by is view::MenuBy::Keys)
+        } else {
+          words_menu_on(target, m)
+        }
+      })
+      // (if ⋯ disappears while holding focus or while its menu is open, hand focus back to its row after the flush
+      // only if nothing else holds focus, preserving whether it was opened by the keys or the pointer)
+      target.reacts(fn() { row().acts }, fn(has_menu : Bool) {
+        let menu_here = a.card.is_drawn() && a.of.untracked() == signals::untracked(row).key
+        if !has_menu && (more_on.v || menu_here) {
+          let vis = more_seen.v
+          more_on.v = false
+          signals::after_flush(fn() { st.lines.return_focus(target, visible=vis) })
+        }
+      }, at_start=false)
+    }
+    None => ()
+  }
+  // (drawn on the slot at explicit `row_h + under` height over the bottom gap and over `Selection`, so lines stay
+  // visible and smoothly clipped/faded with the slot as rows open and close)
+  if st.guides && depth > 0 {
+    let _ = slot.box(fn(guide_box : view::View) -> Unit {
+      let _ = guide_box
+      .over(view::Live::Is(true))
+      .over_logical(view::Live::Is((Some(0.0), Some(0.0), None, Some(0.0))))
+      .height(view::Live::By(fn() { Some(row_now(guide_box, density.row_h()) + under()) }))
+      .points(view::Live::Is(false))
+      tree_guide(
+        guide_box,
+        depth~,
+        density~,
+        mid=fn() { row_now(guide_box, density.row_h()) / 2.0 },
+        stem=fn(j) {
+          let on = row().stems
+          j < on.length() && on[j]
+        },
+        lit=fn(j) {
+          let on = row().lit
+          j < on.length() && on[j]
+        },
+        twig_lit=fn() { row().twig_lit },
+      )
+    })
+  }
   let _ = target.says_over(fn(s : view::Said) -> view::Said {
     if first.kids { view::Said::{ ..s, expanded: Some(open_now()) } } else { s }
   })
   st.lines.takes_keys(target, line, folds=LineFolds::{ open: fn() { if first.kids { Some(open_now()) } else { None } }, turn: toggle, on: fn() { true } })
+}
+
+///| The shared overlay menu card for a tree's rows (`open_entries`, memoized once per open row). Per-row `on_menu` opens
+///| it with the row's stable key.
+fn tree_view_menu(all : view::View, st : TreeState, open_entries : () -> Array[MenuEntry]) -> Unit {
+  guard st.acts is Some(a) else { return }
+  let panel = MenuPanel::new(fn() { a.card.close() }, off=fn() { false })
+  let asked_title = fn() -> String {
+    let p = st.plan.get()
+    let i = p.find(a.of.get())
+    if i >= 0 { p.spots[i].node.title } else { "" }
+  }
+  overlay_layer(all, fn(layer : view::View) -> Unit {
+    menu_card(layer, a.card, place=fn() { MenuPlace::at(all, a.at.v.0, a.at.v.1) }, holds=fn() { menu_entries_any(open_entries()) }, keeps=fn() { panel.kept() }, behind=true, rows=fn(_c, o) { menu_rows(o, open_entries, panel, label=asked_title) })
+  })
+}
+
+///| Where in the window a menu opens under `v`'s logical start edge, using its current drawn box so mid-animation
+///| presses anchor cleanly in both LTR and RTL.
+fn tree_view_under(v : view::View) -> (Double, Double) {
+  let (x, y, w, h) = signals::untracked(fn() { v.rect() })
+  (x + signals::untracked(fn() { span_from_start(v, 0.0, 0.0, w) }), y + h)
+}
+
+///| The ⋯ at the end of a row that opens its menu, in the place of what stands there else (`rest`: a count) while the
+///| row `by` is pointed at, has the keys, or its menu is up. Tab goes to it from the row it is on, from no other.
+fn tree_view_acts(
+  face : view::View,
+  st : TreeState,
+  by : view::View,
+  of : () -> TreeLine,
+  on_chosen : (view::View, Int64) -> Int64,
+  more_on : signals::Ref[Bool],
+  more_seen : signals::Ref[Bool],
+  rest : (view::View) -> Unit,
+) -> Unit {
+  guard st.acts is Some(a) else { return }
+  let side = control_h(face, desktop_tokens::item_action_step)
+  let _ = face.box(fn(end : view::View) -> Unit {
+    let _ = end.min_width(side).height(side).shrink(view::Live::Is(0.0)).center()
+    let up = fn() { a.card.is_drawn() && a.of.get() == of().key }
+    let lit = fn() { if pressable_lit(by) > 0.0 || focus_seen_in(by) || up() { 1.0 } else { 0.0 } }
+    let _ = end.box(fn(r : view::View) -> Unit {
+      let _ = r.group_alpha(view::Live::By(fn() { 1.0 - lit() }))
+      rest(r)
+    })
+    let _ = end.box(fn(o : view::View) -> Unit {
+      let _ = o
+      .over_logical(view::Live::Is((Some(0.0), Some(0.0), Some(0.0), Some(0.0))))
+      .center()
+      .group_alpha(view::Live::By(lit))
+      let made : signals::Ref[Option[view::View]] = ui::ref_new(None)
+      made.v = Some(Pressable(o, label=fn() { "\{words_here(o).common.more_options}, \{of().title}" }, on_press=fn() {
+        if made.v is Some(b) {
+          more_seen.v = b.focus_shown()
+          a.shows(signals::untracked(of).key, tree_view_under(b), by_keys=b.focus_shown())
+        }
+      }, feel=PressFeel::None, shown=lit, children=fn(b : view::View) -> Unit {
+        let _ = control_square(b, desktop_tokens::item_action_step).center().focusable(view::Live::By(fn() { by.focus_within() || up() }))
+        pressable_wash(b, by=b, feel=PressFeel::RowWash, radius=SurfaceRadius::FieldAt(desktop_tokens::item_action_step))
+        let _ = focus_ring_on(b, by=b, inside=true)
+        b.reacts(fn() { (b.focused(), b.focus_shown()) }, fn(st : (Bool, Bool)) {
+          more_on.v = st.0
+          if st.0 || !a.card.is_drawn() {
+            more_seen.v = st.1
+          }
+        })
+        let lift = button_glyph_lift(b)
+        let _ = Glyph(b, name=invar_icons::more_horizontal(), size_by=control_glyph(b, desktop_tokens::item_action_step), ink_by=fn() {
+          on_chosen(b, glyph_lifted_ink(b, lift()))
+        }, optical=.Auto)
+      }))
+    })
+  })
 }
