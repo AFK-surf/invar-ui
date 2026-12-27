@@ -430,6 +430,7 @@ pub fn Bench::open(name : String, group : String, tree : (view::View) -> Unit, h
     effect_in_view_held=false,
     words_beside_held=false,
     fanout_limit=0,
+    scroll_each_limit=0,
     begun=bench_native_text,
   )
   match ui::view_tree() {

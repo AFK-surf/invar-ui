@@ -267,8 +267,7 @@ fn amount_field_in(
     }
   }
   // (each of its lines dimmed by itself while it is off, never all of them in one fade: a pair draws the row of one over
-  // all the pair holds (`View::drawn_over_in`), and what is lifted out of a fade it ends leaves that fade open round
-  // what is drawn after it)
+  // all the pair holds (`View::drawn_over_in`), and what is lifted out of a fade is not dimmed by it)
   let dims = fn() { if disabled() { mobile_tokens::press_off_alpha } else { 1.0 } }
   parent.box(fn(col : view::View) -> Unit {
     let _ = col.gap(view::Live::Is(mobile_tokens::amount_line_gap))
