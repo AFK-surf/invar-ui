@@ -255,6 +255,40 @@ test "markdown_view: a link shows its pressed ground on the finger's down, tells
 }
 
 ///|
+test "markdown_view: its links are stops of Tab's in the order they are read, ringed in the accent, Return follows one, and each is told as a link that a screen reader follows" {
+  for dark in [false, true] {
+    let went : Array[String] = []
+    let t = ui::Tester::tree(markdown_view_test_screen(dark, false, fn(p) {
+      let _ = MarkdownView(p, source=fn() { "Read [the guide](https://example.com/guide) and [the notes](https://example.com/notes).\n\n| Name | Page |\n|---|---|\n| Ada | [her page](https://example.com/ada) |" }, on_link=fn(to) { went.push(to) })
+    }), w=393.0, h=600.0, platform=1)
+    t.set_a11y(true)
+    t.frames(4)
+    let names = ["the guide", "the notes", "her page"]
+    let to = ["https://example.com/guide", "https://example.com/notes", "https://example.com/ada"]
+    let ring = mobile_tokens::focus_ink(mobile_tokens::Theme::of(dark))
+    let ringed = fn() -> Int {
+      let mut n = 0
+      for d in t.drawn() { for s in d.shapes { if s.stroke == ring { n = n + 1 } } }
+      n
+    }
+    debug_assert(ringed() == 0, "no ring with no key pressed")
+    for name in names {
+      t.tab()
+      debug_assert(t.get(view::Role::Link, label=name).focused, "Tab's stop: \{name}")
+      t.frames(2)
+      debug_assert(ringed() == 1, "\{name}: \{ringed()} rings in the look's accent")
+      t.key(ui::key_enter)
+    }
+    debug_assert(went == to, "Return: \{went.join(", ")}")
+    went.clear()
+    for name in names { t.act_on(t.get(view::Role::Link, label=name), view::Action::Activate) }
+    debug_assert(went == to, "a screen reader's: \{went.join(", ")}")
+    mobile_audit::assert_idle_quiet(t, label="links reached")
+    t.dispose()
+  }
+}
+
+///|
 test "markdown_view: a code block's copy button copies its lines, says Copied, and is the copy button again after a while, then quiet" {
   let copied : Array[String] = []
   let t = ui::Tester::tree(markdown_view_test_screen(false, false, fn(p) {

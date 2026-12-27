@@ -71,7 +71,7 @@ pub fn md_text(
   match on_link {
     // (each found on the very line it is drawn on: the words round one that wraps are no part of it)
     Some(f) => {
-      let links = ui::runs_links(v, runs, f)
+      let links = ui::runs_links(v, runs, f, focus_color=fn() { focus_ring_ink(v, false) })
       words_leads(v, fn() {
         let k = links.pointed.get()
         let all = runs()

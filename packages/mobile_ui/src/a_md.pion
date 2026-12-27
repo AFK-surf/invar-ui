@@ -7,7 +7,8 @@
 ///| the finger taking a press where two reaches overlap. The link under the finger shows its pressed ground the moment
 ///| the finger comes down; let go on it, `on_link` is told where it leads, and nothing where what it leads to is by then
 ///| another than the one pressed; slid past the slop, it is what scrolls round
-///| it's and nothing is told. The rest of the paragraph takes no finger.
+///| it's and nothing is told. The rest of the paragraph takes no finger. Without one (`ui::runs_links_reached`), each is a
+///| stop of Tab's that Return follows, ringed in the look's accent, and told to a screen reader as a link.
 
 import "mobile_tokens"
 import "signals"
@@ -98,6 +99,7 @@ pub fn md_text(
       }
       let _ = v.padding(view::Live::By(fn() { (0.0, out(), 0.0, out()) })).margin(view::Live::By(fn() { (0.0, -out(), 0.0, -out()) }))
       a_md_pressed(v, runs, f)
+      ui::runs_links_reached(v, f, focus_color=fn() { mobile_tokens::focus_ink(mobile_tokens::theme(v)) })
     }
     None => ()
   }
