@@ -39,6 +39,30 @@ fn shots_m_share_rows_sheet(p : view::View) -> Unit {
     shots_m_share_rows_of(col, [("Share link", 9990.0), ("Search", 10.0)])
     shots_m_share_rows_case(col, "Long names")
     shots_m_share_rows_of(col, [("A link shared in the Lake Bled travel club's newsletter", 1248930.0), ("「湖畔夏日」相册在朋友圈的分享链接", 412.0)])
+    shots_m_share_rows_case(col, "Compact share rows (WellGroup)")
+    let _ = mobile_ui::WellGroup(col, label=fn() { "Compact breakdown" }, children=fn(g) {
+      let _ = mobile_ui::CompactShareRow(
+        g,
+        name=fn() { "media.example.com" },
+        value=fn() { "388 MB" },
+        share=fn() { 0.72 },
+        percent=fn() { "72%" },
+        primary_share=fn() { Some(0.85) },
+        detail=fn() { "↓330 MB ↑58 MB" },
+        on_press=fn() { () },
+        chevron=true,
+      )
+      let _ = mobile_ui::CompactShareRow(
+        g,
+        name=fn() { "a-very-long-service-name.subdomain.example.com/path" },
+        value=fn() { "151 MB" },
+        share=fn() { 0.28 },
+        percent=fn() { "28%" },
+        primary_share=fn() { Some(0.4) },
+        on_press=fn() { () },
+        chevron=true,
+      )
+    })
     shots_m_share_rows_case(col, "Nothing this month")
     shots_m_share_rows_of(col, [("Share link", 0.0), ("Search", 0.0)], empty="No visits in September.")
   })
@@ -54,8 +78,8 @@ fn shots_m_share_rows_large(body : (view::View) -> Unit) -> (view::View) -> Unit
 
 ///|
 pub fn shots_m_share_rows(dir : String) -> Int {
-  let mut failed = phone_shots(dir, "m_share_rows", shots_m_share_rows_sheet, h=1100.0)
-  if !shot(dir, "m_share_rows-320-type1.3", 320.0, 1380.0, false, false, fn(root) { phone(root, false, false, shots_m_share_rows_large(shots_m_share_rows_sheet)) }) {
+  let mut failed = phone_shots(dir, "m_share_rows", shots_m_share_rows_sheet, h=1440.0)
+  if !shot(dir, "m_share_rows-320-type1.3", 320.0, 1780.0, false, false, fn(root) { phone(root, false, false, shots_m_share_rows_large(shots_m_share_rows_sheet)) }) {
     failed = failed + 1
   }
   ui::set_font_scale(None)

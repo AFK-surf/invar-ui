@@ -57,3 +57,22 @@ pub let share_bar_gap : Double = 12.0
 
 ///| Under a share's bar, before the next row.
 pub let share_row_foot : Double = 8.0
+
+///| Vertical padding inside a `CompactShareRow`.
+pub let compact_share_pad_y : Double = sp_8
+
+///| Gap between the two lines of a `CompactShareRow`.
+pub let compact_share_line_gap : Double = sp_4
+
+///| Horizontal gap between elements on the second line of a `CompactShareRow` and before an optional chevron.
+pub let compact_share_gap : Double = sp_8
+
+///| Minimum horizontal gap between the name and primary value on the first line of a `CompactShareRow`.
+pub let compact_share_value_gap : Double = sp_12
+
+///| Fixed width of the inline split bar on the second line of a `CompactShareRow`.
+pub let compact_share_bar_w : Double = 64.0
+
+///| Baseline height of a `CompactShareRow` at Dynamic Type 1x (`Subheadline` 20 + `sp_4` + `Footnote` 18 + 2 × `sp_8`
+///| = `58pt`), suitable for `WindowedRows::Estimated(mobile_tokens::compact_share_row_h)`.
+pub let compact_share_row_h : Double = TextStyle::Subheadline.line() + compact_share_line_gap + TextStyle::Footnote.line() + 2.0 * compact_share_pad_y

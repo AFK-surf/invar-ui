@@ -165,6 +165,129 @@ pub fn ShareRow(
   })
 }
 
+///| Height of a `CompactShareRow` in `v`: `compact_share_row_h` (`58pt`) at Dynamic Type 1x, scaling up
+///| deterministically when Dynamic Type enlarges text so neither line clips.
+fn m_compact_share_row_h(v : view::View) -> Double {
+  let needed =
+  mobile_tokens::style_line_of(v, mobile_tokens::TextStyle::Subheadline) +
+  mobile_tokens::compact_share_line_gap +
+  mobile_tokens::style_line_of(v, mobile_tokens::TextStyle::Footnote) +
+  2.0 * mobile_tokens::compact_share_pad_y
+  mobile_tokens::compact_share_row_h.max(needed)
+}
+
+///| Compact, non-wrapping two-line share row (`58pt` at Dynamic Type 1x, scaling cleanly with Dynamic Type; pair with
+///| `WindowedRows::Estimated(mobile_tokens::compact_share_row_h)` in `WindowedList`). Line 1 shows single-line elided
+///| `name` and right-aligned tabular `Semibold` `value`. Line 2 shows a vertically centred fixed-width share bar
+///| (dual-tone via `primary_share` and `secondary_ink` when `primary_share` is given), optional single-line `detail`,
+///| and right-aligned tabular `percent`. When `on_press` is given, the whole row is a `RowWash` button (no haptic,
+///| matching `Row`) with `label=name`, `value` (`value, percent`) and `description=detail`; `chevron` adds a trailing
+///| disclosure chevron on pressable rows. In a `SeparatedGroup` or `WellGroup`, draws a text-inset separator above
+///| subsequent rows.
+#render_thread
+pub fn CompactShareRow(
+  parent : view::View,
+  name~ : () -> String,
+  value~ : () -> String,
+  share~ : () -> Double,
+  percent~ : () -> String,
+  primary_share? : () -> Option[Double],
+  secondary_ink~ : Ink = Ink::Tertiary,
+  detail? : () -> String,
+  on_press? : () -> Unit,
+  chevron~ : Bool = false,
+) -> view::View {
+  parent.box(fn(item : view::View) -> Unit {
+    let val_said = fn() -> String {
+      let sep = words_here(item).common.sep
+      let v = value()
+      let p = percent()
+      if v == "" { p } else if p == "" { v } else { v + sep + p }
+    }
+    let _ = item
+    .row(view::Live::Is(true))
+    .fills_across(view::Live::Is(true))
+    .shrink(view::Live::Is(0.0))
+    .height(view::Live::By(fn() { Some(m_compact_share_row_h(item)) }))
+    .lines_up(view::Live::Is(Some(view::Along::Middle)))
+    .padding(view::Live::By(fn() {
+      let x = row_side(item)
+      (x, mobile_tokens::compact_share_pad_y, x, mobile_tokens::compact_share_pad_y)
+    }))
+    .gap(view::Live::Is(mobile_tokens::compact_share_gap))
+    match on_press {
+      Some(f) => {
+        let _ = pressable(item, label=name, value=val_said, description?=detail, on_press=f, feel=PressFeel::RowWash, haptic=Haptic::None)
+      }
+      None => {
+        let _ = item.says(view::Live::By(fn() {
+          let desc = match detail {
+            Some(d) => {
+              let s = d()
+              if s == "" { None } else { Some(s) }
+            }
+            None => None
+          }
+          let v = val_said()
+          let val_opt = if v == "" { None } else { Some(v) }
+          Some(view::said(view::Role::Text, label=name(), value?=val_opt, description?=desc))
+        }))
+      }
+    }
+    let _ = item.box(fn(col : view::View) -> Unit {
+      let _ = gives_way(col).gap(view::Live::Is(mobile_tokens::compact_share_line_gap))
+      let _ = col.box(fn(line1 : view::View) -> Unit {
+        let _ = line1
+        .row(view::Live::Is(true))
+        .fills_across(view::Live::Is(true))
+        .lines_up(view::Live::Is(Some(view::Along::Middle)))
+        .gap(view::Live::Is(mobile_tokens::compact_share_value_gap))
+        let _ = gives_way(Label(line1, text=name, style=.Subheadline, ink=.Primary, lines=Lines::One)).hides(view::Live::Is(true))
+        let _ = Label(line1, text=value, style=.Subheadline, weight=mobile_tokens::w_semibold, ink=.Primary, tabular=true, lines=Lines::Clip)
+        .shrink(view::Live::Is(0.0))
+        .hides(view::Live::Is(true))
+      })
+      let _ = col.box(fn(line2 : view::View) -> Unit {
+        let _ = line2
+        .row(view::Live::Is(true))
+        .fills_across(view::Live::Is(true))
+        .lines_up(view::Live::Is(Some(view::Along::Middle)))
+        .gap(view::Live::Is(mobile_tokens::compact_share_gap))
+        // (the bar in a box as wide: the bar fills the box across, the box stands on the line's middle)
+        let _ = line2.box(fn(b : view::View) -> Unit {
+          let _ = b.width(view::Live::Is(Some(mobile_tokens::compact_share_bar_w))).shrink(view::Live::Is(0.0)).box(fn(bar : view::View) -> Unit {
+            match primary_share {
+              Some(ps) => { let _ = split_progress_bar(bar, value=share, primary=ps, secondary_ink=secondary_ink) }
+              None => { let _ = progress_bar(bar, value=share) }
+            }
+          })
+        })
+        let _ = line2.box(fn(mid : view::View) -> Unit {
+          let _ = gives_way(mid)
+          match detail {
+            Some(d) => {
+              let _ = Label(mid, text=d, style=.Footnote, ink=.Secondary, tabular=true, lines=Lines::One)
+              .laid_nowhere(view::Live::By(fn() { d() == "" }))
+              .hides(view::Live::Is(true))
+            }
+            None => ()
+          }
+        })
+        let _ = Label(line2, text=percent, style=.Footnote, ink=.Secondary, tabular=true, lines=Lines::Clip)
+        .shrink(view::Live::Is(0.0))
+        .hides(view::Live::Is(true))
+      })
+    })
+    if chevron && on_press is Some(_) {
+      let acc = Accessory(item, kind=AccessoryKind::Chevron)
+      mobile_tokens::provide_two_line_centered_mark(acc)
+    }
+    // (the line between this row and the one before it in a separated group)
+    text_column_ctx.provide_is(item, row_side(item))
+    separated_over(item, inset=SeparatorInset::Text, tone=if surface_on_ctx.untracked(item) == Some(SurfaceKind::Well) { SeparatorTone::Cut } else { SeparatorTone::Rule })
+  })
+}
+
 ///| How tall a row in `v` is with its name on one line.
 fn m_share_tall(v : view::View) -> Double {
   let density = if surface_on_ctx.untracked(v) == Some(SurfaceKind::Well) { RowDensity::Well } else { RowDensity::Plain }

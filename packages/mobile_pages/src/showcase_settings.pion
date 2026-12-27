@@ -394,6 +394,7 @@ fn showcase_settings_move(v : view::View, st : ShowcaseState) -> Unit {
 ///| checkable destinations, and a copyable endpoint box.
 fn showcase_settings_diagnostics(v : view::View, st : ShowcaseState) -> Unit {
   let active_tag = signals::signal(0)
+  let breakdown_tab = signals::signal(0)
   let checked_a = signals::signal(true)
   let checked_b = signals::signal(false)
   let tags = ["All", "Photos", "Notes", "Slow"]
@@ -460,6 +461,33 @@ fn showcase_settings_diagnostics(v : view::View, st : ShowcaseState) -> Unit {
         checked=fn() { checked_b.get() },
         on_toggle=fn() { checked_b.set(!checked_b.untracked()) },
         on_press=fn() { st.say("Power rule") },
+      )
+    })
+    let _ = mobile_ui::SectionHeader(
+      col,
+      title=fn() { "Bandwidth" },
+      style=mobile_ui::SectionStyle::Inset,
+      action=mobile_ui::SectionAction::Segmented(fn() { ["Hosts", "Types"] }, fn() { breakdown_tab.get() }, fn(i) { breakdown_tab.set(i) }),
+    )
+    let _ = mobile_ui::WellGroup(col, label=fn() { "Bandwidth breakdown" }, children=fn(g) {
+      let _ = mobile_ui::CompactShareRow(
+        g,
+        name=fn() { if breakdown_tab.get() == 0 { "media.example.com" } else { "Photos" } },
+        value=fn() { "388 MB" },
+        share=fn() { 0.72 },
+        percent=fn() { "72%" },
+        primary_share=fn() { Some(0.85) },
+        detail=fn() { "↓330 MB ↑58 MB" },
+        on_press=fn() { st.say("Opened breakdown") },
+        chevron=true,
+      )
+      let _ = mobile_ui::CompactShareRow(
+        g,
+        name=fn() { if breakdown_tab.get() == 0 { "sync.example.com" } else { "Notes" } },
+        value=fn() { "151 MB" },
+        share=fn() { 0.28 },
+        percent=fn() { "28%" },
+        primary_share=fn() { Some(0.6) },
       )
     })
     let _ = mobile_ui::SectionHeader(col, title=fn() { "Endpoint" })

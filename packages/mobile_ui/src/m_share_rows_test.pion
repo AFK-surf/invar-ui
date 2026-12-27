@@ -369,3 +369,256 @@ test "m_share_rows: ShareRow with primary_share renders split bar cleanly" {
     t.dispose()
   }
 }
+
+///|
+test "m_share_rows: CompactShareRow bar aligns with percent across 1.0/1.3/1.6/2.0, structured a11y, separators, chevron gating" {
+  let pressed = signals::signal(0)
+  let detail_text = signals::signal("↓386 MB ↑2.8 MB")
+  let long_name = "very-long-service-name-with-many-segments.subdomain.example.com/path/to/resource"
+  let t = ui::Tester::tree(
+    fn(root : view::View) -> Unit {
+      mobile_tokens::provide_theme(root, fn() { false })
+      mobile_tokens::provide_platform(root, mobile_tokens::MobilePlatform::Ios)
+      let _ = Surface(root, kind=SurfaceKind::Canvas, children=fn(s : view::View) -> Unit {
+        let _ = s.fill().padding(view::Live::Is((0.0, mobile_tokens::sp_16, 0.0, mobile_tokens::sp_16)))
+        let _ = WellGroup(s, label=fn() { "Hosts" }, children=fn(g) {
+          let _ = CompactShareRow(
+            g,
+            name=fn() { long_name },
+            value=fn() { "388.8 MB" },
+            share=fn() { 0.82 },
+            percent=fn() { "82%" },
+            primary_share=fn() { Some(0.75) },
+            secondary_ink=Ink::Warning,
+            detail=fn() { detail_text.get() },
+            on_press=fn() { pressed.set(pressed.get() + 1) },
+            chevron=true,
+          )
+          let _ = CompactShareRow(
+            g,
+            name=fn() { "超长中文名称用于验证紧凑占比行永不折行且保持严格固定高度" },
+            value=fn() { "157 MB" },
+            share=fn() { 0.18 },
+            percent=fn() { "18%" },
+            primary_share=fn() { Some(0.4) },
+            chevron=true,
+          )
+          let _ = CompactShareRow(
+            g,
+            name=fn() { "third.example.org" },
+            value=fn() { "12 MB" },
+            share=fn() { 0.05 },
+            percent=fn() { "<1%" },
+          )
+        })
+      })
+    },
+    w=390.0,
+    h=600.0,
+    platform=1,
+  )
+  t.frames(5)
+  let th = mobile_tokens::Theme::light()
+  // Structured accessibility: name, value, description separated (never concatenated into label)
+  let btn = t.all(view::Role::Button, label=long_name)
+  debug_assert(btn.length() == 1, "pressable compact share row found by name alone")
+  debug_assert((btn[0].rect.3 - mobile_tokens::compact_share_row_h).abs() < 0.01, "1x height 58pt: \{btn[0].rect.3}")
+  let mut snap_ok = false
+  for e in t.agent_snapshot() {
+    if e.label == long_name {
+      snap_ok = e.value == "388.8 MB, 82%" && e.description == "↓386 MB ↑2.8 MB"
+    }
+  }
+  debug_assert(snap_ok, "structured a11y label/value/description")
+  // WellGroup separators: 2 cuts between 3 rows
+  let mut cuts = 0
+  for d in t.drawn() {
+    if d.h > 0.0 && d.h <= 1.0 && d.w > 200.0 && d.ground == th.canvas {
+      cuts = cuts + 1
+    }
+  }
+  debug_assert(cuts == 2, "expected 2 well separators between 3 rows, got \{cuts}")
+  // Chevron rendered only for pressable row (1 chevron, not 2 despite chevron=true on non-pressable row 2)
+  let mut chevrons = 0
+  for d in t.drawn() {
+    if d.shapes.length() > 0 && d.x > 300.0 {
+      chevrons = chevrons + 1
+    }
+  }
+  debug_assert(chevrons == 1, "chevron ignored on non-pressable row, got \{chevrons}")
+  // Split bar width (64pt), accent + warning colours, and vertical midline alignment across 1.0/1.3/1.6/2.0
+  let mut prev_h = 0.0
+  for scale in [1.0, 1.3, 1.6, 2.0] {
+    t.set_font_scale(scale)
+    t.frames(5)
+    let row_h = t.all(view::Role::Button, label=long_name)[0].rect.3
+    if scale == 1.0 {
+      debug_assert((row_h - mobile_tokens::compact_share_row_h).abs() < 0.01, "1x height 58pt: \{row_h}")
+    } else {
+      debug_assert(row_h > prev_h, "height grows with Dynamic Type at \{scale}: \{row_h} vs \{prev_h}")
+    }
+    prev_h = row_h
+    let mut pct_mid = -1.0
+    let mut track_mid = -1.0
+    let mut track_w = 0.0
+    let mut track_x = 0.0
+    let mut has_accent = false
+    let mut has_warning = false
+    let mut has_tertiary = false
+    let mut has_detail = false
+    // (how far each colour reaches, down the page)
+    let accent_to : Array[Double] = []
+    let mut warning_to = 0.0
+    for d in t.drawn() {
+      if d.words == "82%" {
+        pct_mid = d.y + d.h / 2.0
+      } else if d.words == "↓386 MB ↑2.8 MB" {
+        has_detail = d.w > 20.0
+      } else if d.h == mobile_tokens::progress_bar_h {
+        if d.ground == th.track && track_mid < 0.0 {
+          track_mid = d.y + d.h / 2.0
+          track_w = d.w
+          track_x = d.x
+        } else if d.ground == th.accent {
+          has_accent = true
+          accent_to.push(d.x + d.w)
+        } else if d.ground == th.warning {
+          has_warning = true
+          warning_to = d.x + d.w
+        } else if d.ground == th.ink3 {
+          has_tertiary = true
+        }
+      }
+    }
+    debug_assert((track_w - mobile_tokens::compact_share_bar_w).abs() < 0.01, "bar width 64pt: \{track_w}")
+    debug_assert(has_accent && has_warning, "split bar renders accent and warning segments")
+    debug_assert(has_tertiary, "the second part of a row that says no colour is in the third ink")
+    debug_assert(has_detail, "the detail is drawn at \{scale}")
+    for i, want in [0.82 * 0.75, 0.18 * 0.4, 0.05] {
+      debug_assert((accent_to[i] - track_x - want * track_w).abs() < 0.6, "row \{i} filled \{want} of its bar: \{accent_to[i] - track_x} of \{track_w}")
+    }
+    debug_assert((warning_to - track_x - 0.82 * track_w).abs() < 0.6, "both parts together 0.82 of the bar: \{warning_to - track_x}")
+    debug_assert((track_mid - pct_mid).abs() < 0.5, "bar midline aligned with percent at scale=\{scale}: \{track_mid} vs \{pct_mid}")
+  }
+  t.set_font_scale(1.0)
+  t.frames(3)
+  t.click(view::Role::Button, label=long_name)
+  t.frames(3)
+  debug_assert(signals::untracked(fn() { pressed.get() }) == 1, "on_press called")
+  debug_assert(t.haptics().length() == 0, "no haptic, as a Row's")
+  // Empty detail matches omitted detail in screen-reader output
+  detail_text.set("")
+  t.frames(3)
+  let mut empty_desc_ok = false
+  for e in t.agent_snapshot() {
+    if e.label == long_name {
+      empty_desc_ok = e.description == ""
+    }
+  }
+  debug_assert(empty_desc_ok, "empty detail clears description")
+  mobile_audit::assert_mobile_native(t, label="compact_share_row default")
+  mobile_audit::assert_idle_quiet(t, label="compact_share_row idle")
+  t.dispose()
+}
+
+///|
+test "m_share_rows: CompactShareRow in WindowedList(Estimated) has zero overlap and accurate hit testing at 1.0/1.6/2.0" {
+  let host_keys = ["host-0.example.com", "host-1.example.com", "host-2.example.com", "host-3.example.com", "host-4.example.com", "host-5.example.com", "host-6.example.com", "host-7.example.com"]
+  for scale in [1.0, 1.6, 2.0] {
+    let hit = signals::signal("")
+    let t = ui::Tester::tree(
+      fn(root : view::View) -> Unit {
+        mobile_tokens::provide_theme(root, fn() { false })
+        mobile_tokens::provide_platform(root, mobile_tokens::MobilePlatform::Ios)
+        let _ = Surface(root, kind=SurfaceKind::Canvas, children=fn(s : view::View) -> Unit {
+          let _ = s.fill()
+          let _ = WindowedList(
+            s,
+            keys=fn() { host_keys },
+            rows=WindowedRows::Estimated(mobile_tokens::compact_share_row_h),
+            row=fn(cell, key) {
+              let _ = CompactShareRow(
+                cell,
+                name=key,
+                value=fn() { "388 MB" },
+                share=fn() { 0.72 },
+                percent=fn() { "72%" },
+                primary_share=fn() { Some(0.6) },
+                detail=fn() { "↓330 MB ↑58 MB" },
+                on_press=fn() { hit.set(key()) },
+                chevron=true,
+              )
+            },
+          )
+        })
+      },
+      w=390.0,
+      h=600.0,
+      platform=1,
+    )
+    t.set_font_scale(scale)
+    t.frames(6)
+    let r0 = t.all(view::Role::Button, label="host-0.example.com")[0].rect
+    let r1 = t.all(view::Role::Button, label="host-1.example.com")[0].rect
+    let r2 = t.all(view::Role::Button, label="host-2.example.com")[0].rect
+    debug_assert(r0.1 + r0.3 <= r1.1 + 0.01 && r1.1 + r1.3 <= r2.1 + 0.01, "zero overlap at scale=\{scale}: \{r0.1}+\{r0.3} <= \{r1.1}, \{r1.1}+\{r1.3} <= \{r2.1}")
+    t.click(view::Role::Button, label="host-2.example.com")
+    t.frames(3)
+    debug_assert(signals::untracked(fn() { hit.get() }) == "host-2.example.com", "clicked row 2 accurately at scale=\{scale}")
+    t.dispose()
+  }
+}
+
+///|
+test "m_share_rows: CompactShareRow light/dark, iOS/Android, 320/390/430, Dynamic Type 1.3, WellGroup" {
+  for android in [false, true] {
+    for dark in [false, true] {
+      for w in [320.0, 390.0, 430.0] {
+        for scale in [1.0, 1.3] {
+          let t = ui::Tester::tree(
+            fn(root : view::View) -> Unit {
+              mobile_tokens::provide_theme(root, fn() { dark })
+              mobile_tokens::provide_platform(root, if android { mobile_tokens::MobilePlatform::Android } else { mobile_tokens::MobilePlatform::Ios })
+              let _ = Surface(root, kind=SurfaceKind::Canvas, children=fn(s : view::View) -> Unit {
+                let _ = s.fill().padding(view::Live::Is((0.0, mobile_tokens::sp_16, 0.0, mobile_tokens::sp_16)))
+                let _ = WellGroup(s, label=fn() { "Breakdown" }, children=fn(g) {
+                  let _ = CompactShareRow(
+                    g,
+                    name=fn() { "api.long-endpoint.example.com" },
+                    value=fn() { "1.55 GB" },
+                    share=fn() { 0.78 },
+                    percent=fn() { "78%" },
+                    primary_share=fn() { Some(0.7) },
+                    detail=fn() { "↓1.2 GB ↑350 MB" },
+                    on_press=fn() { () },
+                    chevron=true,
+                  )
+                  let _ = CompactShareRow(
+                    g,
+                    name=fn() { "静态资源分发节点" },
+                    value=fn() { "420 MB" },
+                    share=fn() { 0.22 },
+                    percent=fn() { "22%" },
+                  )
+                })
+              })
+            },
+            w~,
+            h=600.0,
+            platform=if android { 2 } else { 1 },
+            dark~,
+          )
+          t.set_font_scale(scale)
+          t.frames(5)
+          if scale == 1.0 {
+            let btn = t.all(view::Role::Button, label="api.long-endpoint.example.com")
+            debug_assert(btn.length() == 1 && (btn[0].rect.3 - mobile_tokens::compact_share_row_h).abs() < 0.01, "fixed height at 1x: \{btn[0].rect.3}")
+          }
+          mobile_audit::assert_mobile_native(t, android~, label="compact_share_row w=\{w} s=\{scale} d=\{dark} a=\{android}")
+          mobile_audit::assert_idle_quiet(t, label="compact_share_row idle w=\{w} s=\{scale}")
+          t.dispose()
+        }
+      }
+    }
+  }
+}

@@ -80,10 +80,43 @@ fn m_section_shot_body(p : view::View) -> Unit {
     let _ = mobile_ui::WellGroup(col, label=fn() { "Members" }, children=fn(g) {
       let _ = mobile_ui::WellRow(g, title=fn() { "Invite people" }, icon=invar_icons::user_plus())
     })
+    let _ = mobile_ui::SectionHeader(
+      col,
+      title=fn() { "Bandwidth" },
+      style=mobile_ui::SectionStyle::Inset,
+      action=mobile_ui::SectionAction::Segmented(fn() { ["Hosts", "Types", "Rules"] }, fn() { 0 }, fn(_i) { () }),
+    )
+    let _ = mobile_ui::WellGroup(col, label=fn() { "Bandwidth" }, children=fn(g) {
+      let _ = mobile_ui::CompactShareRow(
+        g,
+        name=fn() { "media.example.com" },
+        value=fn() { "388 MB" },
+        share=fn() { 0.72 },
+        percent=fn() { "72%" },
+        primary_share=fn() { Some(0.85) },
+        detail=fn() { "↓330 MB ↑58 MB" },
+        on_press=fn() { () },
+        chevron=true,
+      )
+      let _ = mobile_ui::CompactShareRow(
+        g,
+        name=fn() { "sync.example.com" },
+        value=fn() { "151 MB" },
+        share=fn() { 0.28 },
+        percent=fn() { "28%" },
+        primary_share=fn() { Some(0.6) },
+      )
+    })
   })
 }
 
 ///|
 pub fn shots_m_section(dir : String) -> Int {
-  m_section_shots_of(dir, "m_section", m_section_shot_body)
+  let mut failed = phone_shots(dir, "m_section", m_section_shot_body, h=960.0)
+  for w in [320.0, 430.0] {
+    if !shot(dir, "m_section-w\{w.to_int()}", w, 960.0, false, false, fn(root : view::View) { phone(root, false, false, m_section_shot_body) }) {
+      failed = failed + 1
+    }
+  }
+  failed
 }

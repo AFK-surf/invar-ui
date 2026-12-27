@@ -11,3 +11,12 @@ pub let stat_strip_line_gap : Double = sp_2
 
 ///| Minimum inner width at Dynamic Type 1x to fit 4 columns in one row before wrapping to 2x2.
 pub let stat_strip_four_min_w : Double = 300.0
+
+///| Vertical gap between the stat columns and the optional split bar below them.
+pub let stat_strip_split_gap : Double = sp_12
+
+///| Vertical gap between the optional split bar and its legend row.
+pub let stat_strip_split_legend_gap : Double = sp_4
+
+///| Diameter of the colour swatch dot beside each legend entry of a `StatStrip` split bar.
+pub let stat_strip_dot_d : Double = sp_6

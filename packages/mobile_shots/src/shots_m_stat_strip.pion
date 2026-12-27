@@ -56,6 +56,7 @@ fn shots_m_stat_strip_sheet(p : view::View) -> Unit {
           ]
         },
         label=fn() { "同步摘要" },
+        split=fn() { Some((0.82, "Wi-Fi 2.8 GB", "蜂窝 614 MB")) },
       )
     })
   })

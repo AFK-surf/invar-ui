@@ -115,6 +115,7 @@ fn follow_test_rows() -> Array[FollowTestRow] {
       let _ = MarkdownToolbar(p, host=MarkdownEditorHost::new(), meta=follow_test_feed(d, fn(_k, w) { MarkdownMeta::new(label=fn() { w }, on_press=no) }))
     }),
     follow_test_row("RangeBar", fn(p, d) { let _ = RangeBar(p, options=follow_test_words(d), chosen=first, on_choose=none, label=fn() { "Range" }) }),
+    follow_test_row("SectionHeader, segmented", fn(p, d) { let _ = SectionHeader(p, title=fn() { "Section" }, action=SectionAction::Segmented(follow_test_words(d), first, none)) }),
     follow_test_row("ScopeBar", fn(p, d) { let _ = ScopeBar(p, scopes=follow_test_words(d), selected=first, on_select=none, shown=fn() { true }) }),
     follow_test_row("Segmented", fn(p, d) { let _ = Segmented(p, labels=follow_test_words(d), selected=first, on_select=none) }),
     follow_test_row("Segmented, filling", fn(p, d) { let _ = Segmented(p, labels=follow_test_words(d), selected=first, on_select=none, fill=true) }),

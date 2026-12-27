@@ -3,6 +3,7 @@
 ///| switches 4-item strips to a 2×2 grid on narrow viewports or enlarged Dynamic Type (`room.width() < 300 * scale`).
 
 import "mobile_tokens"
+import "signals"
 import "view"
 
 ///| One cell of a `StatStrip` reading item `idx` from `items`.
@@ -37,12 +38,19 @@ fn m_stat_strip_cell(parent : view::View, items : () -> Array[(String, String, I
   })
 }
 
-///| Equal-width tabular stat strip for 2–4 `(label, value, ink)` items inside a card or on the canvas.
+///| Equal-width tabular stat strip for 2–4 `(label, value, ink)` items inside a card or on the canvas. When `split` is
+///| given and returns `Some((primary_ratio, primary_legend, secondary_legend))`, renders a compact dual-tone split bar
+///| (`split_primary_ink` + `split_secondary_ink`, flipping in RTL) with colour-dotted wrapping `Footnote` legends below
+///| the columns. As `split` comes or goes its room opens or closes (`reshape_go`), what it holds cut where that room is
+///| drawn and seen as the spring has it, the last of it kept till it is closed.
 #render_thread
 pub fn StatStrip(
   parent : view::View,
   items~ : () -> Array[(String, String, Ink)],
   label~ : () -> String,
+  split? : () -> Option[(Double, String, String)],
+  split_primary_ink~ : Ink = Ink::Accent,
+  split_secondary_ink~ : Ink = Ink::Tertiary,
 ) -> view::View {
   parent.box(fn(root : view::View) -> Unit {
     let side = row_side(root)
@@ -84,5 +92,91 @@ pub fn StatStrip(
         }
       })
     })
+    match split {
+      Some(sp) => {
+        let now = root.memo(sp)
+        let has_split = root.memo(fn() { now() is Some(_) })
+        // (while it says nothing the last of it is kept: cut as its room closes, not gone)
+        let kept = signals::ref_new(signals::untracked(now))
+        let sp = fn() -> Option[(Double, String, String)] {
+          if now() is Some(it) {
+            kept.v = Some(it)
+          }
+          kept.v
+        }
+        let there = mobile_tokens::way_on(root, has_split, spec=mobile_tokens::m_disclosure, tint=1.0)
+        let _ = root.box(fn(room : view::View) -> Unit {
+          let _ = room
+          .fills_across(view::Live::Is(true))
+          .shrink(view::Live::Is(0.0))
+          .clips(view::Live::Is(true))
+          .height(view::Live::By(fn() { if has_split() { None } else { Some(0.0) } }))
+          .hides(view::Live::By(fn() { !has_split() }))
+          .group_alpha(view::Live::By(fn() { there.shown(room) }))
+          room.reacts(has_split, at_start=false, fn(_on : Bool) -> Unit { reshape_go(room, [], mobile_tokens::m_disclosure) })
+          let _ = room.box(fn(s : view::View) -> Unit {
+            let _ = s
+            .fills_across(view::Live::Is(true))
+            .shrink(view::Live::Is(0.0))
+            .padding(view::Live::Is((0.0, mobile_tokens::stat_strip_split_gap, 0.0, 0.0)))
+            .gap(view::Live::Is(mobile_tokens::stat_strip_split_legend_gap))
+            let _ = s.box(fn(bar : view::View) -> Unit {
+              let _ = split_progress_bar(
+                bar,
+                value=fn() { 1.0 },
+                primary=fn() {
+                  match sp() {
+                    Some((r, _, _)) => Some(r)
+                    None => None
+                  }
+                },
+                ink=split_primary_ink,
+                secondary_ink=split_secondary_ink,
+              )
+            })
+            let legend_left = fn() -> String {
+              match sp() {
+                Some((_, a, _)) => a
+                None => ""
+              }
+            }
+            let legend_right = fn() -> String {
+              match sp() {
+                Some((_, _, b)) => b
+                None => ""
+              }
+            }
+            let _ = s.box(fn(legend : view::View) -> Unit {
+              let _ = legend
+              .row(view::Live::Is(true))
+              .wraps(view::Live::Is(Some(mobile_tokens::sp_4)))
+              .fills_across(view::Live::Is(true))
+              .lies_along(view::Live::Is(view::Lies::Between))
+              .gap(view::Live::Is(mobile_tokens::stat_strip_gap))
+              .laid_nowhere(view::Live::By(fn() { legend_left() == "" && legend_right() == "" }))
+              let _ = legend.box(fn(a : view::View) -> Unit {
+                let _ = a
+                .row(view::Live::Is(true))
+                .lines_up_first_line(view::Live::Is(true))
+                .gap(view::Live::Is(mobile_tokens::sp_6))
+                .laid_nowhere(view::Live::By(fn() { legend_left() == "" }))
+                let _ = a.box(fn(dot : view::View) -> Unit { let _ = split_dot(dot, ink=split_primary_ink) })
+                let _ = Label(a, text=legend_left, style=mobile_tokens::TextStyle::Footnote, ink=Ink::Secondary, tabular=true, lines=Lines::Wrap)
+              })
+              let _ = legend.box(fn(b : view::View) -> Unit {
+                let _ = b
+                .row(view::Live::Is(true))
+                .lines_up_first_line(view::Live::Is(true))
+                .gap(view::Live::Is(mobile_tokens::sp_6))
+                .laid_nowhere(view::Live::By(fn() { legend_right() == "" }))
+                let _ = b.box(fn(dot : view::View) -> Unit { let _ = split_dot(dot, ink=split_secondary_ink) })
+                let _ = Label(b, text=legend_right, style=mobile_tokens::TextStyle::Footnote, ink=Ink::Secondary, tabular=true, lines=Lines::Wrap)
+              })
+            })
+          })
+        })
+      }
+      None => ()
+    }
   })
 }

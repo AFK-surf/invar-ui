@@ -278,3 +278,186 @@ test "m_section: a part of a page of things: its name a title in ink on the page
     }
   }
 }
+
+test "m_section: SectionAction::Segmented aligns on title midline, slides on spring, meets 44pt/48dp hit targets" {
+  let items = ["Domains", "Clients", "Rules"]
+  for style in [SectionStyle::Plain, SectionStyle::Inset, SectionStyle::Prominent] {
+    for android in [false, true] {
+      for dark in [false, true] {
+        let sel = signals::signal(0)
+        let t = m_section_test_page(fn(p) {
+          let _ = SectionHeader(
+            p,
+            title=fn() { "Traffic" },
+            style~,
+            action=SectionAction::Segmented(fn() { items }, fn() { sel.get() }, fn(i) { sel.set(i) }),
+          )
+        }, dark~, android~, w=393.0)
+        let _ = t.frames(3, ms=16.0)
+        let hit = if android { 48.0 } else { 44.0 }
+        let th = mobile_tokens::Theme::of(dark)
+        // Check hit targets, selected a11y state, and vertical midline alignment with title
+        let title_d = m_section_test_words(t, "Traffic")[0]
+        let mut pill_x = -1.0
+        let mut pill_mid = -1.0
+        for d in t.drawn() {
+          if (d.h - mobile_tokens::section_switch_pill_h).abs() < 0.5 && d.ground == th.pill {
+            pill_x = d.x
+            pill_mid = d.y + d.h / 2.0
+          }
+        }
+        debug_assert(pill_x >= 0.0, "selected pill drawn")
+        debug_assert((title_d.y + title_d.h / 2.0 - pill_mid).abs() < 0.6, "title and pill share midline: \{title_d.y + title_d.h / 2.0} vs \{pill_mid}")
+        for name in items {
+          let rs = t.all(view::Role::Radio, label=name)
+          debug_assert(rs.length() == 1, "radio \{name} present")
+          debug_assert(rs[0].rect.2 >= hit - 0.01 && rs[0].rect.3 >= hit - 0.01, "hit target >= \{hit}: \{rs[0].rect.2}x\{rs[0].rect.3}")
+        }
+        debug_assert(t.all(view::Role::Radio, label="Domains", checked=view::Check::On).length() == 1, "Domains selected in a11y")
+        debug_assert(t.all(view::Role::Radio, label="Clients", checked=view::Check::Off).length() == 1, "Clients not selected in a11y")
+        // Click second option: compositor spring slides pill (host-driven motion)
+        if style == SectionStyle::Plain && !android && !dark {
+          // (one capsule all the way, whole: never out where it was and in where it goes)
+          let alone = ui::ref_new(true)
+          let probe = fn() {
+            let mut n = 0
+            let mut x = 0.0
+            for d in t.drawn() {
+              let a = mobile_audit::seen_alpha(d)
+              if a > 0.02 && (d.h - mobile_tokens::section_switch_pill_h).abs() < 0.5 && d.ground == th.pill {
+                n = n + 1
+                x = d.x
+                alone.v = alone.v && a > 0.98
+              }
+            }
+            alone.v = alone.v && n == 1
+            x
+          }
+          let _ = mobile_audit::assert_host_driven_motion(t, act=fn() { t.click(view::Role::Radio, label="Clients") }, probe~, ms=300.0, min_frames=3, min_travel=10.0, label="section segmented pill slides")
+          debug_assert(alone.v, "one whole capsule on every frame of its way")
+        } else {
+          t.click(view::Role::Radio, label="Clients")
+        }
+        mobile_audit::walk_on(t, 60)
+        debug_assert(signals::untracked(fn() { sel.get() }) == 1, "selection updated to 1")
+        debug_assert(t.all(view::Role::Radio, label="Clients", checked=view::Check::On).length() == 1, "Clients selected in a11y")
+        mobile_audit::assert_mobile_native(t, android~, label="section segmented dark=\{dark} android=\{android}")
+        mobile_audit::assert_idle_quiet(t, label="section segmented idle")
+        t.dispose()
+      }
+    }
+  }
+}
+
+test "m_section: SectionAction::Segmented wraps cleanly on 320pt with 4 Chinese or 2x options without overflowing, empty leaves no group" {
+  let opts = signals::signal(["目标主机", "客户端", "命中规则", "应用程序"])
+  let sel = signals::signal(0)
+  for scale in [1.0, 1.6, 2.0] {
+    let t = m_section_test_page(fn(p) {
+      let _ = SectionHeader(
+        p,
+        title=fn() { "流量" },
+        style=SectionStyle::Inset,
+        action=SectionAction::Segmented(fn() { opts.get() }, fn() { sel.get() }, fn(i) { sel.set(i) }),
+      )
+    }, w=320.0)
+    t.set_font_scale(scale)
+    let _ = t.frames(4, ms=16.0)
+    mobile_audit::walk_on(t, 60)
+    let name = m_section_test_words(t, "流量")[0]
+    debug_assert(name.w > 10.0 && !mobile_audit::words_cut(t, "流量"), "title never crushed at scale=\{scale}")
+    for opt in ["目标主机", "客户端", "命中规则", "应用程序"] {
+      let rs = t.all(view::Role::Radio, label=opt)
+      debug_assert(rs.length() == 1 && rs[0].rect.0 + rs[0].rect.2 <= 320.0 - 32.0 + 0.5, "option \{opt} stays in the head's column at scale=\{scale}: \{rs[0].rect.0 + rs[0].rect.2}")
+    }
+    t.dispose()
+  }
+  // Empty items leaves no empty radio group
+  opts.set([])
+  let te = m_section_test_page(fn(p) {
+    let _ = SectionHeader(
+      p,
+      title=fn() { "Traffic" },
+      style=SectionStyle::Inset,
+      action=SectionAction::Segmented(fn() { opts.get() }, fn() { sel.get() }, fn(i) { sel.set(i) }),
+    )
+  }, w=393.0)
+  let _ = te.frames(3, ms=16.0)
+  debug_assert(te.all(view::Role::Radio).length() == 0, "empty items leaves no radio targets")
+  mobile_audit::assert_mobile_native(te, label="section segmented empty")
+  te.dispose()
+}
+
+test "m_section: a head's switch: a short option beside a long one keeps its words and its reach in the column; its options go under a name they leave too little; with no options it is as one with nothing at its end; its capsule stands off the cards over and under it; other options go to their places on their way" {
+  // (one long among short ones, short of room: the long one gives, the short ones keep theirs)
+  let mixed = ["7d", "30d", "Everything since the start", "All"]
+  let t = m_section_test_page(fn(p) {
+    let _ = SectionHeader(p, title=fn() { "Traffic" }, style=SectionStyle::Inset, action=SectionAction::Segmented(fn() { mixed }, fn() { 0 }, fn(_i) { () }))
+  }, w=320.0)
+  let _ = t.frames(3, ms=16.0)
+  for one in mixed {
+    let r = t.all(view::Role::Radio, label=one)[0].rect
+    debug_assert(r.0 >= 32.0 - 0.5 && r.0 + r.2 <= 288.0 + 0.5 && r.2 >= 44.0 - 0.01, "\{one} in the column, in reach: \{r.0} + \{r.2}")
+    debug_assert(one.length() > 4 || !mobile_audit::words_cut(t, one), "\{one} whole")
+  }
+  t.dispose()
+  // (options that leave the name less than it needs: they go under it, the name whole)
+  for scale in [1.0, 1.3, 1.6] {
+    let u = m_section_test_page(fn(p) {
+      let _ = SectionHeader(p, title=fn() { "Traffic" }, style=SectionStyle::Inset, action=SectionAction::Segmented(fn() { ["Domains", "Clients", "Rules"] }, fn() { 0 }, fn(_i) { () }))
+    }, w=320.0)
+    u.set_font_scale(scale)
+    let _ = u.frames(4, ms=16.0)
+    mobile_audit::walk_on(u, 60)
+    debug_assert(!mobile_audit::words_cut(u, "Traffic"), "the name whole at x\{scale}")
+    u.dispose()
+  }
+  // (no options: the head as one with nothing at its end, its name and what stands under it where that has them)
+  let long = "A section whose name is longer than the head is wide on this phone, whatever stands beside it"
+  for style in [SectionStyle::Plain, SectionStyle::Inset, SectionStyle::Prominent] {
+    let at : Array[(Double, Double, Double)] = []
+    for bare in [true, false] {
+      let e = m_section_test_page(fn(p) {
+        let _ = SectionHeader(p, title=fn() { long }, style~, action?=if bare { None } else { Some(SectionAction::Segmented(fn() { [] }, fn() { 0 }, fn(_i) { () })) })
+        let _ = Label(p, text=fn() { "Under" }, style=.Footnote, ink=.Secondary)
+      })
+      let _ = e.frames(3, ms=16.0)
+      let name = m_section_test_words(e, long)[0]
+      at.push((name.y, name.w, m_section_test_words(e, "Under")[0].y))
+      debug_assert(e.all(view::Role::RadioGroup).length() == 0, "no group told")
+      e.dispose()
+    }
+    debug_assert(m_section_test_near(at[0].0, at[1].0) && m_section_test_near(at[0].1, at[1].1) && m_section_test_near(at[0].2, at[1].2), "as a head with nothing at its end: \{at[0].0} \{at[0].1} \{at[0].2}, \{at[1].0} \{at[1].1} \{at[1].2}")
+  }
+  // (between two cards the capsule, their own grey, stands off both)
+  let th = mobile_tokens::Theme::light()
+  for style in [SectionStyle::Plain, SectionStyle::Inset, SectionStyle::Prominent] {
+    let c = m_section_test_page(fn(p) {
+      let _ = WellGroup(p, label=fn() { "Over" }, children=fn(w) { let _ = Row(w, title=fn() { "Row" }) })
+      let _ = SectionHeader(p, title=fn() { "Traffic" }, style~, action=SectionAction::Segmented(fn() { ["Hosts", "Types"] }, fn() { 0 }, fn(_i) { () }))
+      let _ = WellGroup(p, label=fn() { "Under" }, children=fn(w) { let _ = Row(w, title=fn() { "Row" }) })
+    })
+    let _ = c.frames(3, ms=16.0)
+    let cards : Array[view::Drawn] = []
+    let mut capsule = (0.0, 0.0)
+    for d in c.drawn() {
+      if d.ground == th.well && d.w > 300.0 && d.h > 40.0 {
+        cards.push(d)
+      } else if d.ground == th.pill && m_section_test_near(d.h, mobile_tokens::section_switch_pill_h) {
+        capsule = (d.y, d.y + d.h)
+      }
+    }
+    let over = capsule.0 - cards[0].y - cards[0].h
+    let under = cards[cards.length() - 1].y - capsule.1
+    debug_assert(over >= mobile_tokens::sp_4 && under >= mobile_tokens::sp_4, "the capsule off the card over it and under it: \{over} \{under}")
+    c.dispose()
+  }
+  // (other options: the switch goes to its new place on its way)
+  let options = signals::signal(["Hosts", "Types", "Rules"])
+  let g = m_section_test_page(fn(p) {
+    let _ = SectionHeader(p, title=fn() { "Traffic" }, style=SectionStyle::Inset, action=SectionAction::Segmented(fn() { options.get() }, fn() { 0 }, fn(_i) { () }))
+  })
+  let _ = g.frames(3, ms=16.0)
+  let _ = mobile_audit::assert_host_driven_motion(g, act=fn() { options.set(["Hosts", "Types"]) }, probe=fn() { m_section_test_words(g, "Hosts")[0].x }, ms=500.0, min_frames=3, min_travel=20.0, label="other options")
+  g.dispose()
+}
