@@ -720,6 +720,14 @@ pub fn LineColumn::return_focus(_self : LineColumn, target : view::View, visible
   }
 }
 
+///| Hand focus to a line's `target`, showing the keyboard ring only when `visible` says so (for example when a row's
+///| non-focusable fold chevron is pressed while a child holds focus).
+fn LineColumn::focus_row(_self : LineColumn, target : view::View, visible~ : Bool = true) -> Unit {
+  if target.alive() {
+    let _ = target.ask_focus(visible~)
+  }
+}
+
 ///| The keys along the column from the line they are on: ↑ ↓ to the next that takes them, Home and End to its ends.
 ///| Whether `code` is one of these.
 pub fn LineColumn::walks(self : LineColumn, code : Int) -> Bool {
