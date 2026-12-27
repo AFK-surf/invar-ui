@@ -2346,3 +2346,436 @@ test "clip timeline lane: opposing equal-height lane changes glide smoothly in s
     t.dispose()
   }
 }
+
+///|
+test "clip timeline lane: unselecting a lower-lane bar while an upper lane opens glides its label without a horizontal jump" {
+  let upper_bar = TimelineBar::new("u0", "Upper", at=2.0, to=8.0)
+  let cases = [
+    ("plain", false, TimelineBar::new("b0", "Title", at=4.0, to=12.0)),
+    ("plain-narrow-hi", false, TimelineBar::new("b0n", "Hi", at=4.0, to=1.6)),
+    ("wave-short", true, TimelineBar::new("b1", "Clip", at=4.0, to=12.0)),
+    ("wave-long", true, TimelineBar::new("b2", "A very long bar title that truncates against the bar room", at=4.0, to=4.0)),
+    ("wave-narrow", true, TimelineBar::new("b3", "Short", at=4.0, to=1.6)),
+    ("wave-narrow-hi", true, TimelineBar::new("b4", "Hi", at=4.0, to=1.6)),
+  ]
+  for cfg in cases {
+    let (tag, with_wave, lower_bar) = cfg
+    let s = clip_lane_test_of()
+    s.music.set([])
+    s.words.set([lower_bar])
+    s.on.set(lower_bar.id)
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let f = s.film
+      let _ = ClipTimeline(
+        p,
+        clips=fn() { f.clips.get() },
+        at=fn() { f.at.get() },
+        on_seek=fn(x) { f.at.set(x) },
+        chosen=fn() { "" },
+        on_choose=fn(_id) { () },
+        on_trim=fn(_id, _from, _to) { () },
+        on_move=fn(_id, _to) { () },
+        zoom=fn() { f.zoom.get() },
+        on_zoom=fn(z) { f.zoom.set(z) },
+        picture=fn(_id, _moment) { "" },
+        lanes=[
+          clip_lane_test_lane(s, s.music, "Top", false),
+          clip_lane_test_lane(s, s.words, "Bottom", with_wave),
+        ],
+        disabled=fn() { f.off.get() },
+      )
+    })
+    let _ = t.frames(4)
+    let title_x = fn() -> Option[Double] {
+      for d in t.drawn() {
+        if d.words == "Title" { return Some(d.x) }
+      }
+      None
+    }
+    let chosen_x = if tag == "plain" { title_x() } else { None }
+    // Open upper lane and unselect lower bar together: neither the label text nor its painted box may snap across,
+    // and no extra layout pass may occur while the glide settles.
+    view::transition(fn() {
+      s.music.set([upper_bar])
+      s.on.set("")
+    })
+    for i in 0..<60 {
+      let drew = t.frame_as_host()
+      let p = t.frame_perf()
+      if drew && i > 0 {
+        debug_assert(p.laid == 0 && p.tree_laid == 0, "unexpected settle layout: case=\{tag} frame=\{i} laid=\{p.laid} tree_laid=\{p.tree_laid}")
+      }
+    }
+    assert_eq(test_support_idle(t), 0)
+    if chosen_x is Some(cx) {
+      guard title_x() is Some(ux) else { abort("missing Title after unselect") }
+      clip_timeline_test_near(cx - ux, desktop_tokens::clip_timeline_end_w, tol=0.6)
+    }
+    // Reverse: close upper lane and reselect lower bar together, then interrupt mid-flight back to unselected.
+    view::transition(fn() {
+      s.music.set([])
+      s.on.set(lower_bar.id)
+    })
+    let _ = t.frames(3)
+    view::transition(fn() {
+      s.music.set([upper_bar])
+      s.on.set("")
+    })
+    desktop_audit::walk_on(t, 60)
+    assert_eq(test_support_idle(t), 0)
+    debug_assert(desktop_audit::desktop_native_faults(t).is_empty(), "case=\{tag}")
+    // Shifting bar.at while an upper lane reshape is in flight glides horizontally with clips instead of snapping.
+    let moved_bar = TimelineBar::{ ..lower_bar, at: lower_bar.at + 0.4 }
+    view::transition(fn() { s.music.set([]) })
+    let _ = t.frames(4)
+    s.words.set([moved_bar])
+    desktop_audit::walk_on(t, 60)
+    assert_eq(test_support_idle(t), 0)
+    debug_assert(desktop_audit::desktop_native_faults(t).is_empty(), "shift case=\{tag}")
+    // Quiet (non-transition) lane open + bar unselect at rest settles immediately without opening a motion turn.
+    s.on.set(moved_bar.id)
+    let _ = t.frames(2)
+    s.music.set([upper_bar])
+    s.on.set("")
+    let _ = t.frames(4)
+    assert_eq(test_support_idle(t), 0)
+    debug_assert(desktop_audit::desktop_native_faults(t).is_empty(), "quiet case=\{tag}")
+    t.dispose()
+  }
+  // Reduced motion: unselecting while an upper lane opens settles cleanly without an in-flight glide.
+  ui::set_reduced_motion(Some(true))
+  let sr = clip_lane_test_of()
+  sr.music.set([])
+  sr.words.set([TimelineBar::new("br", "Title", at=4.0, to=12.0)])
+  sr.on.set("br")
+  let tr = test_support_tester(test_support_preset(), fn(p) {
+    let f = sr.film
+    let _ = ClipTimeline(
+      p,
+      clips=fn() { f.clips.get() },
+      at=fn() { f.at.get() },
+      on_seek=fn(x) { f.at.set(x) },
+      chosen=fn() { "" },
+      on_choose=fn(_id) { () },
+      on_trim=fn(_id, _from, _to) { () },
+      on_move=fn(_id, _to) { () },
+      zoom=fn() { f.zoom.get() },
+      on_zoom=fn(z) { f.zoom.set(z) },
+      picture=fn(_id, _moment) { "" },
+      lanes=[
+        clip_lane_test_lane(sr, sr.music, "Top", false),
+        clip_lane_test_lane(sr, sr.words, "Bottom", true),
+      ],
+      disabled=fn() { f.off.get() },
+    )
+  })
+  let _ = tr.frames(4)
+  view::transition(fn() {
+    sr.music.set([upper_bar])
+    sr.on.set("")
+  })
+  desktop_audit::walk_on(tr, 8)
+  assert_eq(test_support_idle(tr), 0)
+  assert_eq(desktop_audit::desktop_native_faults(tr), [])
+  tr.dispose()
+  ui::set_reduced_motion(None)
+}
+
+///| The bar `name` as it is drawn: from where to where across the window.
+fn clip_lane_test_drawn(t : ui::Tester, name~ : String = "Title") -> (Double, Double) {
+  guard t.drawn_by_name(name, role=view::Role::Button) is Some(d) else { abort("no bar \{name}") }
+  let g = test_support_grounded(d)
+  (g.x, g.x + g.w)
+}
+
+///| How far across the window `of` is seen: to its end, or to that of what cuts it, as it is drawn, where that is nearer.
+fn clip_lane_test_seen_to(t : ui::Tester, of : view::Drawn) -> Double {
+  guard ui::view_tree() is Some(tree) else { abort("no tree") }
+  let mut end = of.x + of.w
+  for d in t.drawn() {
+    if d.clips && tree.holds(d.id, of.id) {
+      let cut = test_support_grounded(d)
+      end = end.min(cut.x + cut.w)
+    }
+  }
+  end
+}
+
+///| A timeline whose lower lane (one of sounds: `wave`) holds one bar from ten seconds in to eighteen, chosen; `takes` is
+///| what its app does with one put.
+fn clip_lane_test_one(s : ClipLaneTest, name~ : String = "Title", wave~ : Bool = false, takes~ : (TimelineBar) -> Unit = fn(_now) { () }) -> ui::Tester {
+  s.music.set([])
+  s.words.set([TimelineBar::new("t", name, at=10.0, to=8.0)])
+  s.on.set("t")
+  test_support_tester(test_support_preset(), fn(p) {
+    let f = s.film
+    let _ = ClipTimeline(
+      p,
+      clips=fn() { f.clips.get() },
+      at=fn() { f.at.get() },
+      on_seek=fn(x) { f.at.set(x) },
+      chosen=fn() { "" },
+      on_choose=fn(_id) { () },
+      on_trim=fn(_id, _from, _to) { () },
+      on_move=fn(_id, _to) { () },
+      zoom=fn() { f.zoom.get() },
+      on_zoom=fn(z) { f.zoom.set(z) },
+      picture=fn(_id, _moment) { "" },
+      lanes=[clip_lane_test_lane(s, s.music, "Music", false), TimelineLane::{ ..clip_lane_test_lane(s, s.words, "Words", wave), on_put: takes }],
+    )
+  })
+}
+
+test "clip timeline lane: a bar cut with the film under it has its far end over what it was over in every frame" {
+  let film = clip_timeline_test_film()
+  let bar = fn(at : Double, long : Double) -> TimelineBar { TimelineBar::new("t", "Title", at~, to=long) }
+  let less = [film[0], film[2], film[3]]
+  let shorter = [TimelineClip::{ ..film[0], to: 8.0 }, film[1], film[2], film[3]]
+  // (the film after it, the clip its far end is over, the bar before it and after it: the end of the clip taken out under
+  // its beginning, three seconds off a clip's end there, a clip taken out under its middle)
+  for one in [(less, "Valley", bar(20.0, 8.0), bar(9.0, 5.0)), (shorter, "Coast", bar(8.0, 8.0), bar(6.0, 7.0)), (less, "Valley", bar(4.0, 24.0), bar(4.0, 10.0))] {
+    for wave in [false, true] {
+      let s = clip_lane_test_of()
+      let t = clip_lane_test_one(s, wave~)
+      s.words.set([one.2])
+      let _ = t.frames(6)
+      let over = fn() -> Double { clip_lane_test_drawn(t).1 - clip_timeline_test_clip(t, one.1).0 }
+      let was = over()
+      signals::batch(fn() {
+        s.film.clips.set(one.0)
+        s.words.set([one.3])
+      })
+      for i in 0..<40 {
+        let _ = t.frames(1)
+        let off = over() - was
+        if off.abs() > 1.5 { abort("to \{one.3.at} and \{one.3.to} long, wave=\{wave}: its far end \{off} off what it is over after \{i} frames") }
+      }
+      assert_eq(test_support_idle(t), 0)
+      t.dispose()
+    }
+  }
+}
+
+test "clip timeline lane: a bar let go of stays where the hand left it, however its app takes it and whatever else moves with it" {
+  let ways : Array[(String, (ClipLaneTest, TimelineBar) -> Unit)] = [
+    ("quietly", fn(s, now) { s.words.set([now]) }),
+    ("in a transition", fn(s, now) { view::transition(fn() { s.words.set([now]) }) }),
+    (
+      "with a lane opening",
+      fn(s, now) {
+        view::transition(fn() {
+          s.words.set([now])
+          s.music.set([TimelineBar::new("m", "Tune", at=2.0, to=8.0)])
+        })
+      },
+    ),
+    (
+      "over another bar of its lane, a row opening",
+      fn(s, now) { view::transition(fn() { s.words.set([TimelineBar::new("o", "Other", at=now.at - 1.0, to=8.0), now]) }) },
+    ),
+    (
+      "with a cut of the film",
+      fn(s, now) {
+        let film = clip_timeline_test_film()
+        s.words.set([now])
+        s.film.clips.set([film[0], film[2], film[3]])
+      },
+    ),
+  ]
+  let y = clip_lane_test_y(0)
+  for way in ways {
+    // (carried, cut by its first end, cut by its last)
+    for hand in [(14.0, 0.0, 20.0), (10.0, 4.0, 13.0), (18.0, -4.0, 14.0)] {
+      let s = clip_lane_test_of()
+      let t = clip_lane_test_one(s, takes=fn(now) { (way.1)(s, now) })
+      let (from, to) = (clip_timeline_test_x(hand.0) + hand.1, clip_timeline_test_x(hand.2) + hand.1)
+      t.hold_drag(from, y, to, y, steps=6)
+      let _ = t.frames(2)
+      let held = clip_lane_test_drawn(t)
+      t.release(to, y)
+      for i in 0..<40 {
+        let now = clip_lane_test_drawn(t)
+        if !test_support_near(now.0, held.0, tol=0.6) || !test_support_near(now.1, held.1, tol=0.6) {
+          abort("\{way.0}, taken at \{hand.0}: from \{held.0} to \{held.1} in the hand, \{now.0} to \{now.1} \{i} frames after")
+        }
+        let _ = t.frames(1)
+      }
+      assert_eq(test_support_idle(t), 0)
+      t.dispose()
+    }
+  }
+}
+
+test "clip timeline lane: a bar cut or given back in a transition goes there end by end, the end that stays where it is, its name no further than it" {
+  let long = "A title far too long for the bar it is written on, cut where that ends"
+  // (told to begin and to be so long: cut and given back at its beginning, then at its end)
+  for cut in [(13.0, 5.0), (6.0, 12.0), (10.0, 5.0), (10.0, 12.0)] {
+    for name in ["Title", long] {
+      for wave in [false, true] {
+        let s = clip_lane_test_of()
+        let t = clip_lane_test_one(s, name~, wave~)
+        let _ = t.frames(6)
+        let was = clip_lane_test_drawn(t, name~)
+        view::transition(fn() { s.words.set([TimelineBar::new("t", name, at=cut.0, to=cut.1)]) })
+        for i in 0..<40 {
+          let _ = t.frames(1)
+          let now = clip_lane_test_drawn(t, name~)
+          let off = if cut.0 == 10.0 { now.0 - was.0 } else { now.1 - was.1 }
+          if off.abs() > 0.6 { abort("to \{cut.0} and \{cut.1} long, wave=\{wave}: the end that stays \{off} off after \{i} frames") }
+          for d in t.drawn() {
+            if d.words == name && clip_lane_test_seen_to(t, d) > now.1 + 0.6 {
+              abort("to \{cut.0} and \{cut.1} long, wave=\{wave}: its name seen to \{clip_lane_test_seen_to(t, d)}, the bar drawn to \{now.1}, after \{i} frames")
+            }
+          }
+        }
+        let end = clip_lane_test_drawn(t, name~)
+        clip_timeline_test_near(end.0, clip_timeline_test_x(cut.0), tol=0.6)
+        clip_timeline_test_near(end.1, clip_timeline_test_x(cut.0 + cut.1) - desktop_tokens::clip_timeline_gap, tol=0.6)
+        assert_eq(test_support_idle(t), 0)
+        t.dispose()
+      }
+    }
+  }
+}
+
+test "clip timeline lane: a bar on its way steps nowhere whatever else is told of it, and lands there whole" {
+  let bar = fn(at : Double, long : Double) -> TimelineBar { TimelineBar::new("t", "Title", at~, to=long) }
+  let next : Array[(String, Double, (ClipLaneTest) -> Unit)] = [
+    ("longer", 16.0, fn(s) { s.words.set([bar(16.0, 9.0)]) }),
+    ("cut at its beginning", 14.0, fn(s) { s.words.set([bar(14.0, 5.0)]) }),
+    ("elsewhere", 17.0, fn(s) { s.words.set([bar(17.0, 8.0)]) }),
+    ("back", 10.0, fn(s) { s.words.set([bar(10.0, 8.0)]) }),
+    ("let go of", 16.0, fn(s) { s.on.set("") }),
+    ("under another", 16.0, fn(s) { s.words.set([TimelineBar::new("o", "Over", at=15.0, to=4.0), bar(16.0, 8.0)]) }),
+  ]
+  for one in next {
+    for turn in [true, false] {
+      for first in [true, false] {
+        let s = clip_lane_test_of()
+        let t = clip_lane_test_one(s)
+        let _ = t.frames(6)
+        // (it goes, or its name alone does)
+        view::transition(fn() { if first { s.words.set([bar(16.0, 8.0)]) } else { s.on.set("") } })
+        let _ = t.frames(5)
+        if turn { view::transition(fn() { (one.2)(s) }) } else { (one.2)(s) }
+        desktop_audit::walk_on(t, 60)
+        assert_eq(test_support_idle(t), 0)
+        let at = if one.0 == "let go of" && !first { 10.0 } else { one.1 }
+        clip_timeline_test_near(clip_lane_test_drawn(t).0, clip_timeline_test_x(at), tol=0.6)
+        debug_assert(desktop_audit::desktop_native_faults(t).is_empty(), one.0)
+        t.dispose()
+      }
+    }
+  }
+}
+
+test "clip timeline lane: a bar told with the cut over it goes along with its clip in every frame, a second cut on the way too" {
+  let film = clip_timeline_test_film()
+  let s = clip_lane_test_of()
+  let t = clip_lane_test_one(s)
+  s.words.set([TimelineBar::new("t", "Title", at=32.0, to=6.0)])
+  let _ = t.frames(2)
+  let mut went = 0
+  for i in 0..<60 {
+    if i == 0 {
+      signals::batch(fn() {
+        s.film.clips.set([film[0], film[2], film[3]])
+        s.words.set([TimelineBar::new("t", "Title", at=18.0, to=6.0)])
+      })
+    }
+    if i == 4 {
+      signals::batch(fn() {
+        s.film.clips.set([film[0], film[3]])
+        s.words.set([TimelineBar::new("t", "Title", at=9.0, to=6.0)])
+      })
+    }
+    if t.frame_as_host() {
+      went = went + 1
+      clip_timeline_test_near(clip_lane_test_drawn(t).0, clip_timeline_test_clip(t, "Ridge").0, tol=1.0)
+    }
+  }
+  assert(went > 8, "there at once")
+  assert_eq(test_support_idle(t), 0)
+  t.dispose()
+}
+
+test "clip timeline lane: a bar moved quietly at rest is there in one frame" {
+  let s = clip_lane_test_of()
+  let t = clip_lane_test_one(s)
+  let _ = t.frames(4)
+  s.words.set([TimelineBar::new("t", "Title", at=16.0, to=8.0)])
+  let mut drawn = 0
+  for _ in 0..<30 {
+    if t.frame_as_host() { drawn = drawn + 1 }
+    clip_timeline_test_near(clip_lane_test_drawn(t).0, clip_timeline_test_x(16.0), tol=0.6)
+  }
+  assert_eq(drawn, 1)
+  t.dispose()
+}
+
+test "clip timeline lane: a bar taken hold of on its way is taken where it is drawn" {
+  let s = clip_lane_test_of()
+  let t = clip_lane_test_one(s)
+  view::transition(fn() { s.words.set([TimelineBar::new("t", "Title", at=20.0, to=8.0)]) })
+  let _ = t.frames(3)
+  let y = clip_lane_test_y(0)
+  let mut x = clip_lane_test_drawn(t).0 + 60.0
+  t.press_at(x, y)
+  let mut was = clip_lane_test_drawn(t).0
+  let mut step = 0.0
+  for _ in 0..<8 {
+    x = x + 6.0
+    t.hold_move(x, y)
+    let now = clip_lane_test_drawn(t).0
+    step = step.max((now - was).abs())
+    was = now
+  }
+  // (no further in one frame than it goes by itself)
+  assert(step < 60.0, "\{step} in one frame")
+  t.release(x, y)
+  desktop_audit::walk_on(t, 60)
+  assert_eq(test_support_idle(t), 0)
+  t.dispose()
+}
+
+test "clip timeline lane: a bar its app takes and gives back in the same change is back where it was" {
+  for first in [true, false] {
+    let s = clip_lane_test_of()
+    let was = TimelineBar::new("t", "Title", at=10.0, to=8.0)
+    s.music.set([])
+    s.words.set([was])
+    s.on.set("t")
+    let t = test_support_tester(test_support_preset(), fn(p) {
+      let f = s.film
+      let refuses = fn() {
+        p.reacts(fn() { s.words.get() }, at_start=false, fn(now : Array[TimelineBar]) -> Unit { if now[0].at > 12.0 { s.words.set([was]) } })
+      }
+      if first { refuses() }
+      let _ = ClipTimeline(
+        p,
+        clips=fn() { f.clips.get() },
+        at=fn() { f.at.get() },
+        on_seek=fn(x) { f.at.set(x) },
+        chosen=fn() { "" },
+        on_choose=fn(_id) { () },
+        on_trim=fn(_id, _from, _to) { () },
+        on_move=fn(_id, _to) { () },
+        zoom=fn() { f.zoom.get() },
+        on_zoom=fn(z) { f.zoom.set(z) },
+        picture=fn(_id, _moment) { "" },
+        lanes=[clip_lane_test_lane(s, s.music, "Music", false), TimelineLane::{ ..clip_lane_test_lane(s, s.words, "Words", false), on_put: fn(now) { s.words.set([now]) } }],
+      )
+      if !first { refuses() }
+    })
+    let y = clip_lane_test_y(0)
+    let at = clip_lane_test_drawn(t)
+    t.hold_drag(clip_timeline_test_x(14.0), y, clip_timeline_test_x(20.0), y, steps=6)
+    t.release(clip_timeline_test_x(20.0), y)
+    desktop_audit::walk_on(t, 60)
+    let now = clip_lane_test_drawn(t)
+    clip_timeline_test_near(now.0, at.0, tol=0.6)
+    clip_timeline_test_near(now.1, at.1, tol=0.6)
+    assert_eq(test_support_idle(t), 0)
+    t.dispose()
+  }
+}

@@ -50,10 +50,15 @@ fn clip_timeline_cut(v : view::View, over~ : () -> Bool, shape~ : () -> view::Gr
 }
 
 ///| What the name of something on a lane stands on where a sound is drawn under it: the lane's own ground again, so the
-///| sound is not seen through the words.
-fn clip_timeline_name_ground(v : view::View) -> Unit {
+///| sound is not seen through the words, drawn to `shape` (followed) while its room glides.
+fn clip_timeline_name_ground(v : view::View, shape~ : () -> view::GroundShape = fn() { view::ground_as_laid }) -> Unit {
+  let _ = motion_owns(v, placed=false)
   let ground = fn() { surface_fill_in(desktop_tokens::theme(v), SurfaceKind::Well, surface_on(v), surface_under_ctx.get(v).unwrap_or(SurfaceKind::Canvas)) }
-  let _ = v.ground(view::Live::By(ground)).radius(view::Live::Is(desktop_tokens::clip_timeline_lane_name_pad))
+  let _ = v
+  .ground(view::Live::By(ground))
+  .radius(view::Live::Is(desktop_tokens::clip_timeline_lane_name_pad))
+  .ground_drawn(view::Live::By(shape))
+  .clips(view::Live::By(fn() { shape().dw != 0.0 }))
 }
 
 ///| The ring round a clip chosen while `on` (followed), on `v`, as far out past the clip as it is wide: an edge, which
