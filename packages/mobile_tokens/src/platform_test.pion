@@ -143,3 +143,139 @@ test "platform: what is covered of a box is worked out from where it stands, wha
   said("none", [none, none, none, none, none, none, none, none])
   t.dispose()
 }
+
+test "platform: provide_top_cover updates safe_top, composes with provide_foot_cover, keeps safe_area_host, and clips under provide_cover" {
+  let at : Array[() -> (Double, Double, Double, Double)] = []
+  let read = fn(v : view::View) -> Unit {
+    at.push(fn() { (safe_left(v), safe_top(v), safe_right(v), safe_bottom(v)) })
+  }
+  let top_reach = signals::signal(88.0)
+  let nest_top = signals::signal(96.0)
+  let nest_foot = signals::signal(82.0)
+  let host_top = signals::signal(76.0)
+  let clip_top = signals::signal(90.0)
+  let mut outer_host : Option[view::NodeId] = None
+  let mut host_reader : () -> Option[view::NodeId] = fn() { None }
+  let t = ui::Tester::tree(fn(root : view::View) {
+    // (0: dynamic reach signal updates safe_top without altering other edges)
+    let _ = root.box(fn(v) {
+      let _ = v.over(true)
+      provide_top_cover(v, fn() { top_reach.get() })
+      read(v)
+    })
+    // (1: outer provide_top_cover + inner provide_foot_cover)
+    let _ = root.box(fn(outer) {
+      let _ = outer.over(true)
+      provide_top_cover(outer, fn() { nest_top.get() })
+      let _ = outer.box(fn(inner) {
+        let _ = inner.over(true)
+        provide_foot_cover(inner, fn() { nest_foot.get() })
+        read(inner)
+      })
+    })
+    // (2: outer provide_foot_cover + inner provide_top_cover)
+    let _ = root.box(fn(outer) {
+      let _ = outer.over(true)
+      provide_foot_cover(outer, fn() { nest_foot.get() })
+      let _ = outer.box(fn(inner) {
+        let _ = inner.over(true)
+        provide_top_cover(inner, fn() { nest_top.get() })
+        read(inner)
+      })
+    })
+    // (3: under provide_safe_area, preserves safe_area_host and other three edges)
+    let _ = root.box(fn(frame) {
+      let _ = frame.over(true)
+      provide_safe_area(frame, 44.0, 28.0, left=12.0, right=16.0)
+      outer_host = Some(frame.id())
+      let _ = frame.box(fn(v) {
+        let _ = v.over(true)
+        provide_top_cover(v, fn() { host_top.get() })
+        host_reader = fn() { safe_area_host(v) }
+        read(v)
+      })
+    })
+    // (4: inner provide_cover inset 30pt from top clips reach; 5: vertical scroll_box zeroes safe_top)
+    let _ = root.box(fn(v) {
+      let _ = v.over(true)
+      provide_top_cover(v, fn() { clip_top.get() })
+      let _ = v.box(fn(p) {
+        let _ = p.over(true, edges=(Some(0.0), Some(30.0), Some(0.0), Some(0.0)))
+        provide_cover(p)
+        read(p)
+      })
+      let _ = v.box(fn(sc) {
+        let _ = sc.over(true)
+        let _ = ui::scroll_box(sc, fn(rows) {
+          let _ = rows.box(fn(r) {
+            let _ = r.height(Some(2000.0))
+            provide_cover(r)
+            read(r)
+          })
+        })
+      })
+    })
+  }, w=600.0, h=700.0, platform=1)
+  let said = fn(when : String, want : Array[(Double, Double, Double, Double)]) {
+    let _ = t.frames(2, ms=16.0)
+    for i in 0..<want.length() {
+      let now = signals::untracked(at[i])
+      debug_assert(now == want[i], "\{when}, \{i}: \{now.0} \{now.1} \{now.2} \{now.3}")
+    }
+  }
+  t.post(hostapi::system_channel, "{\"bars\":{\"top\":59,\"bottom\":34,\"left\":50,\"right\":48}}")
+  said("init", [
+    (50.0, 88.0, 48.0, 34.0),
+    (50.0, 96.0, 48.0, 82.0),
+    (50.0, 96.0, 48.0, 82.0),
+    (12.0, 76.0, 16.0, 28.0),
+    (50.0, 60.0, 48.0, 34.0),
+    (50.0, 0.0, 48.0, 0.0),
+  ])
+  debug_assert(outer_host is Some(_) && signals::untracked(host_reader) == outer_host, "safe_area_host preserved")
+  top_reach.set(120.0)
+  nest_top.set(110.0)
+  host_top.set(92.0)
+  clip_top.set(20.0)
+  said("grow_and_clip", [
+    (50.0, 120.0, 48.0, 34.0),
+    (50.0, 110.0, 48.0, 82.0),
+    (50.0, 110.0, 48.0, 82.0),
+    (12.0, 92.0, 16.0, 28.0),
+    (50.0, 0.0, 48.0, 34.0),
+    (50.0, 0.0, 48.0, 0.0),
+  ])
+  top_reach.set(72.0)
+  nest_foot.set(64.0)
+  clip_top.set(105.0)
+  said("shrink_and_foot", [
+    (50.0, 72.0, 48.0, 34.0),
+    (50.0, 110.0, 48.0, 64.0),
+    (50.0, 110.0, 48.0, 64.0),
+    (12.0, 92.0, 16.0, 28.0),
+    (50.0, 75.0, 48.0, 34.0),
+    (50.0, 0.0, 48.0, 0.0),
+  ])
+  top_reach.set(0.0)
+  nest_top.set(0.0)
+  nest_foot.set(0.0)
+  host_top.set(0.0)
+  said("zero", [
+    (50.0, 0.0, 48.0, 34.0),
+    (50.0, 0.0, 48.0, 0.0),
+    (50.0, 0.0, 48.0, 0.0),
+    (12.0, 0.0, 16.0, 28.0),
+    (50.0, 75.0, 48.0, 34.0),
+    (50.0, 0.0, 48.0, 0.0),
+  ])
+  top_reach.set(64.0)
+  said("restore", [
+    (50.0, 64.0, 48.0, 34.0),
+    (50.0, 0.0, 48.0, 0.0),
+    (50.0, 0.0, 48.0, 0.0),
+    (12.0, 0.0, 16.0, 28.0),
+    (50.0, 75.0, 48.0, 34.0),
+    (50.0, 0.0, 48.0, 0.0),
+  ])
+  t.dispose()
+}
