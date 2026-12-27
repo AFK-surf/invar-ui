@@ -1,4 +1,5 @@
 import "signals"
+import "text"
 import "ui"
 import "view"
 
@@ -83,6 +84,32 @@ test "told: words drawn in a card and told by what is laid over it are told twic
     debug_assert(twice.length() == (if hidden { 0 } else { 1 }) && (hidden || twice[0].contains("\"Harbour\"")), twice.join("\n"))
     // (a face's letters are told by the name they start)
     debug_assert(told_faults(t).length() == 0, told_faults(t).join("\n"))
+    t.dispose()
+  }
+}
+
+test "told: a link in a cell's own words is a part of them, one that stands in a cell for itself is told twice" {
+  for alone in [false, true] {
+    let t = ui::Tester::tree(fn(root : view::View) {
+      let _ = root.box(fn(cell : view::View) -> Unit {
+        let _ = cell.says(view::Live::Is(Some(view::said(view::Role::Cell, label="Read the guide first"))))
+        let _ = cell.box(fn(v : view::View) -> Unit {
+          let look = view::WordsLook::of(15.0, line=20.0)
+          if alone {
+            let _ = v.words("the guide", look~).says(view::Live::Is(Some(view::said(view::Role::Link, label="the guide")))).on_press(fn() { () })
+          } else {
+            let runs = fn() { [text::span("Read "), text::span("the guide", link="https://example.com"), text::span(" first")] }
+            let _ = v.words_runs(view::Live::By(runs), look~)
+            ui::runs_links_reached(v, fn(_to) { () })
+          }
+        })
+      })
+    }, w=320.0, h=480.0, platform=1)
+    t.set_a11y(true)
+    t.frames(3)
+    debug_assert(t.all(view::Role::Link).length() == 1, "alone \{alone}: a link is told")
+    let twice = told_twice(t)
+    debug_assert(twice.length() == (if alone { 1 } else { 0 }), "alone \{alone}: \{twice.join(" | ")}")
     t.dispose()
   }
 }

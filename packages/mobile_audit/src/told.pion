@@ -203,6 +203,7 @@ fn told_all(tree : view::Tree) -> Array[view::SaidNode] {
 ///| choice in it). What is pressed in a dialog or a menu may be called as that is (`Delete` asks and answers), and its
 ///| heading names it. A single letter is told by one that says it alone, not by a word it is in; but a table's cell or
 ///| header with a name, and a group that tells a value, say all that is drawn in them (a day's number, a colour's figures).
+///| A link in running words is a part of them, and says its own to be followed by itself.
 ///| `alike`: the names told twice on purpose.
 pub fn told_twice(t : ui::Tester, alike~ : Array[String] = []) -> Array[String] {
   ignore(t)
@@ -218,7 +219,7 @@ pub fn told_twice(t : ui::Tester, alike~ : Array[String] = []) -> Array[String] 
     if e.said is Some(s) && told_of(tree, e.id) != e.id { over.push((told_of(tree, e.id), s)) }
   }
   for e in all {
-    guard e.allowed && !e.hidden && e.said is Some(s) else { continue }
+    guard e.allowed && !e.hidden && e.said is Some(s) && !invar_audit::link_in_words(tree, e.id, s) else { continue }
     // (a mark with no name is what it stands at)
     let named = told_name(tree, e.id, s)
     let name = if named == "" { s.value } else { named }

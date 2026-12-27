@@ -115,9 +115,17 @@ test "markdown_view: its links are stops of Tab's in the order they are read, Re
   })
   t.set_a11y(true)
   let _ = t.frames(4, ms=16.0)
+  let ringed = fn() -> Int {
+    let mut n = 0
+    for d in t.drawn() { for s in d.shapes { if s.stroke == desktop_tokens::Theme::light().focus { n = n + 1 } } }
+    n
+  }
+  debug_assert(ringed() == 0, "no ring with no key pressed")
   for name in ["the guide", "the notes", "her page"] {
     t.tab()
     debug_assert(t.get(view::Role::Link, label=name).focused, "Tab's stop: \{name}")
+    let _ = t.frames(2, ms=16.0)
+    debug_assert(ringed() == 1, "\{name}: \{ringed()} rings in the look's accent")
     t.key(ui::key_enter)
   }
   debug_assert(went.v == ["https://example.com/guide", "https://example.com/notes", "https://example.com/ada"], went.v.join(", "))

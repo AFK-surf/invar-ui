@@ -11,7 +11,8 @@
 ///| (it scrolls across when they are longer than it is wide, never down), its language and a copy button (`md_copy_d`,
 ///| its press a finger's reach) over it, the button showing a tick for `md_copied_ms` once copied. Links are pressed
 ///| where their words are (`a_md`): each reaches a finger's reach, shows its pressed ground on the finger's down, and
-///| tells `on_link` where it leads as the finger lifts on it. Everything wraps in the column's width at every width and
+///| tells `on_link` where it leads as the finger lifts on it; a keyboard's Tab stops on each, and a screen reader is told
+///| it as a link. Everything wraps in the column's width at every width and
 ///| Dynamic Type size; one block's change makes again that block alone, and only the blocks near what shows are there
 ///| (`rows_near`), a table's rows too: a long text costs what a page of it does.
 
