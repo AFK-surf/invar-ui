@@ -143,7 +143,7 @@ def small_digits(top=4.75, foot=11.25):
     return {0: [curve(0, *ring)], 1: numeral(1, 5.75, foot, 4, h, 0), 2: numeral(2, 6.25, foot, 3.5, h, 0),
             3: [curve(0, circle_arc(7.75, top+1.5, 1.5, -160, 90)), curve(0, circle_arc(7.75, foot-1.75, 1.75, -90, 155))],
             4: [('S', 0, 0, [(8, top), (5.5, foot-1.75), (10.5, foot-1.75)]), ('S', 0, 0, [(9.25, foot-3.75), (9.25, foot)])],
-            5: five(6, foot, 4, h, 2), 6: [curve(0, *six)], 7: [('S', 0, 0, [(5.75, top), (10.25, top), (7.25, foot)])],
+            5: five(8, foot, h), 6: [curve(0, *six)], 7: [('S', 0, 0, [(5.75, top), (10.25, top), (7.25, foot)])],
             8: [curve(0, circle_arc(8, top+1.5, 1.5, 90, 449)), curve(0, circle_arc(8, foot-1.75, 1.75, -90, 269))],
             9: [curve(0, *[spin(run, 180) for run in six])]}
 

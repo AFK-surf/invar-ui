@@ -3,6 +3,7 @@ from icon_bodies import carved, cross, lightning, little_heart, play_mark, plus,
 from icon_cut import box, common, cut, disc, ease, grow, pen, plates, poly, shell
 from icon_geom import bearing, circle_arc, circle_line_tangent, line, round_arrow, stadium
 from icon_parts import bend, curve
+from icon_shards.shard_zw_games_signs import five
 
 
 def pause_(x, y, h=2.0, gap=1.5, part=1):
@@ -11,12 +12,8 @@ def pause_(x, y, h=2.0, gap=1.5, part=1):
 
 
 def _forty_five(x, foot=14.25):
-    """45, as high as the figures of `forward-10`: the open 4 of `clock-24`, and a 5 whose bowl is lower than that of `forward-5`, so that a unit
-    of white lies under its flag and another in its mouth."""
-    left, top, r = x+7, foot-6, 1.75
-    y = foot-r
-    five = [('S', 0, 0, [(left+3.5, top), (left, top), (left, y-r)]), curve(0, line((left, y-r), (left+2, y-r)), circle_arc(left+2, y, r, -90, 150))]
-    return [pen((x+2, top), (x, foot-2), (x+4.5, foot-2)), pen((x+3.25, foot-3.75), (x+3.25, foot)), *five]
+    """45, as high as the figures of `forward-10`: the open 4 of `clock-24` and the 5 of `forward-5`."""
+    return [pen((x+2, foot-6), (x, foot-2), (x+4.5, foot-2)), pen((x+3.25, foot-3.75), (x+3.25, foot)), *five(x+8.625, foot, 6)]
 
 
 def _sixty(x, foot=14.25):
@@ -76,7 +73,7 @@ def draw(add):
         solid=(*plates(0, vf, ease(cut(strap, box(0, 2.5, 16, 13.5, 0)), .25)), *waves))
 
     # The arc of `back-10` over figures of its own. Its tail ends a little sooner beside the flag of the 5.
-    for name, left, fives, sixes in (('back', True, 1.5, 1.75), ('forward', False, 2.5, 3)):
+    for name, left, fives, sixes in (('back', True, 1.75, 1.75), ('forward', False, 2.75, 3)):
         for step, figures, start in (('45', _forty_five(fives), 192), ('60', _sixty(sixes), 188)):
             run, head = round_arrow(start=start, left=left)
             add(name + '-' + step, 'disc', *figures, ('U', 1, 0, run), ('S', 1, 0, head), pivots=[(8, 8)] * 2)

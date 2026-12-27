@@ -1,6 +1,6 @@
 """Chessmen and dice, the signs of the zodiac, two signs in a ring, and the figures."""
 from icon_bodies import RING
-from icon_cut import PEN, apart, bar, box, common, cut, disc, ease, grow, join, pen, plates, poly, round_, shell, solid
+from icon_cut import PEN, apart, bar, box, common, cut, disc, ease, grow, join, pen, plates, poly, ribbon, round_, shell, solid
 from icon_cut import pen
 from icon_geom import arrowhead, bearing, belt, circle_arc, line, spin, two_circle_tangent
 from icon_geom import bearing, belt, chain, circle_circle_intersect, line, polar
@@ -8,7 +8,7 @@ from icon_geom import bearing, circle_arc, circle_line_tangent, line, round_arro
 from icon_parts import bead, bend, steady
 from icon_parts import bend, curve
 from icon_parts import curve, numeral
-from math import asin, degrees, sqrt
+from math import acos, degrees, sqrt
 
 # The foot of `chess`, as it is in the outline and in the solid. All pieces are as high as that one, so in a row they stand on one line.
 FOOT, SOLE = box(2, 12, 14, 15, .75), box(2, 12.75, 14, 15, .75)
@@ -103,32 +103,35 @@ def two_arches(wide, foot, *tail):
     return first, curve(0, circle_arc(x+r, 1.75+r, r, 180, 360), *tail)
 
 
-def five(left, foot, wide, high, r, tail=None):
-    """A 5 of the hand of `numeral`. Its bowl hangs from a level line, so the white over that line is as even as the white under it: sprung from
-    the end of the stem, the bowl made a wedge there. It ends right under its stem, so it stands on both feet: curled up short of there it was a
-    snail that leans to the right. A small bowl gets as far on a wider circle, `tail`, and its mouth stays open. The flag is a little shorter
-    than the bowl. Line and bowl are one run, so no end shows where they meet."""
-    x, y, tail = left+wide-r, foot-r, tail or r
-    end = 90+degrees(asin((x-left)/tail))
-    bowl = [circle_arc(x, y, r, -90, end)] if tail == r else [circle_arc(x, y, r, -90, 90), circle_arc(x, foot-tail, tail, 90, end)]
-    return [('S', 0, 0, [(left+.9*wide, foot-high), (left, foot-high), (left, y-r)]), curve(0, line((left, y-r), (x, y-r)), *bowl)]
+def five(mid, foot, high):
+    """A 5 of the hand of `numeral`. Every 5 has the proportions of the one of `doc-heading-5`: given
+    its height, the rest follows. Its stem leans a little and its bowl springs from the foot of the stem: with an upright stem and a level line
+    from there to the bowl it was a snail. The shoulder is a wider circle that runs into the bowl on its tangent and falls away to the stem, so
+    the white under the flag opens to the right and does not end in a wedge. The bowl ends as that of the 3 does, and the flag is a little
+    shorter than the bowl."""
+    wide, r = high*17/32, round(high*9/8)/4
+    wider, turn, left, top = round(6.25*r)/4, -70, mid-wide/2, foot-high
+    x, y = left+wide-r, foot-r
+    hub = polar(x, y, r-wider, turn)
+    crook = -degrees(acos((left-hub[0])/wider))
+    return [('S', 0, 0, [(left+.95*wide, top), (left+.1*wide, top), polar(*hub, wider, crook)]),
+            curve(0, circle_arc(*hub, wider, crook, turn), circle_arc(x, y, r, turn, 150))]
 
 
 def fifteen(y):
-    """A 15 about the height y, for the middle of a ring, as plates: a stem is 1.25 wide. With the pen these figures were two blots, for a ring
-    leaves them half the height of a letter. They are cut from circles all round and have no straight run but stems and bars: with straight ones
-    from the bowl to its ends the 5 was a hook. The flag of the 1 comes over a round shoulder. The stem of the 5 leans a little, its bowl
-    springs from the foot of the stem, widest at the right, and lies long and flat along the line before its tail turns up."""
+    """A 15 about the height y, for the middle of a ring, as plates: a stem is 1 to 1.25 wide. With the pen these figures were two blots, for a
+    ring leaves them half the height of a letter. The 1 is cut from circles all round, and its flag comes over a round shoulder. The 5 is
+    `five`, its lines 1 wide: any wider, its bowl fills in."""
     at = lambda x, v, r: (x, y+v, r)
-    # From the shoulder down to a foot that is rounder than two corners make it, up to the crook, and round the flag.
-    one = round_(at(6.05, -1.8, .75), at(6.3, 2.15, .5), at(6.175, 1.93, .75), at(6.05, 2.15, .5), at(5.55, -1.36, 0), at(4.81, -1.4, .5), at(6, -1.3, 1.25))
-    top, heel, tail = (8.03, y-2.53), at(8.34, .05, .5), at(8.24, 1.55, .5)
-    back = min((circle_line_tangent(heel[:2], .5, top, side) for side in (-1, 1)), key=lambda p: p[0])
-    stem = poly([top, (11.4, y-2.53), (11.4, y-1.53), (8.94, y-1.53), (8.87, y), back], [.5, .5, .5, 0, 0, 0])
-    # The outside from the crook to the tail, then the white from the tail back to the heel.
-    bowl = round_(at(8.86, -.39, 0), at(9.9, .7, 1.5), at(9.87, .955, 1.75), at(9.62, .5, 2.25), at(8.7, 1.35, 1), tail,
-                  at(9.58, .7, -1), at(9.68, .935, -.75), at(9.58, 1.17, -1), heel)
-    return plates(0, one, join(stem, bowl))
+    # From the shoulder down to the foot, up to the crook, and round the flag.
+    one = round_(at(5.925, -1.8, .75), at(6.175, 2.15, .5), at(6.05, 2.15, .5), at(5.55, -1.36, 0), at(4.81, -1.4, .5), at(6, -1.3, 1.25))
+    ((*_, ((end, top), (left, _), crook)), (*_, bowl)) = five(9.7, y+2.15, 4.25)
+    # The flag and the stem half a unit to each side of their line, the foot of the stem open under the end of the bowl.
+    way = bearing((left, top), crook)
+    over, under = ((polar(*crook, .5, way+a), polar(left, top, .5, way+a)) for a in (90, -90))
+    side = lambda p, q, level: (p[0]+(q[0]-p[0])*(level-p[1])/(q[1]-p[1]), level)
+    stem = poly([side(*over, top-.5), (end+.5, top-.5), (end+.5, top+.5), side(*under, top+.5), under[0], over[0]], [.5, .5, .5, 0, 0, 0])
+    return plates(0, one, join(stem, ribbon(bowl, 1)))
 
 
 def figures(top=2, foot=14, r=3.25):
@@ -144,7 +147,7 @@ def figures(top=2, foot=14, r=3.25):
         3: numeral(3, 5, foot, 6, foot-top, 0),
         # Open at its top, as in `clock-24`. Shut, it was the darkest of the ten.
         4: [('S', 0, 0, [(8, top), (4.75, foot-3.25), (11.25, foot-3.25)]), ('S', 0, 0, [(9.5, foot-6.5), (9.5, foot)])],
-        5: five(5, foot, 6, foot-top, r),
+        5: five(8, foot, foot-top),
         6: [curve(0, *six)],
         7: [('S', 0, 0, [(5, top), (11, top), (7, foot)])],
         8: [curve(0, circle_arc(8, top+2.75, 2.75, 90, 450)), curve(0, circle_arc(8, foot-r, r, -90, 270))],

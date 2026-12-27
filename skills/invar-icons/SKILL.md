@@ -86,7 +86,7 @@ by the sausage longer than its bun, a brush by its bristles. Draw that part larg
 
 | What | Units of 16 |
 |---|---|
-| Pen (`PEN`) | 1.5, round ends. Every line of ink, on an object as well as round it. There is no finer line; only figures inside a ring are plates with a stem of 1.25 (`FIGURES`) |
+| Pen (`PEN`) | 1.5, round ends. Every line of ink, on an object as well as round it. There is no finer line; only figures inside a ring are plates with a stem of 1 to 1.25 (`FIGURES`) |
 | Gap between plates, and a line cut out of a plate (`AIR`) | 1. Never under .75 between two things that do not touch |
 | Cell or gap inside a frame | 1.5 where there is room. No room: fewer cells |
 | Radii | multiples of .25; a frame's corner is a quarter of its side |
