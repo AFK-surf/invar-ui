@@ -397,16 +397,455 @@ const desktopNoGpu = { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_
       assert.deepStrictEqual(execOrder, ['host']);
     },
   });
+
+  // 12. Resilience: retry dynamic import(), host.js, wasm, CacheStorage SHA-256 fallback, stale manifest reload once.
+  const validWasmBytes = Buffer.from(process.env.WASM_B64, 'base64');
+
+  async function runResilienceCase(name, opts) {
+    const importUrls = [];
+    const scriptUrls = [];
+    const removedScripts = [];
+    const fetchCalls = [];
+    let reloadCount = 0;
+    let errText = null;
+    let manifestAborted = false;
+    const ls = opts.sharedLs || new Map(opts.localStorage || []);
+    const ss = opts.sharedSs || new Map(opts.sessionStorage || []);
+    const cacheMap = opts.sharedCache || new Map(opts.cacheEntries || []);
+    let hostAttempts = 0;
+    let wasmAttempts = 0;
+    let bridgeAttempts = 0;
+    let firstFrameCb = null;
+
+    const mkErrEl = () => {
+      const et = { textContent: '' };
+      const em = { textContent: '' };
+      const er = { onclick: null };
+      return {
+        id: 'pg-err',
+        setAttribute() {},
+        set innerHTML(_) {},
+        querySelector(s) { return s === '.pg-et' ? et : s === '.pg-em' ? em : er; },
+        clickReload() { er.onclick && er.onclick(); },
+        get summary() { return et.textContent + '|' + em.textContent; },
+      };
+    };
+    let errEl = null;
+
+    const ctxObj = {
+      URL,
+      URLSearchParams,
+      Uint8Array,
+      ArrayBuffer,
+      Error,
+      TypeError,
+      SyntaxError,
+      Promise,
+      crypto: opts.noCrypto ? undefined : globalThis.crypto,
+      CustomEvent: class { constructor(t, d) { this.type = t; this.detail = d?.detail; } },
+      Event: class {},
+      AbortController,
+      performance: { now: () => 0 },
+      setTimeout: (fn, ms) => setTimeout(fn, ms === 250 || ms === 750 || ms === 3000 || ms === 80 ? 5 : ms),
+      clearTimeout,
+      queueMicrotask,
+      console: { log() {}, warn() {}, error() {} },
+      location: { href: 'https://example.com/invar-ui/', search: '', hash: '', reload() { reloadCount++; } },
+      localStorage: {
+        getItem: k => ls.has(k) ? ls.get(k) : null,
+        setItem: (k, v) => ls.set(k, String(v)),
+        removeItem: k => ls.delete(k),
+      },
+      sessionStorage: opts.throwSessionStorage
+        ? { getItem() { throw new Error('SecurityError'); }, setItem() { throw new Error('SecurityError'); } }
+        : opts.throwSessionWrite
+          ? {
+              getItem: k => ss.has(k) ? ss.get(k) : null,
+              setItem() { throw new Error('QuotaExceededError'); },
+              removeItem: k => ss.delete(k),
+            }
+          : {
+              getItem: k => ss.has(k) ? ss.get(k) : null,
+              setItem: (k, v) => ss.set(k, String(v)),
+              removeItem: k => ss.delete(k),
+            },
+      caches: {
+        async open() {
+          return {
+            async match(k) {
+              const hit = cacheMap.get(String(k));
+              return hit ? { ok: true, status: 200, headers: { get: () => 'application/wasm' }, async arrayBuffer() { return Uint8Array.from(hit).buffer; } } : undefined;
+            },
+            async put(k, r) { cacheMap.set(String(k), Buffer.from(await r.arrayBuffer())); },
+            async keys() { return [...cacheMap.keys()].map(url => ({ url })); },
+            async delete(k) { cacheMap.delete(String(k)); },
+          };
+        },
+        async delete() {},
+      },
+      WebAssembly: {
+        RuntimeError: class {},
+        CompileError: class {},
+        LinkError: class {},
+        compileStreaming: opts.streaming ? async (res) => {
+          if (res._streamFail) throw new TypeError('network reset during stream');
+          return { compiled: true };
+        } : undefined,
+        async compile() { return { compiled: true }; },
+        async instantiate() {
+          return { instance: { exports: opts.emptyWasmExports ? {} : { main() {} } } };
+        },
+      },
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent() {},
+      navigator: desktopNoGpu,
+      document: {
+        readyState: 'complete',
+        documentElement: { className: '', style: {}, dataset: {}, appendChild(el) { handleScript(el); } },
+        head: { appendChild(el) { handleScript(el); } },
+        body: { appendChild(el) { if (el.id === 'pg-err') errEl = el; } },
+        getElementById(id) { return id === 'pg-err' ? errEl : null; },
+        querySelector() { return null; },
+        addEventListener() {},
+        createElement(tag) {
+          if (tag === 'div') return mkErrEl();
+          const el = { tag, src: '', onload: null, onerror: null, remove() { removedScripts.push(el.src); } };
+          return el;
+        },
+      },
+    };
+    ctxObj.window = ctxObj;
+    ctxObj.globalThis = ctxObj;
+
+    function handleScript(el) {
+      if (el.tag !== 'script') return;
+      scriptUrls.push(el.src);
+      queueMicrotask(() => {
+        hostAttempts++;
+        if (opts.failHostTimes && hostAttempts <= opts.failHostTimes) {
+          el.onerror && el.onerror(new Error('net'));
+          return;
+        }
+        if (!opts.emptyHost) ctxObj.__mbhost = { tag: 'v1' };
+        el.onload && el.onload();
+      });
+    }
+
+    ctxObj.fetch = async (url, init) => {
+      const u = String(url);
+      fetchCalls.push({ url: u, cache: init?.cache });
+      if (u.includes('manifest.json')) {
+        if (opts.manifestError) throw new TypeError('offline');
+        if (opts.manifestBodyStall) {
+          return {
+            ok: true,
+            status: 200,
+            json() {
+              return new Promise((_, rej) => {
+                init?.signal?.addEventListener('abort', () => { manifestAborted = true; rej(new Error('Aborted')); }, { once: true });
+              });
+            },
+          };
+        }
+        if (opts.manifestBody) return { ok: true, status: 200, async json() { return opts.manifestBody; } };
+        return { ok: false, status: 404 };
+      }
+      if (u.includes('invar_playground')) {
+        if (init?.cache === 'force-cache') {
+          if (opts.forceCacheMustMatchUrl && u !== opts.forceCacheMustMatchUrl) return { ok: false, status: 504 };
+          return { ok: true, status: 200, headers: { get: () => 'application/wasm' }, async arrayBuffer() { return Uint8Array.from(validWasmBytes).buffer; } };
+        }
+        wasmAttempts++;
+        if (opts.wasmStatus === 404) return { ok: false, status: 404, headers: { get: () => '' } };
+        if (opts.streamingFailOnce && wasmAttempts === 1) {
+          const mkFailRes = () => ({
+            ok: true,
+            status: 200,
+            _streamFail: true,
+            headers: { get: () => 'application/wasm' },
+            clone: () => mkFailRes(),
+            async arrayBuffer() { throw new TypeError('truncated stream'); },
+          });
+          return mkFailRes();
+        }
+        if (opts.failWasmTimes && wasmAttempts <= opts.failWasmTimes) {
+          if (opts.wasmStatus === 503) return { ok: false, status: 503, headers: { get: () => '' } };
+          throw new TypeError('Failed to fetch');
+        }
+        const mkOkRes = () => ({
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/wasm' },
+          clone: () => mkOkRes(),
+          async arrayBuffer() { return Uint8Array.from(validWasmBytes).buffer; },
+        });
+        return mkOkRes();
+      }
+      return { ok: false, status: 404 };
+    };
+
+    const ctx = vm.createContext(ctxObj);
+    const rtMod = new vm.SyntheticModule(['createPionRuntime'], function() {
+      this.setExport('createPionRuntime', () => ({ imports: {}, bindExports() {}, getMemory() { return null; } }));
+    }, { context: ctx });
+    await rtMod.link(() => {});
+    await rtMod.evaluate();
+    const bridgeMod = new vm.SyntheticModule(['attachHostBridge'], function() {
+      this.setExport('attachHostBridge', (_rt, hooks) => {
+        firstFrameCb = hooks?.onFirstFrame;
+        return { enter() { firstFrameCb && firstFrameCb(1); }, frameTimes: [] };
+      });
+    }, { context: ctx });
+    await bridgeMod.link(() => {});
+    await bridgeMod.evaluate();
+
+    const code = opts.code || bootJs;
+    vm.runInContext(code, ctx, {
+      importModuleDynamically: async (spec) => {
+        importUrls.push(spec);
+        if (spec.includes('pion_host_bridge')) {
+          bridgeAttempts++;
+          if (opts.bridgeSyntaxError) {
+            throw new SyntaxError('Unexpected token');
+          }
+          if (opts.failBridgeTimes && bridgeAttempts <= opts.failBridgeTimes) {
+            throw new TypeError('Failed to fetch dynamically imported module: https://example.com/invar-ui/' + spec.replace(/^\.\//, ''));
+          }
+          return bridgeMod;
+        }
+        return rtMod;
+      },
+    });
+
+    const deadline = Date.now() + 800;
+    while (Date.now() < deadline && !ctxObj.__invarReady && !errEl && reloadCount === 0) {
+      await new Promise(r => setTimeout(r, 10));
+    }
+    await new Promise(r => setTimeout(r, opts.waitAfterMs || 35));
+    errText = errEl ? errEl.summary : null;
+    const out = { ctxObj, importUrls, scriptUrls, removedScripts, fetchCalls, reloadCount, errText, errEl, manifestAborted, ss, ls, cacheMap };
+    opts.check && opts.check(out);
+    console.log('  PASS:', name);
+    return out;
+  }
+
+  const mObj = JSON.parse(process.env.MANIFEST_JSON);
+  const wasmCacheKey = 'https://example.com/invar-ui/' + mObj.wasm.u.slice(2);
+
+  await runResilienceCase('dynamic import transient failure retries with ?r=1, ?r=2 and boots', {
+    failBridgeTimes: 2,
+    check({ ctxObj, importUrls, reloadCount, errText }) {
+      const bUrls = importUrls.filter(u => u.includes('pion_host_bridge'));
+      assert.deepStrictEqual(bUrls, [mObj.bridge.u, mObj.bridge.u + '?r=1', mObj.bridge.u + '?r=2']);
+      assert.strictEqual(ctxObj.__invarReady, true);
+      assert.strictEqual(reloadCount, 0);
+      assert.strictEqual(errText, null);
+    },
+  });
+
+  await runResilienceCase('dynamic import SyntaxError does not retry', {
+    bridgeSyntaxError: true,
+    manifestBody: mObj,
+    check({ ctxObj, importUrls, reloadCount, errText }) {
+      const bUrls = importUrls.filter(u => u.includes('pion_host_bridge'));
+      assert.deepStrictEqual(bUrls, [mObj.bridge.u]);
+      assert.strictEqual(ctxObj.__invarReady, false);
+      assert.strictEqual(reloadCount, 0);
+      assert.ok(errText && errText.includes('Unexpected token'), errText);
+    },
+  });
+
+  await runResilienceCase('host.js transient error removes failed script, retries with ?r=1 and boots', {
+    failHostTimes: 1,
+    check({ ctxObj, scriptUrls, removedScripts, errText }) {
+      assert.deepStrictEqual(scriptUrls, [mObj.host.u, mObj.host.u + '?r=1']);
+      assert.deepStrictEqual(removedScripts, [mObj.host.u]);
+      assert.strictEqual(ctxObj.__invarReady, true);
+      assert.strictEqual(errText, null);
+    },
+  });
+
+  await runResilienceCase('200 empty host.js reports init error directly without consulting manifest.json', {
+    emptyHost: true,
+    manifestBody: { ...mObj, host: { ...mObj.host, h: '000000000000' } },
+    check({ ctxObj, fetchCalls, reloadCount, errText }) {
+      assert.strictEqual(ctxObj.__invarReady, false);
+      assert.strictEqual(reloadCount, 0);
+      assert.strictEqual(fetchCalls.filter(c => c.url === './manifest.json').length, 0);
+      assert.ok(errText && errText.includes('Failed to initialize host.js'), errText);
+    },
+  });
+
+  await runResilienceCase('wasm without main/_start surfaces error instead of hanging', {
+    emptyWasmExports: true,
+    check({ ctxObj, errText }) {
+      assert.strictEqual(ctxObj.__invarReady, false);
+      assert.ok(errText && errText.includes('Missing wasm entry point'), errText);
+    },
+  });
+
+  await runResilienceCase('warm wasm fetch failure falls back to SHA-256-verified CacheStorage', {
+    localStorage: [['invar-ui-pg-wasm-h', mObj.wasm.h]],
+    cacheEntries: [[wasmCacheKey, validWasmBytes]],
+    failWasmTimes: 5,
+    check({ ctxObj, fetchCalls, errText }) {
+      assert.strictEqual(ctxObj.__invarReady, true);
+      assert.strictEqual(ctxObj.__perf.wasmSource, 'cache-fallback');
+      assert.strictEqual(fetchCalls.filter(c => c.url.includes('invar_playground')).length, 1);
+      assert.strictEqual(errText, null);
+    },
+  });
+
+  await runResilienceCase('warm wasm CacheStorage SHA-256 mismatch evicts corrupt entry and retries network', {
+    localStorage: [['invar-ui-pg-wasm-h', mObj.wasm.h]],
+    cacheEntries: [[wasmCacheKey, Buffer.from('\0asm\x01\x00\x00\x00')]],
+    failWasmTimes: 1,
+    check({ ctxObj, fetchCalls, cacheMap, errText }) {
+      const wUrls = fetchCalls.filter(c => c.url.includes('invar_playground')).map(c => c.url);
+      assert.deepStrictEqual(wUrls, [mObj.wasm.u, mObj.wasm.u + '?r=1']);
+      assert.strictEqual(ctxObj.__invarReady, true);
+      assert.strictEqual(ctxObj.__perf.wasmSource, 'http-cache');
+      assert.strictEqual(cacheMap.has(wasmCacheKey), false);
+      assert.strictEqual(errText, null);
+    },
+  });
+
+  await runResilienceCase('warm wasm fetch failure retries with ?r=1 when CacheStorage misses and clears stale-reload guard', {
+    localStorage: [['invar-ui-pg-wasm-h', mObj.wasm.h]],
+    sessionStorage: [['invar-ui-pg-stale-r', '1']],
+    failWasmTimes: 1,
+    check({ ctxObj, fetchCalls, ss, errText }) {
+      const wUrls = fetchCalls.filter(c => c.url.includes('invar_playground')).map(c => c.url);
+      assert.deepStrictEqual(wUrls, [mObj.wasm.u, mObj.wasm.u + '?r=1']);
+      assert.strictEqual(ctxObj.__invarReady, true);
+      assert.strictEqual(ctxObj.__perf.wasmSource, 'http-cache');
+      assert.strictEqual(ss.has('invar-ui-pg-stale-r'), false);
+      assert.strictEqual(errText, null);
+    },
+  });
+
+  {
+    const sharedLs = new Map();
+    const sharedCache = new Map();
+    await runResilienceCase('cold wasm compileStreaming reset retries ?r=1 and saves canonical cache entry', {
+      streaming: true,
+      streamingFailOnce: true,
+      forceCacheMustMatchUrl: mObj.wasm.u + '?r=1',
+      sharedLs,
+      sharedCache,
+      waitAfterMs: 50,
+      check({ ctxObj, fetchCalls, errText }) {
+        const wCalls = fetchCalls.filter(c => c.url.includes('invar_playground'));
+        assert.deepStrictEqual(wCalls.map(c => [c.url, c.cache || '']), [
+          [mObj.wasm.u, ''],
+          [mObj.wasm.u + '?r=1', ''],
+          [mObj.wasm.u + '?r=1', 'force-cache'],
+        ]);
+        assert.strictEqual(ctxObj.__invarReady, true);
+        assert.strictEqual(sharedLs.get('invar-ui-pg-wasm-h'), mObj.wasm.h);
+        assert.ok(sharedCache.get(wasmCacheKey)?.equals(validWasmBytes));
+        assert.strictEqual(errText, null);
+      },
+    });
+    await runResilienceCase('warm load after retry-saved cache boots offline via cache-fallback', {
+      sharedLs,
+      sharedCache,
+      failWasmTimes: 5,
+      check({ ctxObj, errText }) {
+        assert.strictEqual(ctxObj.__invarReady, true);
+        assert.strictEqual(ctxObj.__perf.wasmSource, 'cache-fallback');
+        assert.strictEqual(errText, null);
+      },
+    });
+  }
+
+  await runResilienceCase('cold wasm 404 skips retry', {
+    wasmStatus: 404,
+    manifestBody: mObj,
+    check({ ctxObj, fetchCalls, reloadCount, errText }) {
+      const wUrls = fetchCalls.filter(c => c.url.includes('invar_playground')).map(c => c.url);
+      assert.deepStrictEqual(wUrls, [mObj.wasm.u]);
+      assert.strictEqual(ctxObj.__invarReady, false);
+      assert.strictEqual(reloadCount, 0);
+      assert.ok(errText && errText.includes('HTTP 404'), errText);
+    },
+  });
+
+  const staleManifest = { ...mObj, bridge: { ...mObj.bridge, h: '000000000000' } };
+
+  {
+    const sharedSs = new Map();
+    await runResilienceCase('stale index.html A reloads once when live manifest differs', {
+      failBridgeTimes: 5,
+      manifestBody: staleManifest,
+      sharedSs,
+      check({ fetchCalls, reloadCount, errText }) {
+        assert.ok(fetchCalls.some(c => c.url === './manifest.json' && c.cache === 'no-store'));
+        assert.strictEqual(reloadCount, 1);
+        assert.strictEqual(sharedSs.get('invar-ui-pg-stale-r'), '1');
+        assert.strictEqual(errText, null);
+      },
+    });
+    // Alternate stale page B with a different bridge hash in the same tab: must NOT reload again.
+    const bootJsB = bootJs.replace(mObj.bridge.h, 'aaaaaaaaaaaa');
+    await runResilienceCase('alternating stale index.html B in same tab does not loop and Reload clears guard', {
+      code: bootJsB,
+      failBridgeTimes: 5,
+      manifestBody: staleManifest,
+      sharedSs,
+      check({ fetchCalls, reloadCount, errText, errEl }) {
+        assert.strictEqual(fetchCalls.filter(c => c.url === './manifest.json').length, 0);
+        assert.strictEqual(reloadCount, 0);
+        assert.ok(errText && errText.includes('Failed to load'), errText);
+        errEl.clickReload();
+        assert.strictEqual(sharedSs.has('invar-ui-pg-stale-r'), false);
+      },
+    });
+  }
+
+  await runResilienceCase('stalled manifest.json body aborts at timeout and surfaces original error', {
+    failBridgeTimes: 5,
+    manifestBodyStall: true,
+    waitAfterMs: 50,
+    check({ reloadCount, manifestAborted, errText }) {
+      assert.strictEqual(reloadCount, 0);
+      assert.strictEqual(manifestAborted, true);
+      assert.ok(errText && errText.includes('Failed to fetch dynamically imported module'), errText);
+    },
+  });
+
+  await runResilienceCase('stale index.html does not reload when sessionStorage is unavailable', {
+    failBridgeTimes: 5,
+    manifestBody: staleManifest,
+    throwSessionStorage: true,
+    check({ reloadCount, errText }) {
+      assert.strictEqual(reloadCount, 0);
+      assert.ok(errText && errText.includes('Failed to load'), errText);
+    },
+  });
+
+  await runResilienceCase('stale index.html does not reload when sessionStorage.setItem throws', {
+    failBridgeTimes: 5,
+    manifestBody: staleManifest,
+    throwSessionWrite: true,
+    check({ reloadCount, errText }) {
+      assert.strictEqual(reloadCount, 0);
+      assert.ok(errText && errText.includes('Failed to load'), errText);
+    },
+  });
 })();
 """
         import base64
         env = dict(os.environ)
         env.update({
             'BOOT_JS': boot_js,
+            'MANIFEST_JSON': json.dumps(m),
             'HOST_ENTRY': json.dumps(m['host']),
             'WGPU_ENTRY': json.dumps(m['webgpu']),
             'HOST_B64': base64.b64encode(f['host.js']).decode(),
             'WGPU_B64': base64.b64encode(f['host_webgpu.js']).decode(),
+            'WASM_B64': base64.b64encode(f['invar_playground.wasm']).decode(),
         })
         res = subprocess.run([node, '--experimental-vm-modules', '-e', harness], env=env, capture_output=True, text=True)
         print(res.stdout, end='')

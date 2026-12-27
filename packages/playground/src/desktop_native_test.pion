@@ -6,13 +6,8 @@ import "desktop_audit"
 import "ui"
 import "view"
 
-///| What the library is known to draw against it still, by a component's id and how its fault starts: each goes as it is
-///| fixed.
-let dnt_known : Array[(String, String)] = []
-
 test "desktop catalog: every detail native, light, dark and in a 390 window" {
   let faults : Array[String] = []
-  let met : Array[String] = []
   for cfg in [(1280.0, false), (1280.0, true), (390.0, false)] {
     let (w, dark) = cfg
     for e in desktop_catalog() {
@@ -34,21 +29,10 @@ test "desktop catalog: every detail native, light, dark and in a 390 window" {
         if w < 860.0 && f.starts_with("align: edges:") {
           continue
         }
-        let mut known = false
-        for k in dnt_known {
-          known = known || (k.0 == e.id && f.starts_with(k.1))
-        }
-        if known {
-          if !has_str(met, e.id) {
-            met.push(e.id)
-          }
-        } else {
-          faults.push("\{e.id} at \{w}\{if dark { " dark" } else { "" }}: " + f)
-        }
+        faults.push("\{e.id} at \{w}\{if dark { " dark" } else { "" }}: " + f)
       }
       t.dispose()
     }
   }
   debug_assert(faults.length() == 0, "\{faults.length()} fault(s):\n" + faults.join("\n"))
-  debug_assert(met.length() == dnt_known.length(), "known faults no longer met: take them off the list")
 }

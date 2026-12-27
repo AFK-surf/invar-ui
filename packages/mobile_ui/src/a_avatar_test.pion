@@ -348,14 +348,15 @@ test "a_avatar: no initials draw the person glyph, wide ones and grown type stay
   t.dispose()
 }
 
-test "a_avatar: what it writes stays on the disc as drawn, at 1.0, 1.3 and 2.0, S, M and L: as it is where it fits, else smaller down to 12pt, then its first character alone" {
+test "a_avatar: what it writes stays on the disc as drawn, at 1.0, 1.3, 1.6 and 2.0, S, M and L: as it is where it fits, else smaller down to 12pt, then its first character alone" {
   for size in [AvatarSize::S, AvatarSize::M, AvatarSize::L] {
     let d = size.d()
+    let style = mobile_tokens::avatar_initials_style(d)
     let shown = signals::signal("")
     let t = ui::Tester::tree(w=393.0, h=852.0, platform=1, fn(root) {
       a_avatar_test_screen(root, false, false, fn(p) { let _ = Avatar(p, content=fn() { AvatarContent::Initials(shown.get()) }, size~) })
     })
-    for scale in [1.0, 1.3, 2.0] {
+    for scale in [1.0, 1.3, 1.6, 2.0] {
       t.set_font_scale(scale)
       for s in ["LP", "WW", "👩👨", "99+"] {
         shown.set(s)
@@ -367,7 +368,9 @@ test "a_avatar: what it writes stays on the disc as drawn, at 1.0, 1.3 and 2.0, 
         let wide = ui::measure_text_width(w.words, px, weight=mobile_tokens::avatar_initials_weight)
         debug_assert(wide <= d * mobile_tokens::avatar_words_share + 0.01, "\{s} on \{d} at ×\{scale}: \{w.words} \{wide} wide at \{px}")
         debug_assert(px >= mobile_tokens::t_min - 0.01, "\{s} on \{d} at ×\{scale}: \{px} tall")
-        let own = ui::sp_at(scale, mobile_tokens::avatar_initials_style(d).size())
+        let line = style.line() * px / style.size()
+        debug_assert(a_avatar_test_near(w.h, line, tol=0.05), "\{s} on \{d} at ×\{scale}: line \{w.h} tall, expected \{line}")
+        let own = ui::sp_at(scale, style.size())
         let whole = ui::measure_text_width(w.words, own, weight=mobile_tokens::avatar_initials_weight) <= d * mobile_tokens::avatar_words_share
         debug_assert(whole == a_avatar_test_near(px, own), "\{s} on \{d} at ×\{scale}: smaller only where it does not fit: \{px} of \{own}")
         debug_assert(size == AvatarSize::S || w.words == s, "\{s} on \{d} at ×\{scale}: whole, not \{w.words}")

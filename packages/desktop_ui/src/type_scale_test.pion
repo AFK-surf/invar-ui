@@ -103,7 +103,31 @@ test "type scale: a line of words stands as tall as what is laid out round it ta
       )
       let got = test_support_drawn(t, v).h
       debug_assert(test_support_near(got, want, tol=0.05), "\{style.name()} ×\{k} in ×\{here}: \{got} tall, \{want} said of it")
+      // (a field takes the same size and line as the label, each through its own way back from drawn points)
+      let (size, line) = signals::untracked(fn() { (desktop_tokens::field_size_of(v, style), desktop_tokens::field_line_of(v, style)) })
+      let drawn = signals::untracked(fn() { desktop_tokens::style_size_of(v, style) })
+      debug_assert(test_support_near(desktop_tokens::type_told(drawn, k), size, tol=0.01), "\{style.name()} ×\{k}: field size \{size}")
+      debug_assert(test_support_near(ui::sp_line_at(k, size, line), got, tol=0.05), "\{style.name()} ×\{k}: field line \{line} beside \{got}")
     }
+  }
+  t.set_font_scale(1.0)
+  let _ = t.frames(2, ms=16.0)
+  t.dispose()
+}
+
+test "type scale: a Markdown paragraph and an amount keep the line heights laid out for them" {
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = MarkdownView(p, source=fn() { "A paragraph" })
+    let _ = AmountDisplay(p, text=fn() { "42" })
+  })
+  for scale in [1.3, 2.0] {
+    t.set_font_scale(scale)
+    desktop_audit::walk_on(t, 30)
+    let paragraph = test_support_words(t, "A paragraph").h
+    let figure = test_support_words(t, "4").h
+    let line = (desktop_tokens::TextStyle::Body.line() + desktop_tokens::md_line_gap) * scale
+    debug_assert(test_support_near(paragraph, line, tol=0.05), "Markdown at ×\{scale}: \{paragraph} tall, expected \{line}")
+    debug_assert(test_support_near(figure, desktop_tokens::amount_hero_line * scale, tol=0.05), "amount at ×\{scale}: \{figure} tall")
   }
   t.set_font_scale(1.0)
   let _ = t.frames(2, ms=16.0)

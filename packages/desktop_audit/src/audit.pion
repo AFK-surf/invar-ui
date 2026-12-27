@@ -205,38 +205,78 @@ fn audit_shadow_reach(tree : view::Tree, d : view::Drawn) -> Option[(Double, Dou
   out
 }
 
+///| How far what `s` holds is drawn at all where `d` stands in it (`(top, foot, start, end)`, window units; no bound is a
+///| billion off): inside every one of `clips` that `s` holds and that holds `d`, each on the sides it cuts.
+fn audit_drawn_within(tree : view::Tree, clips : Array[view::Drawn], s : view::NodeId, d : view::NodeId) -> (Double, Double, Double, Double) {
+  let mut top = -1.0e9
+  let mut foot = 1.0e9
+  let mut start = -1.0e9
+  let mut end = 1.0e9
+  for c in clips {
+    if c.id == s || c.id == d || !tree.holds(s, c.id) || !tree.holds(c.id, d) {
+      continue
+    }
+    let (cuts_top, cuts_foot, cuts_ends) = audit_clip_sides(c)
+    if cuts_top { top = top.max(c.y) }
+    if cuts_foot { foot = foot.min(c.y + c.h) }
+    if cuts_ends {
+      start = start.max(c.x)
+      end = end.min(c.x + c.w)
+    }
+  }
+  (top, foot, start, end)
+}
+
+///| Which of its sides `c`, which clips, cuts what it holds at (`Drawn::clips_way`): its top, its foot, its two ends.
+fn audit_clip_sides(c : view::Drawn) -> (Bool, Bool, Bool) {
+  match c.clips_way {
+    1 => (true, true, false)
+    2 => (false, false, true)
+    3 => (false, true, false)
+    _ => (true, true, true)
+  }
+}
+
 ///| Shadows cut (within `audit_shadow_sigmas` of their blur) by anything round them that clips: a scroller on the
 ///| sides it scrolls past (a column's top and foot, a row's ends, being what it shows more of), anything else that
-///| clips (a card, a well, a sheet's or a drawer's body, a section folding) on all four. A side on the window's edge
-///| cuts nothing of ours.
+///| clips (a card, a well, a sheet's or a drawer's body, a section folding) on every side it cuts at. A side on the
+///| window's edge cuts nothing of ours; nor does a card's foot where a list in it has cut the shadow before (what is
+///| scrolled out of that list is drawn nowhere in the card).
 fn shadow_cut_faults(t : ui::Tester, drawn : Array[view::Drawn]) -> Array[String] {
   let out : Array[String] = []
   guard ui::view_tree() is Some(tree) else { return out }
   let (sw, sh) = t.size()
-  for s in drawn {
-    if !s.clips || s.w <= 0.0 || s.h <= 0.0 {
-      continue
+  let clips : Array[view::Drawn] = []
+  for d in drawn {
+    if d.clips && d.w > 0.0 && d.h > 0.0 {
+      clips.push(d)
     }
+  }
+  for s in clips {
     let scroller = tree.is_scroller(s.id)
     let across = audit_scrolls_across(tree, s.id)
     // (the sides that cut: a scroller's along its scroll are where it shows more of what it holds, not a cut)
-    let cuts_ends = !scroller || !across
-    let cuts_sides = !scroller || across
+    let (own_top, own_foot, own_ends) = audit_clip_sides(s)
+    let cuts_ends = own_ends && (!scroller || !across)
+    let cuts_top = own_top && (!scroller || across)
+    let cuts_foot = own_foot && (!scroller || across)
     for d in drawn {
       if d.id == s.id || d.alpha <= 0.01 || !tree.holds(s.id, d.id) {
         continue
       }
       // (its own shadow and a layered lift's, together)
       guard audit_shadow_reach(tree, d) is Some((top, foot, start, end)) else { continue }
-      // (only what is drawn inside it at all: what it holds scrolled wholly out of it is not cut, only unseen)
-      if d.x + d.w <= s.x || d.x >= s.x + s.w || d.y + d.h <= s.y || d.y >= s.y + s.h {
+      let (in_top, in_foot, in_start, in_end) = audit_drawn_within(tree, clips, s.id, d.id)
+      // (only what is drawn inside it at all: what is scrolled wholly out of it, or of a list in it, is not cut, only unseen)
+      if (d.x + d.w).min(in_end) <= s.x.max(in_start) || d.x.max(in_start) >= (s.x + s.w).min(in_end) ||
+      (d.y + d.h).min(in_foot) <= s.y.max(in_top) || d.y.max(in_top) >= (s.y + s.h).min(in_foot) {
         continue
       }
       // (a row scrolling across cuts above and below wherever it stands; anything else not at the window's edge)
-      let cut_top = cuts_sides && (scroller || s.y > 0.5) && top < s.y - 0.5
-      let cut_foot = cuts_sides && (scroller || s.y + s.h < sh - 0.5) && foot > s.y + s.h + 0.5
-      let cut_start = cuts_ends && s.x > 0.5 && start < s.x - 0.5
-      let cut_end = cuts_ends && s.x + s.w < sw - 0.5 && end > s.x + s.w + 0.5
+      let cut_top = cuts_top && (scroller || s.y > 0.5) && top.max(in_top) < s.y - 0.5
+      let cut_foot = cuts_foot && (scroller || s.y + s.h < sh - 0.5) && foot.min(in_foot) > s.y + s.h + 0.5
+      let cut_start = cuts_ends && s.x > 0.5 && start.max(in_start) < s.x - 0.5
+      let cut_end = cuts_ends && s.x + s.w < sw - 0.5 && end.min(in_end) > s.x + s.w + 0.5
       if scroller && across && (cut_top || cut_foot) {
         out.push(
           "\{invar_audit::named(tree, d)} casts a shadow from \{top} to \{foot}, cut by the row scrolling across at (\{s.x}, \{s.y}) \{s.w}×\{s.h}: leave it room above and below",

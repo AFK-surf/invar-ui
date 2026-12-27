@@ -30,11 +30,11 @@ CROWN, REACH = disc(6, 4, 2.5), shoulders(6, 8.75, 4.25, 14.25)
 TORSO = solid(chain(shoulders(6, 8, 5, 15), line((11, 15), (1, 15)), closed=True))
 
 
-def before(add, name, mark, seat, turn, plate=None):
+def before(add, name, mark, seat, turn, plate=None, filled=None):
     """The figure of `user-shield` with a sign that has a body of its own. The sign stands so far out that the shoulders come over their
     crown. `seat` is what they stand clear of, `plate` the same for the solid, where a hollow under the shoulder would end in a point."""
     add(name, 'square', *plates(0, CROWN), *rails(0, trim(REACH, grow(seat, HALO))[:1]), *mark, pivots=[(8, 8), turn],
-        solid=(*plates(0, CROWN, *apart(ease(cut(TORSO, grow(plate or seat)), .5))[:1]), *mark))
+        solid=(*plates(0, CROWN, *apart(ease(cut(TORSO, grow(plate or seat)), .5))[:1]), *(filled or mark)))
 
 
 def bust(floor):

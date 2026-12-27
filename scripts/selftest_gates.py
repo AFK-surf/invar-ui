@@ -772,6 +772,22 @@ let _ = desktop_ui::Button(p, label=fn() { "a, b" }, on_press=fn() { go(x=1) }, 
                 assert any(want in f for f in found) if want else not found, f"told {told}: expected {want}, got {found}"
 
 
+def test_guide_web_pin():
+    """A first fetch has ui alone. The wasm32 host is not in Invar's native workspace."""
+    pin = check_guide.tool().main.pin
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        write_tree(root, {"pion.toml": '[workspace]\nmembers = ["packages/ui"]\n', "packages/ui/pion.toml": '[package]\nname = "ui"\n'})
+        ui = {"name": "ui", "git": "https://example.com/invar.git", "rev": "a" * 40, "subdir": "packages/ui"}
+        got = {"packages": [{"name": "ui", "dir": str(root / "packages/ui")}], "git": [ui]}
+        web = root / "app/web"
+        host = pin("host_web", web, got)
+        assert host == '{ git = "%s", rev = "%s", subdir = "packages/host_web" }' % (ui["git"], ui["rev"]), host
+        assert pin("unknown", web, got) == ""
+        (root / "packages/host_web").mkdir()
+        assert pin("host_web", web, dict(got, git=[])) == '{ path = "../../packages/host_web" }'
+
+
 def test_guide_gate():
     """The guide for app authors. What `see` and `new` say of an app takes a build: here it is given."""
     skill = (
@@ -1515,6 +1531,57 @@ echo '{"ok":true,"passed":2,"failed":0,"total":2,"deps_skipped":9,"tests":[]}'
         assert rc == 2 and asked == [], (args, system, rc, asked)
 
 
+def test_gates_ci_test_guide_beside():
+    """Main's second step on Linux: the tests, and the guide beside them where a commit changed it, red where either is."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "REACH_", "GITHUB_")) and k != "RUNNER_TEMP"}
+
+    def run(changed, guide_rc="0", red="nothing"):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            write_tree(root, {
+                "pion.toml": f'invar = {{ git = "https://github.com/AFK-surf/invar.git", rev = "{"a" * 40}" }}\n',
+                "packages/invar_guide/guide/state.md": "# State\n",
+                "packages/desktop_ui/src/x.pion": "pub fn x() -> Int { 1 }\n",
+                "scripts/check_guide.py": 'import os, sys\nopen(os.environ["STUB_LOG"], "a").write("guide\\n")\nprint("the guide said so")\nsys.exit(int(os.environ["STUB_GUIDE_RC"]))\n',
+                "bin/pionc": """#!/bin/bash
+echo "$*" >> "$STUB_LOG"
+case " $* " in
+  *" $STUB_RED "*) echo '{"ok":false,"passed":1,"failed":1,"total":2,"deps_skipped":0,"tests":[{"ok":false,"name":"red","output":"said by the red one"}]}'; exit 1 ;;
+esac
+echo '{"ok":true,"passed":2,"failed":0,"total":2,"deps_skipped":0,"tests":[]}'
+""",
+                "bin/uname": "#!/bin/bash\necho Linux\n",
+            })
+            shutil.copy2(os.path.join(SCRIPT_DIR, "gates.sh"), root / "scripts" / "gates.sh")
+            for name in ("pionc", "uname"):
+                (root / "bin" / name).chmod(0o755)
+            git = lambda *args: subprocess.run(["git", *args], cwd=root, env=env, check=True, capture_output=True)
+            git("init", "-q", "-b", "main")
+            git("add", "-A")
+            git("-c", "user.name=Lin", "-c", "user.email=lin@example.com", "commit", "-q", "-m", "base")
+            (root / changed).write_text((root / changed).read_text() + "\n")
+            git("-c", "user.name=Lin", "-c", "user.email=lin@example.com", "commit", "-q", "-am", "change")
+            log = root / "asked"
+            r = subprocess.run(["bash", str(root / "scripts" / "gates.sh"), "--ci-test"], cwd=root, capture_output=True, text=True,
+                               env={**env, "PIONC": str(root / "bin" / "pionc"), "PATH": f"{root / 'bin'}:{os.environ['PATH']}",
+                                    "STUB_LOG": str(log), "STUB_GUIDE_RC": guide_rc, "STUB_RED": red, "INVAR_LOOKS_EVERY": "7"})
+            return r.returncode, log.read_text().splitlines() if log.exists() else [], r.stdout + r.stderr
+
+    tests = "test -D INVAR_LOOKS_EVERY=7 --json --timings"
+    # GREEN: a change of the guide runs it whole beside the tests, and all it said is there
+    rc, asked, out = run("packages/invar_guide/guide/state.md")
+    assert rc == 0 and sorted(asked) == sorted([tests, "guide"]) and "the guide said so" in out, (rc, asked, out)
+    # GREEN: any other change runs the tests alone (its types were held in the first step)
+    rc, asked, out = run("packages/desktop_ui/src/x.pion")
+    assert rc == 0 and asked == [tests], (rc, asked, out)
+    # RED: the guide red, the tests run all the same
+    rc, asked, out = run("packages/invar_guide/guide/state.md", guide_rc="1")
+    assert rc != 0 and tests in asked and "FAILED task: guide" in out, (rc, asked, out)
+    # RED: a test red, the guide run all the same and what it said is there
+    rc, asked, out = run("packages/invar_guide/guide/state.md", red="--timings")
+    assert rc != 0 and "guide" in asked and "the guide said so" in out and "said by the red one" in out, (rc, asked, out)
+
+
 def test_gates_native_only_reach():
     """`gates.sh --native-only` uses `ci_reach` for Playground tests: PR read mode, main write mode, fail-closed keys."""
     import json
@@ -2020,6 +2087,7 @@ def main():
         ("gates.sh --scope / --changed-from CLI & derive_scope (--no-renames)", test_gates_scope_cli_and_derive_scope),
         ("real components in the playground (press*, .on_press, headless::*; a list that only shrinks)", test_real_components_gate),
         ("the guide for app authors, a red and a green of each rule (GUIDE_*)", test_guide_gate),
+        ("ui.py new pins the web host before it is fetched and keeps local paths", test_guide_web_pin),
         ("the playground's tests wait as a host does (EVERY_FRAME)", test_playground_waits_gate),
         ("a size read where only what is followed may be, or as drawn (SIZE_NOT_FOLLOWED, SIZE_LAID_AGAIN, SIZE_LAID_LATE, SIZE_AS_DRAWN)", test_followed_size_gate),
         ("a node drawn by a motion of its own that does not say so (MOTION_NOT_OWNED)", test_motion_owned_gate),
@@ -2029,6 +2097,7 @@ def main():
         ("icon tree-shaking gate (ICON_FULL_TABLE, ICON_TOP_LEVEL_INIT, 3-icon wasm32 probe RED/GREEN)", test_icon_treeshake_gate),
         ("gates.sh --native-only runs the playground's own tests in every scope on macOS and no others, red where one is", test_gates_run_the_playground_tests),
         ("gates.sh --native-only builds, then tests, in main's two steps, on macOS with the whole workspace alone", test_gates_native_only_phases),
+        ("gates.sh --ci-test runs the guide beside the tests where a commit changed it, red where either is", test_gates_ci_test_guide_beside),
         ("gates.sh --native-only uses verified reach snapshots (PR read, main write, fail-closed)", test_gates_native_only_reach),
     ]
     for name, fn in unified:

@@ -535,22 +535,25 @@ test "navbar: the eased canvas at the foot reaches the safe bottom plus its heig
 }
 
 test "navbar: Dynamic Type 1.3 grows the titles and keeps them off the buttons" {
+  let title = "Workspace settings and permissions"
   for mode in [TitleMode::Inline, TitleMode::Large] {
     let t = navbar_test_phone(fn(p) {
-      let _ = NavBar(p, title=fn() { "Workspace settings and permissions" }, subtitle=fn() { "Shared with eight members" }, mode=mode, scrolled=fn() { 0.0 }, leading=navbar_test_back, trailing=navbar_test_pair)
+      let _ = NavBar(p, title=fn() { title }, subtitle=fn() { "Shared with eight members" }, mode=mode, scrolled=fn() { 0.0 }, leading=navbar_test_back, trailing=navbar_test_pair)
     })
     t.set_font_scale(1.3)
     let _ = t.frames(3, ms=16.0)
-    let mut grew = false
     for d in t.drawn() {
       if d.words != "" {
         debug_assert(navbar_test_clear_of(t, d, "Back", false), "clear of the back button: " + d.words)
-        if ui::sp_line_at(1.3, d.words_look.size, d.words_look.line) > 22.0 {
-          grew = true
-        }
       }
     }
-    debug_assert(grew, "the line boxes grew")
+    let (d, style) = if mode == TitleMode::Large {
+      (navbar_test_pair_of(t, title).0, mobile_tokens::TextStyle::Title1)
+    } else {
+      (navbar_test_words(t, title), mobile_tokens::TextStyle::Headline)
+    }
+    let line = ui::sp_line_at(1.3, d.words_look.size, d.words_look.line)
+    debug_assert(line > style.line() && navbar_test_near(line, type_scale_line(style, 1.3), tol=0.01), "the title's line grew with its words: \{line}")
     mobile_audit::assert_mobile_native(t, label="navbar type 1.3")
     t.dispose()
   }

@@ -167,7 +167,7 @@ fn films_w15c_album(p : view::View) -> Unit {
               }
             })
             thumb.v = Some(v)
-            let _ = v.group_alpha(view::Live::By(fn() { if host.holds(v) { 0.0 } else { 1.0 } }))
+            let _ = v.group_alpha(view::Live::By(fn() { if host.holds(v) { 0.0 } else { 1.0 } })).takes_unseen(view::Live::Is(true))
           })
         }
       })
