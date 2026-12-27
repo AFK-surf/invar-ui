@@ -420,17 +420,21 @@ const desktopNoGpu = { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_
     const mkErrEl = () => {
       const et = { textContent: '' };
       const em = { textContent: '' };
-      const er = { onclick: null };
+      const er = { textContent: '', onclick: null };
       return {
         id: 'pg-err',
         setAttribute() {},
         set innerHTML(_) {},
         querySelector(s) { return s === '.pg-et' ? et : s === '.pg-em' ? em : er; },
         clickReload() { er.onclick && er.onclick(); },
+        get titleText() { return et.textContent; },
+        get msgText() { return em.textContent; },
+        get reloadText() { return er.textContent; },
         get summary() { return et.textContent + '|' + em.textContent; },
       };
     };
     let errEl = null;
+    const winListeners = {};
 
     const ctxObj = {
       URL,
@@ -446,11 +450,11 @@ const desktopNoGpu = { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_
       Event: class {},
       AbortController,
       performance: { now: () => 0 },
-      setTimeout: (fn, ms) => setTimeout(fn, ms === 250 || ms === 750 || ms === 3000 || ms === 80 ? 5 : ms),
+      setTimeout: (fn, ms) => setTimeout(fn, ms === 250 || ms === 750 || ms === 3000 || ms === 80 || (opts.fastFetchTimeout && ms === 30000) ? 5 : ms),
       clearTimeout,
       queueMicrotask,
       console: { log() {}, warn() {}, error() {} },
-      location: { href: 'https://example.com/invar-ui/', search: '', hash: '', reload() { reloadCount++; } },
+      location: { href: 'https://example.com/invar-ui/' + (opts.search || ''), search: opts.search || '', hash: '', reload() { reloadCount++; } },
       localStorage: {
         getItem: k => ls.has(k) ? ls.get(k) : null,
         setItem: (k, v) => ls.set(k, String(v)),
@@ -496,10 +500,13 @@ const desktopNoGpu = { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_
           return { instance: { exports: opts.emptyWasmExports ? {} : { main() {} } } };
         },
       },
-      addEventListener() {},
-      removeEventListener() {},
+      addEventListener(t, fn) { (winListeners[t] ||= []).push(fn); },
+      removeEventListener(t, fn) {
+        if (!winListeners[t]) return;
+        winListeners[t] = winListeners[t].filter(f => f !== fn);
+      },
       dispatchEvent() {},
-      navigator: desktopNoGpu,
+      navigator: opts.language ? { ...desktopNoGpu, language: opts.language } : desktopNoGpu,
       document: {
         readyState: 'complete',
         documentElement: { className: '', style: {}, dataset: {}, appendChild(el) { handleScript(el); } },
@@ -515,6 +522,7 @@ const desktopNoGpu = { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_
         },
       },
     };
+    if (opts.bootConfig) ctxObj.__invarBootConfig = opts.bootConfig;
     ctxObj.window = ctxObj;
     ctxObj.globalThis = ctxObj;
 
@@ -552,6 +560,7 @@ const desktopNoGpu = { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_
         return { ok: false, status: 404 };
       }
       if (u.includes('invar_playground')) {
+        if (opts.stallWasmFetch) return new Promise(() => {});
         if (init?.cache === 'force-cache') {
           if (opts.forceCacheMustMatchUrl && u !== opts.forceCacheMustMatchUrl) return { ok: false, status: 504 };
           return { ok: true, status: 200, headers: { get: () => 'application/wasm' }, async arrayBuffer() { return Uint8Array.from(validWasmBytes).buffer; } };
@@ -621,6 +630,12 @@ const desktopNoGpu = { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_
     const deadline = Date.now() + 800;
     while (Date.now() < deadline && !ctxObj.__invarReady && !errEl && reloadCount === 0) {
       await new Promise(r => setTimeout(r, 10));
+    }
+    if (opts.triggerFatalAfterReady && ctxObj.__invarReady) {
+      for (const fn of (winListeners['invar:fatal'] || [])) {
+        fn({ defaultPrevented: false, detail: { error: new Error('fatal crash') } });
+      }
+      await new Promise(r => setTimeout(r, 20));
     }
     await new Promise(r => setTimeout(r, opts.waitAfterMs || 35));
     errText = errEl ? errEl.summary : null;
@@ -832,6 +847,62 @@ const desktopNoGpu = { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_
     check({ reloadCount, errText }) {
       assert.strictEqual(reloadCount, 0);
       assert.ok(errText && errText.includes('Failed to load'), errText);
+    },
+  });
+
+  const i18nCases = [
+    ['en-US', 'Failed to load', 'This page stopped after an error.', 'Reload', 'Loading timed out after 30s'],
+    ['zh-CN', '加载失败', '页面因错误已停止运行。', '重新加载', '加载超时（30 秒）'],
+    ['ko-KR', '불러오지 못했습니다', '오류로 인해 이 페이지가 중지되었습니다.', '새로고침', '30초 후 불러오기 시간이 초과되었습니다'],
+    ['ja-JP', '読み込みに失敗しました', 'エラーが発生したため、このページは停止しました。', '再読み込み', '30秒後に読み込みがタイムアウトしました'],
+    ['de-DE', 'Laden fehlgeschlagen', 'Diese Seite wurde nach einem Fehler angehalten.', 'Neu laden', 'Zeitüberschreitung beim Laden nach 30 s'],
+    ['es-ES', 'No se pudo cargar', 'Esta página se detuvo tras un error.', 'Recargar', 'Tiempo de carga agotado tras 30 s'],
+    ['fr-FR', 'Failed to load', 'This page stopped after an error.', 'Reload', 'Loading timed out after 30s'],
+  ];
+  for (const [language, wantTitle, wantStopped, wantReload, wantTimeout] of i18nCases) {
+    await runResilienceCase('i18n timeout & error page: ' + language, {
+      language,
+      stallWasmFetch: true,
+      fastFetchTimeout: true,
+      check({ errEl }) {
+        assert.ok(errEl, 'expected #pg-err');
+        assert.strictEqual(errEl.titleText, wantTitle);
+        assert.strictEqual(errEl.msgText, wantTimeout);
+        assert.strictEqual(errEl.reloadText, wantReload);
+      },
+    });
+    await runResilienceCase('i18n stopped page: ' + language, {
+      language,
+      triggerFatalAfterReady: true,
+      check({ errEl }) {
+        assert.ok(errEl, 'expected #pg-err after invar:fatal');
+        assert.strictEqual(errEl.titleText, wantStopped);
+        assert.strictEqual(errEl.msgText, 'fatal crash');
+        assert.strictEqual(errEl.reloadText, wantReload);
+      },
+    });
+  }
+
+  await runResilienceCase('__invarBootConfig overrides localized errorTitle', {
+    language: 'zh-CN',
+    bootConfig: { errorTitle: 'Custom Override Title' },
+    wasmStatus: 404,
+    manifestBody: mObj,
+    check({ errEl }) {
+      assert.ok(errEl);
+      assert.strictEqual(errEl.titleText, 'Custom Override Title');
+      assert.strictEqual(errEl.reloadText, '重新加载');
+    },
+  });
+
+  await runResilienceCase('__invarBootConfig overrides localized stoppedTitle', {
+    language: 'de-DE',
+    bootConfig: { stoppedTitle: 'Custom Stopped Override' },
+    triggerFatalAfterReady: true,
+    check({ errEl }) {
+      assert.ok(errEl);
+      assert.strictEqual(errEl.titleText, 'Custom Stopped Override');
+      assert.strictEqual(errEl.reloadText, 'Neu laden');
     },
   });
 })();

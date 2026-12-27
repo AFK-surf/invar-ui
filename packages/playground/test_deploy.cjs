@@ -369,7 +369,7 @@ function buildPatchedHtml(patchManifest) {
   });
 }
 
-function bootResilience({ hash = "", search = "", language = "zh-CN", fetchImpl, importImpl, localStorageData = {}, cacheEntries = null, cacheOpenImpl = null, cryptoSubtle = false, cryptoDigestImpl = null, patchManifest = null, hasAbortController = true, hasTransformStream = true, hasResponse = true, responseHasBody = true, XMLHttpRequestImpl = undefined } = {}) {
+function bootResilience({ hash = "", search = "", language = "zh-CN", bootConfig = undefined, fetchImpl, importImpl, localStorageData = {}, cacheEntries = null, cacheOpenImpl = null, cryptoSubtle = false, cryptoDigestImpl = null, patchManifest = null, hasAbortController = true, hasTransformStream = true, hasResponse = true, responseHasBody = true, XMLHttpRequestImpl = undefined } = {}) {
   const html = patchManifest ? buildPatchedHtml(patchManifest) : fs.readFileSync(path.join(root, "current", "index.html"), "utf8");
   const script = [...html.matchAll(/<script(?:[^>]*)>([\s\S]*?)<\/script>/g)].map(m => m[1]).filter(s => s.trim())[0];
   const de = { className: "", style: { setProperty() {} }, dataset: {} };
@@ -396,7 +396,7 @@ function bootResilience({ hash = "", search = "", language = "zh-CN", fetchImpl,
         this._inner = v;
         this._et = { textContent: "" };
         this._em = { textContent: "" };
-        this._er = { onclick: null };
+        this._er = { textContent: "", onclick: null };
       },
       querySelector(s) {
         if (s === ".pg-et") return this._et;
@@ -483,6 +483,7 @@ function bootResilience({ hash = "", search = "", language = "zh-CN", fetchImpl,
     innerWidth: 390, innerHeight: 844,
     Image: class { addEventListener() {} decode() { return new Promise(() => {}); } },
   };
+  if (bootConfig !== undefined) sandbox.__invarBootConfig = bootConfig;
   sandbox.window = sandbox;
   new (require("vm").Script)(script.replace(/\bimport\(/g, "imported(")).runInNewContext(sandbox);
   const fireWin = (type, ev) => {
@@ -688,7 +689,7 @@ await later("boot resilience: home cold wasm fetch drops priority:low and times 
   const wasmCalls = b.fetchCalls.filter(c => String(c.url).includes(".wasm"));
   assert.strictEqual(wasmCalls.length, 1, "30s timeout must not retry stalled wasm fetch");
   assert.ok(b.getErr(), "30s timeout surfaces #pg-err instead of hanging silently");
-  assert.match(b.getErr()._em.textContent, /timed out|timeout/i);
+  assert.strictEqual(b.getErr()._em.textContent, "加载超时（30 秒）");
 });
 
 await later("boot resilience: stalled delta module import or hung caches.open times out at 15s, falls back to full wasm, and ignores late delta even without AbortController", async () => {
@@ -814,7 +815,7 @@ await later("boot resilience: ?wasm= custom wasm fetch carries signal and times 
   for (let i = 0; i < 6; i++) await turned();
   assert.strictEqual(cCall.init.signal.aborted, true, "custom ?wasm= AbortController signal aborted on timeout");
   assert.ok(b.getErr(), "stalled ?wasm= surfaces #pg-err at 30s");
-  assert.match(b.getErr()._em.textContent, /timed out|timeout/i);
+  assert.strictEqual(b.getErr()._em.textContent, "加载超时（30 秒）");
 });
 
 await later("boot resilience: slow steady chunked wasm download (>30s total) succeeds without stall timeout, and compilation is never timed", async () => {
@@ -911,7 +912,7 @@ await later("boot resilience: mid-stream wasm stall after first chunk aborts and
     assert.strictEqual(wCall.init.signal.aborted, true, "mid-stream stall aborts fetch signal");
     assert.strictEqual(b.fetchCalls.filter(c => String(c.url).includes(".wasm")).length, 1, "mid-stream stall does not retry");
     assert.ok(b.getErr(), `mid-stream stall surfaces #pg-err (${search || "cold"})`);
-    assert.match(b.getErr()._em.textContent, /timed out|timeout/i);
+    assert.strictEqual(b.getErr()._em.textContent, "加载超时（30 秒）");
   }
 });
 
@@ -1011,7 +1012,7 @@ await later("boot resilience: legacy WebView without TransformStream/Response en
       for (let i = 0; i < 8; i++) await turned();
       assert.strictEqual(wCall.init.signal.aborted, true, `mid-stream stall aborts signal (${label})`);
       assert.ok(bStall.getErr(), `mid-stream stall shows #pg-err (${label})`);
-      assert.match(bStall.getErr()._em.textContent, /timed out|timeout/i);
+      assert.strictEqual(bStall.getErr()._em.textContent, "加载超时（30 秒）");
     }
   }
 });
@@ -1091,7 +1092,7 @@ await later("boot resilience: legacy WebView without res.body uses XHR progress 
     for (let i = 0; i < 8; i++) await turned();
     assert.strictEqual(sx.aborted, true, "stalled XHR aborted at 30s");
     assert.ok(bStall.getErr(), "stalled XHR surfaces #pg-err");
-    assert.match(bStall.getErr()._em.textContent, /timed out|timeout/i);
+    assert.strictEqual(bStall.getErr()._em.textContent, "加载超时（30 秒）");
 
     // 3) XHR HTTP 404 at readyState=2 with synchronous onabort preserves httpStatus=404 and does NOT retry.
     const xhrs404 = [];
@@ -1331,6 +1332,132 @@ await later("boot resilience: warm cache & delta compile are untimed, expired SH
     assert.ok(bSync.getErr(), "sync fetch throw surfaces #pg-err");
     assert.match(bSync.getErr()._em.textContent, /sync fetch wrapper boom/);
   }
+});
+
+await later("boot resilience: error titles, Reload button, and timeout message localize across languages and respect __invarBootConfig", async () => {
+  const cases = [
+    ["en-US", "Failed to load", "This page stopped after an error.", "Reload", "Loading timed out after 30s"],
+    ["zh-CN", "加载失败", "页面因错误已停止运行。", "重新加载", "加载超时（30 秒）"],
+    ["ko-KR", "불러오지 못했습니다", "오류로 인해 이 페이지가 중지되었습니다.", "새로고침", "30초 후 불러오기 시간이 초과되었습니다"],
+    ["ja-JP", "読み込みに失敗しました", "エラーが発生したため、このページは停止しました。", "再読み込み", "30秒後に読み込みがタイムアウトしました"],
+    ["de-DE", "Laden fehlgeschlagen", "Diese Seite wurde nach einem Fehler angehalten.", "Neu laden", "Zeitüberschreitung beim Laden nach 30 s"],
+    ["es-MX", "No se pudo cargar", "Esta página se detuvo tras un error.", "Recargar", "Tiempo de carga agotado tras 30 s"],
+    ["fr-FR", "Failed to load", "This page stopped after an error.", "Reload", "Loading timed out after 30s"],
+  ];
+  for (const [language, wantTitle, wantStopped, wantReload, wantTimeout] of cases) {
+    // 1) Pre-ready timeout error checks localized errorTitle, Reload button, and timeout message.
+    const bTimeout = bootResilience({
+      hash: "#/components",
+      search: "?wasm=./custom.wasm",
+      language,
+      fetchImpl: async url => String(url).includes("manifest.json") ? { ok: false, status: 500 } : new Promise(() => {}),
+      importImpl: async url => {
+        if (String(url).includes("rt")) return { createPionRuntime: () => ({ imports: {}, bindExports() {}, getMemory: () => null }) };
+        if (String(url).includes("bridge")) return { attachHostBridge: () => ({ enter() {}, frameTimes: [] }) };
+        return {};
+      },
+    });
+    bTimeout.sandbox.__mbhost = { imageInfo: () => 1 };
+    bTimeout.createdScripts.find(s => String(s.src).includes("host.")).onload();
+    for (let i = 0; i < 6; i++) await turned();
+    const t30 = bTimeout.timers.filter(t => t.ms === 30000 && !t.cleared);
+    assert.strictEqual(t30.length, 1, `30s timeout active (${language})`);
+    t30[0].fn();
+    for (let i = 0; i < 6; i++) await turned();
+    assert.ok(bTimeout.getErr(), `timeout surfaces #pg-err (${language})`);
+    assert.strictEqual(bTimeout.getErr()._et.textContent, wantTitle, `errorTitle (${language})`);
+    assert.strictEqual(bTimeout.getErr()._er.textContent, wantReload, `Reload button (${language})`);
+    assert.strictEqual(bTimeout.getErr()._em.textContent, wantTimeout, `timeout message (${language})`);
+
+    // 2) Post-ready invar:fatal checks localized stoppedTitle and Reload button.
+    let onFF = null;
+    const bStop = bootResilience({
+      hash: "#/components",
+      language,
+      fetchImpl: async () => ({
+        ok: true,
+        headers: { get: () => "application/octet-stream" },
+        arrayBuffer: async () => new Uint8Array([0, 97, 115, 109]).buffer,
+      }),
+      importImpl: async url => {
+        if (String(url).includes("rt")) return { createPionRuntime: () => ({ imports: {}, bindExports() {}, getMemory: () => null }) };
+        if (String(url).includes("bridge")) return { attachHostBridge: (_rt, hooks) => { onFF = hooks.onFirstFrame; return { enter(m0) { m0(); }, frameTimes: [] }; } };
+        return {};
+      },
+    });
+    bStop.sandbox.__mbhost = { imageInfo: () => 1 };
+    bStop.createdScripts.find(s => String(s.src).includes("host.")).onload();
+    for (let i = 0; i < 6; i++) await turned();
+    onFF(10);
+    bStop.fireWin("invar:fatal", { defaultPrevented: false, detail: { error: new Error("runtime trap") } });
+    for (let i = 0; i < 4; i++) await turned();
+    assert.ok(bStop.getErr(), `invar:fatal surfaces #pg-err (${language})`);
+    assert.strictEqual(bStop.getErr()._et.textContent, wantStopped, `stoppedTitle (${language})`);
+    assert.strictEqual(bStop.getErr()._er.textContent, wantReload, `stopped Reload button (${language})`);
+    assert.strictEqual(bStop.getErr()._em.textContent, "runtime trap", `stopped message (${language})`);
+  }
+
+  // 3) Y.__invarBootConfig overrides take priority over localized defaults (full and partial).
+  const bOverrideErr = bootResilience({
+    hash: "#/components",
+    language: "zh-CN",
+    bootConfig: { errorTitle: "Custom Boot Error" },
+  });
+  await turned();
+  bOverrideErr.fireWin("error", { error: new Error("boom") });
+  await turned();
+  bOverrideErr.flushZero();
+  await turned();
+  assert.strictEqual(bOverrideErr.getErr()._et.textContent, "Custom Boot Error");
+  assert.strictEqual(bOverrideErr.getErr()._er.textContent, "重新加载");
+
+  let onFFPartial = null;
+  const bOverridePartial = bootResilience({
+    hash: "#/components",
+    language: "ja-JP",
+    bootConfig: { errorTitle: "Custom JA Error" },
+    fetchImpl: async () => ({
+      ok: true,
+      headers: { get: () => "application/octet-stream" },
+      arrayBuffer: async () => new Uint8Array([0, 97, 115, 109]).buffer,
+    }),
+    importImpl: async url => {
+      if (String(url).includes("rt")) return { createPionRuntime: () => ({ imports: {}, bindExports() {}, getMemory: () => null }) };
+      if (String(url).includes("bridge")) return { attachHostBridge: (_rt, hooks) => { onFFPartial = hooks.onFirstFrame; return { enter(m0) { m0(); }, frameTimes: [] }; } };
+      return {};
+    },
+  });
+  bOverridePartial.sandbox.__mbhost = { imageInfo: () => 1 };
+  bOverridePartial.createdScripts.find(s => String(s.src).includes("host.")).onload();
+  for (let i = 0; i < 6; i++) await turned();
+  onFFPartial(10);
+  bOverridePartial.fireWin("invar:fatal", { defaultPrevented: false, detail: { error: new Error("trap") } });
+  for (let i = 0; i < 4; i++) await turned();
+  assert.strictEqual(bOverridePartial.getErr()._et.textContent, "エラーが発生したため、このページは停止しました。");
+
+  let onFFStopped = null;
+  const bOverrideStopped = bootResilience({
+    hash: "#/components",
+    language: "zh-CN",
+    bootConfig: { stoppedTitle: "Custom Stopped Title" },
+    fetchImpl: async () => ({
+      ok: true,
+      headers: { get: () => "application/octet-stream" },
+      arrayBuffer: async () => new Uint8Array([0, 97, 115, 109]).buffer,
+    }),
+    importImpl: async url => {
+      if (String(url).includes("rt")) return { createPionRuntime: () => ({ imports: {}, bindExports() {}, getMemory: () => null }) };
+      if (String(url).includes("bridge")) return { attachHostBridge: (_rt, hooks) => { onFFStopped = hooks.onFirstFrame; return { enter(m0) { m0(); }, frameTimes: [] }; } };
+      return {};
+    },
+  });
+  bOverrideStopped.sandbox.__mbhost = { imageInfo: () => 1 };
+  bOverrideStopped.createdScripts.find(s => String(s.src).includes("host.")).onload();
+  for (let i = 0; i < 6; i++) await turned();
+  onFFStopped(10);
+  bOverrideStopped.fireWin("invar:fatal", { defaultPrevented: false, detail: { error: new Error("trap2") } });
+  for (let i = 0; i < 4; i++) await turned();
+  assert.strictEqual(bOverrideStopped.getErr()._et.textContent, "Custom Stopped Title");
 });
 
 fs.rmSync(root, { recursive: true, force: true });
