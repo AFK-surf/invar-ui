@@ -143,8 +143,9 @@ path data; they reach local builds only via `INVAR_DESKTOP_ICONS=central bash sc
 One Linux job (`Linux arm64`, `ci.yml`) runs every static gate and the affected workspace tests. Pull requests
 first narrow the scope by changed paths. Pion compares the tests in scope with a verified snapshot saved only on
 `main`. A missing or invalid snapshot, a new pin or a new toolchain runs every test in scope. The log reports
-selected and skipped counts separately. `main` runs every static gate and saves compiled objects before the tests. A
-clean pull request run of this repository keeps its snapshot, for two weeks, under its commit and Pion. `main` looks at
+selected and skipped counts separately. `main` runs every static gate and saves compiled objects before the tests,
+beside which it runs the guide where a commit changed it (`task_guide`). A clean pull
+request run of this repository keeps its snapshot, for two weeks, under its commit and Pion. `main` looks at
 those of the pull requests merged since its own snapshot, the last ten commits at most (`scripts/ci_reach.py --tested`),
 and runs the tests that passed in none of them by the fingerprint they have now: what two changes reach together, and not
 what a pull request already ran on the same code, though `main` moved on in between. A run keeps a
