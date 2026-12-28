@@ -32,7 +32,7 @@ pub fn MenuList(
     .fills_across(view::Live::Is(true))
     .shrink(view::Live::Is(0.0))
     .padding(view::Live::By(fn() {
-      let y = if finger { desktop_tokens::menu_finger_pad } else { desktop_tokens::theme(card).metrics.menu.pad_y }
+      let y = menu_panel_pad(card, finger)
       (0.0, y, 0.0, y)
     }))
     .says(view::Live::By(fn() { Some(view::said(view::Role::Group, label=label())) }))

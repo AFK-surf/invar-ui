@@ -87,7 +87,7 @@ pub fn Menubar(parent : view::View, menus~ : () -> Array[MenubarMenu], label~ : 
         .cursor(view::Live::Is(Some(view::Cursor::Arrow)))
         .group_alpha(view::Live::By(fn() { if it.disabled() { desktop_tokens::menu_off_alpha } else { 1.0 } }))
         let _ = focus_ring_on(v, by=v)
-        let _ = menu_lit(v, by=v, lit=fn() { it.open() || it.hovered() }, off=fn() { it.disabled() })
+        let _ = menu_lit(v, by=v, lit=fn() { it.open() || it.hovered() }, off=fn() { it.disabled() }, inset=desktop_tokens::menu_pad)
         let _ = Label(v, text=title, weight=desktop_tokens::w_medium)
       }, disabled=off)
       titles.set(i, v)

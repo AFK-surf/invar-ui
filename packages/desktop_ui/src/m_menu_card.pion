@@ -213,7 +213,7 @@ pub fn MenuCard::is_drawn(self : MenuCard) -> Bool {
 ///| opener as it goes); a submenu's does not (its menu's does for it). `keeps`: what a press on is not outside it.
 ///| `behind`: a menu asked for outside it while it is up (a right click elsewhere) closes it and is asked of what is there.
 ///| `min_w` and `max_w`: its least and most width (within the window either way); `pad`: how far in from its top and
-///| foot what it holds stands, and `pad_x` from its sides (a menu's rows stand `menu_pad` in by their own margin, so
+///| foot what it holds stands, and `pad_x` from its sides (a menu's rows stand as far in by their own margin, `menu_panel_pad`, so
 ///| its rules run from side to side; an edit menu's bar is padded alike all round).
 pub fn menu_card(
   layer : view::View,
@@ -235,7 +235,7 @@ pub fn menu_card(
 }
 
 ///| Package-internal entry for `menu_card` with `finger_scale`: `true` for vertical menus that step up under finger reach
-///| and follow suite `metrics.menu.pad_y`, `false` for compact action bars (`EditMenu`) that keep `menu_r` and their own
+///| and follow suite `metrics.menu.pad`, `false` for compact action bars (`EditMenu`) that keep `menu_r` and their own
 ///| symmetric padding.
 fn menu_card_in(
   layer : view::View,
@@ -444,7 +444,7 @@ fn menu_card_up(
     .padding(view::Live::By(fn() {
       // (a menu's own rows stand as far in from its top and foot as its reach or suite metrics say)
       let y = if finger_scale && pad == desktop_tokens::menu_pad {
-        if finger { desktop_tokens::menu_finger_pad } else { desktop_tokens::theme(card).metrics.menu.pad_y }
+        menu_panel_pad(card, finger)
       } else {
         pad
       }

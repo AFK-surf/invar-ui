@@ -321,10 +321,20 @@ impl Eq for MenuPanelLook {
   }
 }
 
-///| `v` (a row, a title or a block) standing `menu_pad` (or `menu_finger_pad`) in from its card's sides.
+///| How far in from every side of its card what stands in a menu does, on `v` (followed): the suite's
+///| (`MenuMetrics::pad`), or a finger's. The one measure of it: the card's top and foot, a row's sides, its highlight's
+///| corners and where a submenu stands all read this one.
+fn menu_panel_pad(v : view::View, finger : Bool) -> Double {
+  if finger { desktop_tokens::menu_finger_pad } else { desktop_tokens::theme(v).metrics.menu.pad }
+}
+
+///| `v` (a row, a title or a block) standing `menu_panel_pad` in from its card's sides.
 fn menu_panel_in(v : view::View) -> view::View {
-  let pad = if menu_panel_finger(v) { desktop_tokens::menu_finger_pad } else { desktop_tokens::menu_pad }
-  v.margin(view::Live::Is((pad, 0.0, pad, 0.0)))
+  let finger = menu_panel_finger(v)
+  v.margin(view::Live::By(fn() {
+    let pad = menu_panel_pad(v, finger)
+    (pad, 0.0, pad, 0.0)
+  }))
 }
 
 ///| A group's title, standing where a row's highlight's words would start were it led by nothing (never pushed past the
@@ -384,7 +394,7 @@ fn menu_panel_row(v : view::View, it : MenuRowState, now : () -> MenuEntry, colu
   menu_panel_says(v, now)
   let finger = hit_of(v)
   let finger_reach = menu_panel_finger(v)
-  let pad = if finger_reach { desktop_tokens::menu_finger_pad } else { desktop_tokens::menu_pad }
+  let inset = if finger_reach { Some(desktop_tokens::menu_finger_pad) } else { None }
   let card_r = if finger_reach { desktop_tokens::menu_finger_r } else { desktop_tokens::menu_r }
   let row_x = if finger_reach { desktop_tokens::menu_finger_row_x } else { desktop_tokens::menu_row_x }
   let lead_gap = if finger_reach { desktop_tokens::menu_finger_lead_gap } else { desktop_tokens::menu_lead_gap }
@@ -402,7 +412,7 @@ fn menu_panel_row(v : view::View, it : MenuRowState, now : () -> MenuEntry, colu
   .cursor(view::Live::Is(Some(view::Cursor::Arrow)))
   .group_alpha(view::Live::By(fn() { if (it.off)() { desktop_tokens::menu_off_alpha } else { 1.0 } }))
   // (a menu's own row: bold where the suite says so, every ink in it turning with it)
-  let lit = menu_lit(v, by=v, lit=it.lit, off=it.off, inset=pad, card_r~, bold=true, stays=it.stays)
+  let lit = menu_lit(v, by=v, lit=it.lit, off=it.off, inset?=inset, card_r~, bold=true, stays=it.stays)
   v.pick(fn() { MenuPanelLook::{ entry: now(), led: columns().lead > 0.0 } }, at_once=true, contents=true, fn(at, look) { menu_panel_inside(at, it, look, now, columns, lit) })
 }
 
@@ -545,7 +555,7 @@ fn menu_panel_sub(
       layer,
       host,
       place=fn() {
-        let pad = if menu_panel_finger(row) { desktop_tokens::menu_finger_pad } else { desktop_tokens::menu_pad }
+        let pad = menu_panel_pad(row, menu_panel_finger(row))
         MenuPlace::beside(row, side=view::Side::Right, offset=pad + desktop_tokens::menu_sub_gap, along_offset=-pad)
       },
       holds=fn() { menu_entries_any(now().entries) },
