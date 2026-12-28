@@ -18,6 +18,15 @@ pub fn seen_alpha(d : view::Drawn) -> Double {
   a
 }
 
+///| Whether the words stand on one line. Plain words with neither wrapping nor kept breaks always do.
+///| For runs and words that can break, compare the drawn box with the size drawn at this node.
+pub fn align_one_line(tree : view::Tree, d : view::Drawn, limit~ : Double = 1.75) -> Bool {
+  if d.runs.is_empty() && (d.words == "" || (!d.words_look.wrap && !d.words_breaks)) {
+    return true
+  }
+  d.h <= ui::sp_at(tree.words_scale_of(d.id), d.words_look.size) * limit
+}
+
 ///| Whether the node `id` is held by a scroll that scrolls across (`across`) or up and down (`!across`).
 pub fn align_scrolls(tree : view::Tree, id : view::NodeId, across : Bool) -> Bool {
   if !tree.is_scroller(id) {

@@ -109,11 +109,6 @@ fn align_is_content(d : view::Drawn) -> Bool {
   marks && d.w <= 36.0 && d.h <= 36.0
 }
 
-///| Whether `d`'s words stand on one line.
-fn align_one_line(d : view::Drawn) -> Bool {
-  d.words.length() == 0 || d.h <= d.words_look.size * 1.75
-}
-
 ///| A number to a tenth, to say it.
 fn align_tenth(v : Double) -> Double {
   (v * 10.0).round() / 10.0
@@ -339,8 +334,9 @@ fn ink_in_ground_faults(tree : view::Tree, drawn : Array[view::Drawn]) -> Array[
     d.y + d.h > g.y + g.h + align_ink_room
     // (cut short where it is laid out narrower than its one line: a headless test's words never run past their box,
     // they are cut; a tag held under its `max_width` may cut them, `tag_cuts_ctx`)
+    let one_line = invar_audit::align_one_line(tree, d)
     let cut = match tree.view_of(d.id) {
-      Some(v) => align_one_line(d) && !desktop_tokens::tag_cuts_ctx.untracked(v) && v.words_cut_now() && !align_own_words(tree, v, d.words)
+      Some(v) => one_line && !desktop_tokens::tag_cuts_ctx.untracked(v) && v.words_cut_now() && !align_own_words(tree, v, d.words)
       None => false
     }
     if cut && !past {
@@ -355,7 +351,7 @@ fn ink_in_ground_faults(tree : view::Tree, drawn : Array[view::Drawn]) -> Array[
       )
       continue
     }
-    if !align_one_line(d) || d.ellipsis_past {
+    if !one_line || d.ellipsis_past {
       continue
     }
     let l = d.x - g.x
@@ -665,7 +661,7 @@ fn middle_faults(tree : view::Tree, drawn : Array[view::Drawn], grounds : Array[
       n = n + 1
       if d.words.length() > 0 {
         words = true
-        if !align_one_line(d) {
+        if !invar_audit::align_one_line(tree, d) {
           many_lines = true
         }
         if d.ellipsis_past {
@@ -1331,7 +1327,7 @@ fn first_line_faults(tree : view::Tree, drawn : Array[view::Drawn]) -> Array[Str
       floating.push(d)
     }
     if d.words.length() > 0 {
-      if d.h > d.words_look.size * 1.9 {
+      if !invar_audit::align_one_line(tree, d, limit=1.9) {
         multiline.push((i, d))
       }
     } else {
@@ -1344,7 +1340,15 @@ fn first_line_faults(tree : view::Tree, drawn : Array[view::Drawn]) -> Array[Str
   }
   for wp in multiline {
     let (i_w, w) = wp
-    let line_h = if w.words_look.line > 0.0 { w.words_look.line } else { w.words_look.size * 1.35 }
+    let look = w.words_look
+    let scale = tree.words_scale_of(w.id)
+    let line_h = if look.line > 0.0 {
+      ui::sp_line_at(scale, look.size, look.line)
+    } else {
+      // A negative line is a multiple of the drawn size. Estimate the font's own line at zero.
+      let size = ui::sp_at(scale, look.size)
+      if look.line < 0.0 { -look.line * size } else { size * 1.35 }
+    }
     let first_mid = w.y + line_h * 0.5
     let block_mid = w.y + w.h * 0.5
     if block_mid - first_mid < 6.0 {

@@ -165,6 +165,12 @@ test "align: a capsule's words on its middle pass; words pushed to its end are s
     let _ = t.frames(2, ms=16.0)
     let faults = align_test_faults(t, "middle")
     debug_assert(faults.length() == pad.2, "capsule padded \{pad.0} / \{pad.1}: \{faults.join(" | ")}")
+    t.set_font_scale(2.0)
+    let _ = t.frame()
+    debug_assert(t.lines_of("Continue") == ["Continue"])
+    let large = align_test_faults(t, "middle:")
+    debug_assert(large.length() == pad.2 && (pad.2 == 0 || large[0].contains("from its start and")), "double size, \{pad.0} / \{pad.1}: \{large.join(" | ")}")
+    t.set_font_scale(1.0)
     t.dispose()
   }
 }

@@ -229,6 +229,77 @@ test "align: multi-line first-line gate catches vertically centred leading icon 
   }
 }
 
+test "align: at double text size only a second line calls for first-line alignment" {
+  let dot = [paint::shape_of([([2.0, 8.0, 14.0, 8.0], false)], stroke=0x000000FFL, width=2.0)]
+  let size = ui::sp_at(2.0, 13.0)
+  let step = 20.0 * size / 13.0
+  for c in [
+    ("North", false, false, 20.0, 1, step),
+    ("North\nSouth", false, false, 20.0, 1, step),
+    ("North", true, false, 20.0, 1, step),
+    ("North", false, true, 20.0, 1, step),
+    ("North\nSouth", false, true, 20.0, 2, step),
+    ("North South", true, false, 20.0, 2, step),
+    ("North\nSouth", false, true, -1.6, 2, 1.6 * size),
+    ("North\nSouth", false, true, 0.0, 2, 1.35 * size),
+  ] {
+    let (words, wrap, breaks, line, count, expected) = c
+    for first in [false, true] {
+      if first && count == 1 { continue }
+      let t = ui::Tester::tree(w=320.0, h=160.0, fn(root : view::View) {
+        let _ = root.box(fn(row : view::View) {
+          let _ = row.row(view::Live::Is(true)).gap(view::Live::Is(8.0))
+          if first {
+            let _ = row.lines_up_first_line(view::Live::Is(true))
+          } else {
+            let _ = row.lines_up(view::Live::Is(Some(view::Along::Middle)))
+          }
+          let _ = row.box(fn(g : view::View) {
+            let _ = g.fixed(16.0, 16.0).shrink(view::Live::Is(0.0)).shapes(view::Live::Is(dot))
+          })
+          let _ = row.box(fn(w : view::View) {
+            let look = view::WordsLook::of(13.0, line~, wrap~)
+            let _ = w.width(view::Live::Is(Some(if wrap { 96.0 } else { 240.0 })))
+            let _ = w.words(words, look~, one_line=!(wrap || breaks)).words_breaks(view::Live::Is(breaks))
+          })
+        })
+      })
+      t.set_font_scale(2.0)
+      let _ = t.frame()
+      let lines = t.lines_of("North")
+      let which = "wrap=\{wrap} breaks=\{breaks} line=\{line} first=\{first}"
+      debug_assert(lines.length() == count, "\{which}: \{lines.join(" | ")}")
+      let mut centre = -1.0
+      let mut top = -1.0
+      let mut height = 0.0
+      for d in t.drawn() {
+        if d.shapes.length() > 0 { centre = d.y + d.h * 0.5 }
+        if d.words != "" {
+          debug_assert(d.words_look.wrap == wrap && d.words_breaks == breaks, which)
+          top = d.y
+          height = d.h
+        }
+      }
+      debug_assert(top >= 0.0 && centre > 0.0 && height > 0.0, which)
+      let offset = centre - top
+      if first {
+        debug_assert(offset < height * 0.5, which)
+      } else {
+        debug_assert((offset - height * 0.5).abs() < 0.5, which)
+      }
+      let faults = align_test_faults_of(alignment_faults(t), "first_line:")
+      if count == 2 && !first {
+        let mid = align_tenth(top + expected * 0.5)
+        debug_assert(faults.length() == 1 && faults[0].contains("instead of first line \{mid}:"), "\{which}, expected \{mid}: \{faults.join(" | ")}")
+      } else {
+        debug_assert(faults.is_empty(), "\{which}: \{faults.join(" | ")}")
+      }
+      t.set_font_scale(1.0)
+      t.dispose()
+    }
+  }
+}
+
 test "align: first-line gate ignores background mark separated by modal scrim on narrow viewport" {
   let dot = [paint::shape_of([([2.0, 8.0, 14.0, 8.0], false)], stroke=0x000000FFL, width=2.0)]
   let prose = "This dialog paragraph wraps across multiple lines so its vertical centre falls beside the background icon."
@@ -769,14 +840,14 @@ test "audit: prose under 11pt fails, a chrome role's micro step passes down to 9
   t_asked.dispose()
 }
 
-///| A window of a coloured block `16pt` tall holding `words` at `10pt`: `fixed` wide where said (else as wide as its
-///| words), `pad` in from each end.
-fn align_test_tag_window(words : String, fixed? : Double, pad~ : Double) -> ui::Tester {
+///| A coloured block holding `words` at 10pt, 16pt tall by default. Give it a fixed width or let it grow
+///| with the words and their padding at both ends.
+fn align_test_tag_window(words : String, fixed? : Double, pad~ : Double, height~ : Double = 16.0) -> ui::Tester {
   ui::Tester::tree(w=480.0, h=200.0, fn(root : view::View) {
     let _ = root.box(fn(page : view::View) -> Unit {
       let _ = page.fill().ground(view::Live::Is(0xFFFFFFFFL)).padding(view::Live::Is((24.0, 24.0, 24.0, 24.0))).lines_up(view::Live::Is(Some(view::Along::Start)))
       let _ = page.box(fn(tag : view::View) -> Unit {
-        let _ = tag.height(view::Live::Is(Some(16.0))).radius(view::Live::Is(desktop_tokens::r_micro)).ground(view::Live::Is(0xFDE8E8FFL)).padding(view::Live::Is((pad, 0.0, pad, 0.0))).center().shrink(view::Live::Is(0.0))
+        let _ = tag.height(view::Live::Is(Some(height))).radius(view::Live::Is(desktop_tokens::r_micro)).ground(view::Live::Is(0xFDE8E8FFL)).padding(view::Live::Is((pad, 0.0, pad, 0.0))).center().shrink(view::Live::Is(0.0))
         match fixed {
           Some(w) => {
             let _ = tag.width(view::Live::Is(Some(w)))
@@ -789,6 +860,18 @@ fn align_test_tag_window(words : String, fixed? : Double, pad~ : Double) -> ui::
       })
     })
   })
+}
+
+test "align: a narrow tag still reports a cut line at double text size" {
+  let words = "Exceeded limit 329%"
+  let t = align_test_tag_window(words, fixed=72.0, pad=desktop_tokens::sp_6, height=32.0)
+  t.set_font_scale(2.0)
+  let _ = t.frame()
+  debug_assert(t.lines_of(words).length() == 1)
+  let faults = align_test_faults_of(alignment_faults(t), "tag-")
+  debug_assert(faults.length() == 1 && faults[0].starts_with("tag-truncated:") && faults[0].contains(words), faults.join(" | "))
+  t.set_font_scale(1.0)
+  t.dispose()
 }
 
 test "align: words run past a fixed-width tag or crowd its ends; a tag grown with its words passes" {
