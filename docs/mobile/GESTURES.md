@@ -76,6 +76,9 @@ it opens, and is back as what it opens opens or the finger lifts; the opening pl
 (`mobile_tokens::haptic_menu`, `long_press=true` on the host), a row lifted to be carried the heavier one
 (`mobile_tokens::haptic_impact`). Past the slop before then, the finger is what scrolls round it's.
 
+Inside `ContextMenuTrigger`, a `MarkdownView` link takes the tap. Holding it clears the pressed mark and opens the
+enclosing menu only if it is still enabled. Lifting after a hold leaves the link alone. Moving past the slop first cancels both.
+
 | Opens | Component |
 |---|---|
 | A context menu out of what is held | `ContextMenuTrigger`, `MessageBubble(on_long_press)` |

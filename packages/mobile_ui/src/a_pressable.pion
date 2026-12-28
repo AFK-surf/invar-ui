@@ -935,6 +935,14 @@ pub fn pressable_extend(v : view::View, visual~ : Double, wide~ : Bool = false) 
   }
 }
 
+///| Check when the hold is told, even when a child took the finger or a disabled target kept the keys.
+fn pressable_hold_enabled(v : view::View) -> Bool {
+  match pressable_kept_ctx.untracked(v) {
+    Some(k) => signals::untracked(k.able)
+    None => true
+  }
+}
+
 ///| Touch and hold (Apple HIG Gestures), one way for every control that opens something by it (a context menu, an
 ///| edit menu, a message's menu): `v` held still (a finger, `ui::long_press_ms`) or asked for its menu (the secondary
 ///| button, the menu key): `f` told of it. From the finger's down it sinks about its middle as a press does
@@ -952,11 +960,7 @@ pub fn pressable_extend(v : view::View, visual~ : Double, wide~ : Bool = false) 
 pub fn pressable_hold(v : view::View, f : (view::View) -> Unit, label? : () -> String) -> Unit {
   // (off with the keys on it, it still takes a finger: told of none)
   let f = fn(v : view::View) -> Unit {
-    let on = match pressable_kept_ctx.untracked(v) {
-      Some(k) => signals::untracked(k.able)
-      None => true
-    }
-    if on { f(v) }
+    if pressable_hold_enabled(v) { f(v) }
   }
   // (the hold told since this finger went down: the sink let go though the finger stays)
   let told = signals::signal(false)

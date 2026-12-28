@@ -100,6 +100,15 @@ fn told_once_rows() -> Array[ToldOnceRow] {
     told_once_row("ColorPicker on_copied", "#3366FF", told_once_click("Copy hex"), fn(p, tell) {
       ColorPicker(p, color=fn() { 0x3366FFFFL }, on_change=fn(_c) { () }, copy_text=copies, on_copied=tell)
     }),
+    told_once_row("MarkdownView on_link after decorate", "https://example.com/guide", fn(t, _v) {
+      t.set_a11y(true)
+      desktop_audit::walk_on(t, 4)
+      t.act(view::Role::Link, view::Action::Activate, label="Guide")
+    }, fn(p, tell) {
+      MarkdownView(p, source=fn() { "- [x] Guide" }, on_link=tell, decorate=fn(runs, _ink) {
+        [{ ..runs[0], link: "https://example.com/guide" }]
+      }, on_task=fn(_at, _done) { tell("task") })
+    }),
     told_once_row("MarkdownView on_copied", "let a = 1", told_once_click("Copy"), fn(p, tell) { MarkdownView(p, source=fn() { "```\nlet a = 1\n```" }, copy_text=copies, on_copied=tell) }),
     told_once_row("ClipTimeline on_scrub", "true, false", told_once_press(0.5, 0.08), fn(p, tell) { clip_timeline_test_plain(p, fn(_w) { () }, on_scrub=fn(on) { tell("\{on}") }) }),
     told_once_row("ClipTimeline on_trimming", "18, none", fn(t, _v) { let (x, y) = test_support_mid_of(t, view::Role::Slider, "End of Coast"); t.tap(x, y) }, fn(p, tell) {

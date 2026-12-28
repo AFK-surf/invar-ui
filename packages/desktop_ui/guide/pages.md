@@ -30,7 +30,7 @@ on it or looks it over by a choice at its head, `head_stays=true` keeps it in si
 | one thing: worked on all day | no boxes: a `PropertyList` of `Field`s, each value pressed to change it; its text; a `Title(level=4)` over what became of it, which the store writes where it makes the change |
 | a list or a table one works in | it fills the page: `guide lists` |
 
-**What is there to be read can be copied:** `desktop_ui::words_read(column)`, said once of a page of facts or text. Notices, `DataList` and `MarkdownView` say it themselves.
+**Copying text.** Call `desktop_ui::words_read(column)` once per page. Notices, `DataList` and `MarkdownView` do this already. Keep the text intact in `decorate`.
 
 **An overview answers "what do I do now?"** Three or four figures one would act on, then the things that wait, each a press away from being done, and a chart whose shape says what
 a number cannot. No greeting, no doors to other places.

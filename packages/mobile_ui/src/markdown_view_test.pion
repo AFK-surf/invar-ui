@@ -2,6 +2,7 @@ import "invar_long"
 import "mobile_audit"
 import "mobile_tokens"
 import "signals"
+import "text"
 import "ui"
 import "view"
 
@@ -745,5 +746,124 @@ test "markdown_view: code scrolls across as far as its widest line goes, whereve
   text.set(text.untracked() + "\nlet wider_still = \"and more letters than that, so it is this one that says it\"\nlet b = 1")
   let _ = t.frames(2)
   debug_assert(made("let wider_still") && !made("let b"), "a wider one is made as it is written")
+  t.dispose()
+}
+
+test "markdown_view: decorate marks inline text where it is drawn and follows the source" {
+  let seen : Array[String] = []
+  let src = signals::signal("- **North**")
+  let show = fn(p : view::View) {
+    let _ = MarkdownView(p, source=fn() { src.get() }, on_link=fn(url) { seen.push(url) }, decorate=fn(runs, ink) {
+      let out : Array[text::Run] = []
+      for r in runs {
+        out.push(if r.text == "North" { { ..r, color: ink, link: "https://example.com/", underline: true } } else { r })
+      }
+      out
+    })
+  }
+  let t = ui::Tester::tree(markdown_view_test_screen(false, false, show), w=393.0, h=600.0, platform=1)
+  t.frame()
+  let d = markdown_view_test_words(t, "North")
+  debug_assert(d.runs[0].underline && d.runs[0].weight == mobile_tokens::w_semibold, "marked and still bold")
+  t.tap(d.x + 10.0, d.y + d.h / 2.0)
+  t.frame()
+  debug_assert(seen == ["https://example.com/"], "the marked word was pressed")
+  src.set("- **South**")
+  t.frame()
+  let next = markdown_view_test_words(t, "South")
+  debug_assert(!next.runs[0].underline && next.runs[0].link == "", "the mark left with the word")
+  t.dispose()
+}
+
+test "markdown_view: a link takes the tap and leaves the hold to the enclosing context menu" {
+  let seen : Array[String] = []
+  let host = MenuHost::new()
+  let off = signals::signal(false)
+  let t = ui::Tester::tree(fn(root : view::View) {
+    mobile_tokens::provide_theme(root, fn() { false })
+    mobile_tokens::provide_platform(root, mobile_tokens::MobilePlatform::Ios)
+    let _ = root.fill()
+    let _ = root.box(fn(c : view::View) -> Unit {
+      let _ = c.padding(view::Live::Is((16.0, 160.0, 16.0, 0.0)))
+      // (keep the outer condition alone, so the link still gets the finger when the menu is off)
+      let _ = pressable_keep(c, fn() { !off.get() }, fn() { off.get() }, slot=true)
+      let _ = ContextMenuTrigger(c, host~, label=fn() { "Notes" }, items=fn() {
+        [MenuItem::new("Copy", on_press=fn() { seen.push("Copy") })]
+      }, children=fn(v) {
+        let _ = MarkdownView(v, source=fn() { "[Harbor](https://example.com/)" }, on_link=fn(url) { seen.push(url) })
+      })
+    })
+    let _ = ContextMenu(root, host~)
+  }, w=393.0, h=852.0, platform=1, pointing=ui::Pointing::Finger)
+  t.frames(2)
+  let d = markdown_view_test_words(t, "Harbor")
+  let x = d.x + 10.0
+  let y = d.y + d.h / 2.0
+  t.tap(x, y)
+  t.frame()
+  debug_assert(seen == ["https://example.com/"] && !host.is_open(), "a tap opens the link")
+  t.touch(0, x, y)
+  t.frame()
+  t.touch(1, x + 60.0, y)
+  t.run_for(ui::long_press_ms + 100.0)
+  t.touch(2, x + 60.0, y)
+  t.frame()
+  debug_assert(!host.is_open() && seen.length() == 1 && markdown_view_test_words(t, "Harbor").runs_pressed == -1, "sliding cancels both")
+  t.touch(0, x, y)
+  t.frame()
+  debug_assert(markdown_view_test_words(t, "Harbor").runs_pressed == 0, "the link took the down")
+  off.set(true)
+  t.run_for(ui::long_press_ms + 100.0)
+  debug_assert(!host.is_open() && markdown_view_test_words(t, "Harbor").runs_pressed == -1, "turned off during the hold")
+  t.touch(2, x, y)
+  t.frame()
+  debug_assert(!host.is_open() && seen.length() == 1, "lifting follows no link")
+  off.set(false)
+  t.frame()
+  t.touch(0, x, y)
+  t.run_for(ui::long_press_ms + 100.0)
+  debug_assert(host.makes.v == 1 && host.long_press.v, "one hold, one menu")
+  t.touch(2, x, y)
+  t.run_for(420.0)
+  debug_assert(host.is_open() && seen.length() == 1, "a hold opens the menu alone")
+  t.click(view::Role::MenuItem, label="Copy")
+  t.run_for(500.0)
+  debug_assert(seen == ["https://example.com/", "Copy"], "the menu acted on the words")
+  t.dispose()
+}
+
+test "markdown_view: decorate splits a table cell in its own ink and leaves fenced code alone" {
+  let seen : Array[String] = []
+  let source = fn() { "# Routes\n\nBrowse\n\n| Port | Days |\n|---|---|\n| North Harbor | 2 |\n\n```\nLiteral\n```" }
+  let show = fn(p : view::View) {
+    let _ = MarkdownView(p, source~, on_link=fn(url) { seen.push(url) }, decorate=fn(runs, ink) {
+      let out : Array[text::Run] = []
+      for r in runs {
+        debug_assert(!r.text.contains("Literal"), "fenced code reached decorate")
+        if r.text == "North Harbor" {
+          out.push({ ..r, text: "North", color: ink, link: "https://example.com/north" })
+          out.push({ ..r, text: " Harbor" })
+        } else {
+          out.push({ ..r, color: ink, underline: true })
+        }
+      }
+      out
+    })
+  }
+  let t = ui::Tester::tree(markdown_view_test_screen(true, false, show), w=393.0, h=600.0, platform=1, dark=true)
+  t.frames(2)
+  let title = markdown_view_test_words(t, "Routes")
+  let head = markdown_view_test_words(t, "Port")
+  let cell = markdown_view_test_words(t, "North Harbor")
+  let code = markdown_view_test_words(t, "Literal")
+  debug_assert(title.runs[0].underline && title.words_look.balance && markdown_view_test_words(t, "Browse").runs[0].underline, "heading and paragraph")
+  debug_assert(head.runs[0].underline && head.runs[0].weight == mobile_tokens::w_semibold && head.runs[0].color == head.ink, "header weight and ink")
+  debug_assert(cell.words_look.tabular == Some(true) && cell.words_look.pretty, "table figures and wrapping")
+  debug_assert(cell.runs.length() == 2 && cell.runs[0].color == cell.ink && cell.ink != head.ink && cell.runs[1].link == "", "body ink and plain suffix")
+  debug_assert(code.runs[0].mono && !code.runs[0].underline && code.runs[0].link == "", "literal code")
+  let (x, y) = (cell.x + 8.0, cell.y + cell.h / 2.0)
+  t.tap(x, y)
+  t.frame()
+  debug_assert(seen == ["https://example.com/north"], "only the marked word")
   t.dispose()
 }

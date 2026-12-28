@@ -10,12 +10,14 @@ import "signals"
 import "view"
 
 ///| `children` in a box that opens `host`'s menu of `items` (read as it opens) by touch and hold, said `label` with a
-///| menu to it.
+///| menu to it. Tap a `MarkdownView` link inside it to follow it, or hold the link to open this menu while enabled.
 #render_thread
 pub fn ContextMenuTrigger(parent : view::View, host~ : MenuHost, items~ : () -> Array[MenuItem], label~ : () -> String, children~ : (view::View) -> Unit) -> view::View {
   parent.box(fn(v : view::View) -> Unit {
+    let show = fn(at : view::View) { host.show(at, items, long_press=true) }
+    let _ = v.lends(a_md_hold, fn() { if pressable_hold_enabled(v) { show(v) } })
     children(v)
-    pressable_hold(v, fn(at : view::View) { host.show(at, items, long_press=true) }, label~)
+    pressable_hold(v, show, label~)
     host.goes_with(v)
   })
 }

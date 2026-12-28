@@ -213,6 +213,7 @@ fn markdown_table(
   now : () -> MarkdownTableNow,
   evens : () -> Bool,
   on_link : Option[(String) -> Unit],
+  decorate : Option[(Array[text::Run], Int64) -> Array[text::Run]],
 ) -> Unit {
   let pad = mobile_tokens::md_table_pad_x
   let half = mobile_tokens::md_table_gap / 2.0
@@ -242,7 +243,7 @@ fn markdown_table(
             .shrink(view::Live::Is(0.0))
             .says(view::Live::Is(Some(view::said(view::Role::Row, label=""))))
             for c in 0..<n {
-              markdown_table_cell(r, fn() { cells()[c] }, head, evens, on_link, fn() { aligns.get()[c] }, fn() { widths.get()[c] }, (if c == 0 { pad } else { half }, if c == n - 1 { pad } else { half }))
+              markdown_table_cell(r, fn() { cells()[c] }, head, evens, on_link, decorate, fn() { aligns.get()[c] }, fn() { widths.get()[c] }, (if c == 0 { pad } else { half }, if c == n - 1 { pad } else { half }))
             }
           }
           let _ = table.box(fn(r : view::View) -> Unit { row(r, fn() { now().head }, true) })
@@ -294,6 +295,7 @@ fn markdown_table_cell(
   head : Bool,
   evens : () -> Bool,
   on_link : Option[(String) -> Unit],
+  decorate : Option[(Array[text::Run], Int64) -> Array[text::Run]],
   align : () -> invar_long::MdAlign,
   wide : () -> Double,
   pads : (Double, Double),
@@ -316,11 +318,12 @@ fn markdown_table_cell(
     }))
     .says(view::Live::By(fn() { Some(view::said(if head { view::Role::ColumnHeader } else { view::Role::Cell }, label=markdown_view_plain(spans()))) }))
     let _ = cell.box(fn(w : view::View) -> Unit {
+      let ink = if head { Ink::Secondary } else { Ink::Primary }
       let _ = md_text(w, runs=fn() {
-        let now = markdown_view_runs(spans(), head)
+        let now = markdown_view_marked(w, spans(), head, ink, decorate)
         // (no words: a line tall all the same)
         if now.length() == 0 { [text::span(" ")] } else { now }
-      }, style~, ink=if head { Ink::Secondary } else { Ink::Primary }, tabular=true, on_link?=on_link, evens=md_evens_kept(evens))
+      }, style~, ink~, tabular=true, on_link?=on_link, evens=md_evens_kept(evens))
       let _ = w
       .max_width(view::Live::By(fn() { Some(wide()) }))
       .words_centered(view::Live::By(fn() { align() is MdCenter }))
