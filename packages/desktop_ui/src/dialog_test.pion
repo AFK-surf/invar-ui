@@ -888,3 +888,46 @@ test "dialog: in a low window a long message gives way with all else but the tit
     t.dispose()
   }
 }
+
+test "dialog: while the answer is disabled neither a press nor Return answers or closes it, even past the end of the body" {
+  let off = signals::signal(false)
+  let log : Array[String] = []
+  let host = DialogHost::new()
+  let t = dialog_test_window(test_support_preset(), log, fn(p) { let _ = Dialog(p, host~) }, w=560.0, h=320.0)
+  let long = dialog_test_long(18)
+  for key in [true, false] {
+    host.show(title=fn() { "About this" }, message=fn() { long }, actions=[
+      DialogAction::new(fn() { "Go on" }, on_press=fn() { log.push("once") }, kind=.Primary, disabled=fn() { off.get() }),
+    ])
+    desktop_audit::walk_on(t, 40)
+    test_support_tab_to(t, "Go on")
+    let at = dialog_test_rect(t, "Go on")
+    let (x, y, w, h) = at
+    let press = fn() -> Unit {
+      if key { t.key(ui::key_enter) } else { t.tap(x + w / 2.0, y + h / 2.0) }
+      desktop_audit::walk_on(t, 40)
+    }
+    off.set(true)
+    desktop_audit::walk_on(t, 30)
+    debug_assert(t.focused() is Some(s) && s.disabled && s.label == "Go on", "the answer keeps the focus and reads as disabled")
+    press()
+    debug_assert(log.length() == 0 && signals::untracked(fn() { host.is_open() }), "still open")
+    let first = test_support_words(t, long).y
+    t.wheel(280.0, 160.0, 40000.0)
+    desktop_audit::walk_on(t, 50)
+    let last = test_support_words(t, long).y
+    debug_assert(last < first, "the body scrolled")
+    t.wheel(280.0, 160.0, 400.0)
+    desktop_audit::walk_on(t, 50)
+    assert_eq(test_support_words(t, long).y, last)
+    assert_eq(dialog_test_rect(t, "Go on"), at)
+    off.set(false)
+    desktop_audit::walk_on(t, 30)
+    if key { test_support_tab_to(t, "Go on") }
+    press()
+    assert_eq(log.join(" "), "once")
+    debug_assert(!signals::untracked(fn() { host.is_open() }), "closed")
+    log.clear()
+  }
+  t.dispose()
+}
