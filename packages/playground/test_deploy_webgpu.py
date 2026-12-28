@@ -102,6 +102,39 @@ def test_python_packaging_and_retention() -> None:
     print('PASS: test_python_packaging_and_retention')
 
 
+def test_keep_published() -> None:
+    """A page that stands open while the next ones are published still gets its own files, and never another's."""
+    with tempfile.TemporaryDirectory() as td:
+        repo = Path(td) / 'repo'
+        git = ['git', '-C', str(repo), '-c', 'user.name=Lin', '-c', 'user.email=lin@example.com', '-c', 'commit.gpgsign=false']
+        subprocess.run(['git', 'init', '-q', '-b', 'gh-pages', str(repo)], check=True)
+
+        def lay(site: Path, tag: int) -> None:
+            for part, name in (('.', 'host'), ('icons', 'set')):
+                own = f'{name}.{str(tag) * 12}.js'
+                (site / part).mkdir(parents=True, exist_ok=True)
+                (site / part / own).write_text(f'{name} {tag}')
+                (site / part / 'manifest.json').write_text(json.dumps({name: {'u': f'./{own}'}}))
+            (site / 'icons/index.html').write_text(f'page {tag}')
+
+        # Each is published with what the ones before it left there; the first is from before the icons' page had a manifest.
+        for tag in (1, 2, 3):
+            lay(repo, tag)
+            if tag == 1:
+                (repo / 'icons/manifest.json').unlink()
+            subprocess.run([*git, 'add', '-A'], check=True)
+            subprocess.run([*git, 'commit', '-qm', f'publish {tag}'], check=True)
+        site = Path(td) / 'site'
+        lay(site, 4)
+        deploy.keep_published(site, repo.as_uri())
+        for part, name in (('.', 'host'), ('icons', 'set')):
+            there = {p.name: p.read_text() for p in (site / part).glob(f'{name}.*.js')}
+            assert there == {f'{name}.{str(tag) * 12}.js': f'{name} {tag}' for tag in (2, 3, 4)}, there
+        assert (site / 'icons/index.html').read_text() == 'page 4'
+        assert '444444444444' in (site / 'icons/manifest.json').read_text()
+    print('PASS: test_keep_published')
+
+
 def test_boot_js_edge_cases() -> None:
     node = shutil.which('node')
     assert node, 'node required'
@@ -928,4 +961,5 @@ const desktopNoGpu = { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_
 
 if __name__ == '__main__':
     test_python_packaging_and_retention()
+    test_keep_published()
     test_boot_js_edge_cases()

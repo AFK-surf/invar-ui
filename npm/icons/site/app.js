@@ -6,12 +6,12 @@ import { axes, code, mannerOf, plain, presets, solid, views } from "./views.js";
 
 const $ = (id) => document.getElementById(id);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-/** What the script `name`.js brings; it is asked for the first time somebody wants it. */
+/** What the script `name` of `FILES` brings; it is asked for the first time somebody wants it. */
 const brought = (name) =>
   new Promise((done, fail) => {
     const there = () => done(self.sent[name]);
     if (self.sent?.[name]) return there();
-    const file = document.querySelector(`script[src^="${name}.js"]`) ?? document.head.appendChild(Object.assign(document.createElement("script"), { src: `${name}.js${FILES[name]}` }));
+    const file = document.querySelector(`script[src="${FILES[name]}"]`) ?? document.head.appendChild(Object.assign(document.createElement("script"), { src: FILES[name] }));
     if (file.failed) return fail();
     file.addEventListener("load", there);
     file.addEventListener("error", () => ((file.failed = true), fail()));
@@ -147,9 +147,8 @@ const page = {
   },
   /** `f` as the language changes. (What is marked `data-t` changes by itself.) */
   onLang: (f) => langs.push(f),
-  /** (An engine and drawings of two versions number the icons apart: then all stand still, for each would turn into another.)
-   *  The engine's own motion, once it is there: `(name, size, look) -> svg` that moves by itself, "" for one that stands still. */
-  motion: () => (page.engine ??= Promise.all([bytesOf("acts").then((r) => r.arrayBuffer()), whole]).then(async ([wasm, { index, blob, numbers }]) => (self.sent.numbers === numbers ? warm(await motionOf(wasm, index, blob)) : () => "")).catch(() => () => "")),
+  /** The engine's own motion, once it is there: `(name, size, look) -> svg` that moves by itself, "" for one that stands still. */
+  motion: () => (page.engine ??= Promise.all([bytesOf("acts").then((r) => r.arrayBuffer()), whole]).then(async ([wasm, { index, blob }]) => warm(await motionOf(wasm, index, blob))).catch(() => () => "")),
   /** Plays the icon in `at` once: what stands in `at` is drawn anew; one that has no motion only if it is to be there `still`. */
   async play(at, name, size, look = plain, still = false) {
     if (at.until > performance.now()) return;

@@ -187,7 +187,8 @@ These four icons remain upright even when the selected style leans.
 
 `npm run site` builds the [page that shows the set](https://afk-surf.github.io/invar-ui/icons/) into `site/dist`, to be served from anywhere, a folder on disk
 included. `index.html` is the first screen, whole in itself; the script, the drawings (`set.js`) and the engine
-(`acts.js`) come after it, each as it is wanted. Each part of the page is one file in `site/parts`, drawn at build and
+(`acts.js`) come after it, each as it is wanted. All but `index.html` and the picture that links show are named by what is in them (`set.0123456789ab.js`), so that a
+page asks for its own version of each and never gets another's; `manifest.json` lists them. Each part of the page is one file in `site/parts`, drawn at build and
 brought to life as it comes near; `site/ui.js` holds its controls, after those of `desktop_ui`. `site/words` holds what the page says in each other language:
 the build stops where one lacks a sentence. Still icons are drawn by
 this package. The page is set in Suisse Intl, which is licensed and not ours to hand on: no file of it is in this repository

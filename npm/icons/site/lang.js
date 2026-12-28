@@ -4,7 +4,7 @@
 {
   const doc = document.documentElement;
   const first = FIRST; // { ja: { "Icons": "アイコン" } }
-  const files = FILES; // { ja: "ja.js?v=0123456789" }
+  const files = FILES; // { ja: "ja.0123456789ab.js" }
   const sorts = [["data-t", "textContent"], ["data-t-label", "ariaLabel"], ["data-t-hold", "placeholder"]];
   const table = (to) => self.sent?.[to]?.ui ?? first[to];
   let now = "en";

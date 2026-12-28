@@ -1,8 +1,11 @@
 // Builds the page of the set: `npm run site` writes site/dist. index.html is the first screen, whole in itself, and the words
 // of the rest; it asks for rest.css and the faces, app.js, the drawings (set.js), the engine (acts.js) once
-// something is to move, and GSAP (gsap.js) near the part that follows the scroll.
+// something is to move, and GSAP (gsap.js) near the part that follows the scroll. Every file but index.html is named by what is
+// in it (`named`), and asked for by that name alone: a page that has stood open while the next one was published gets its own
+// files or none, never those of the other.
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { parse } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { build, transform } from "esbuild";
 import { drawingsOf } from "./drawings.mjs";
@@ -48,7 +51,6 @@ const packed = {
   filled: icons.map((icon) => (icon.filled ? [recordOf(icon.filled), +icon.filled.solid] : 0)),
   index,
   blob,
-  numbers,
 };
 const acts = read("motion.wasm.gz");
 const motion = await motionOf(gunzipSync(acts), index, blob);
@@ -61,6 +63,16 @@ const facts = {
   covers: catalog.iconCovers, sizes: set.groups.map((_, g) => catalog.iconGroupOf.filter((own) => own === g).length),
 };
 
+/** What is served beside the page. `named` keeps `bytes` and says the name they are asked for by. */
+const files = {};
+const hashOf = (bytes) => createHash("sha256").update(bytes).digest("hex").slice(0, 12);
+function named(name, bytes) {
+  const { name: stem, ext } = parse(name);
+  const own = `${stem}.${hashOf(bytes)}${ext}`;
+  files[own] = bytes;
+  return own;
+}
+
 const face = (family, src, weight) => `@font-face{font-family:"${family}";font-weight:${weight};font-display:swap;src:url(${src})}`;
 const small = async (css) => (await transform(css, { loader: "css", minify: true, charset: "utf8" })).code.trim();
 const css = (id) => read(`parts/${id}.css`).toString();
@@ -72,7 +84,7 @@ const style = await small([
   ...sheets.map(([first]) => first), css("hero"),
 ].join("\n"));
 const rest = await small([
-  face("Geist Mono", "mono.woff2", "100 900"),
+  face("Geist Mono", named("mono.woff2", read(faces + "geistmono.woff2", packages)), "100 900"),
   ...sheets.map(([, after]) => after),
   ...Object.keys(sections).filter((id) => id !== "hero").map(css),
 ].join("\n"));
@@ -121,7 +133,7 @@ for (const [to, ui] of Object.entries(uiOf)) {
   const [lost, idle] = [[...says].filter((en) => !(en in ui)), Object.keys(ui).filter((en) => !says.has(en))];
   if (lost.length || idle.length) throw new Error(`words/${to}.js: not there: ${JSON.stringify(lost)}; not said by the page: ${JSON.stringify(idle)}`);
 }
-const spokenFiles = Object.fromEntries(Object.entries(tongues).map(([to, { ready, dict }]) => [`${to}.js`, `(self.sent??={})["${to}"]=${JSON.stringify({ ui: uiOf[to], ready, dict })}`]));
+const spokenFiles = Object.fromEntries(Object.entries(tongues).map(([to, { ready, dict }]) => [to, named(`${to}.js`, `(self.sent??={})["${to}"]=${JSON.stringify({ ui: uiOf[to], ready, dict })}`)]));
 // (what the first screen says comes with it, in each language)
 const early = page.slice(page.indexOf("<body>"), page.indexOf("/*lang*/"));
 const soon = [...says].filter((en) => early.includes(`>${en}<`) || early.includes(`"${en}"`));
@@ -134,13 +146,11 @@ const few = [...new Set([...page.matchAll(/data-i="([^"]+)"/g)].map(([, name]) =
 });
 // (as scripts, which load from anywhere, a folder on disk included)
 const sent = (name, bytes) => `(self.sent??={}).${name}="${base64(bytes)}"`;
-const setFile = sent("set", gzipSync(JSON.stringify(packed), { level: 9 }));
-const actsFile = `${sent("acts", acts)};self.sent.numbers="${numbers}"`;
-// (each file is asked for by what is in it, so that none is kept from the version before)
-const version = (text) => `?v=${createHash("sha256").update(text).digest("hex").slice(0, 10)}`;
-const gsapFile = (await build({ entryPoints: [new URL("gsap.js", here).pathname], bundle: true, format: "iife", target: "es2022", charset: "utf8", minify: true, legalComments: "eof", write: false })).outputFiles[0].text;
+const setFile = named("set.js", sent("set", gzipSync(JSON.stringify(packed), { level: 9 })));
+const actsFile = named("acts.js", sent("acts", acts));
+const gsapFile = named("gsap.js", (await build({ entryPoints: [new URL("gsap.js", here).pathname], bundle: true, format: "iife", target: "es2022", charset: "utf8", minify: true, legalComments: "eof", write: false })).outputFiles[0].text);
 // (what the first screen shows after its first icon)
-const turnsFile = `(self.sent??={}).turns=${JSON.stringify(Object.fromEntries(turns.slice(1).map((name) => [name, motion(name, 48, plain)])))}`;
+const turnsFile = named("turns.js", `(self.sent??={}).turns=${JSON.stringify(Object.fromEntries(turns.slice(1).map((name) => [name, motion(name, 48, plain)])))}`);
 const script = await build({
   entryPoints: [new URL("app.js", here).pathname],
   bundle: true,
@@ -149,7 +159,7 @@ const script = await build({
   charset: "utf8",
   minify: true,
   write: false,
-  define: { FEW: JSON.stringify(few), READY: JSON.stringify({ [turns[0]]: motion(turns[0], 48, plain) }), FILES: JSON.stringify({ set: version(setFile), acts: version(actsFile), gsap: version(gsapFile), turns: version(turnsFile) }) },
+  define: { FEW: JSON.stringify(few), READY: JSON.stringify({ [turns[0]]: motion(turns[0], 48, plain) }), FILES: JSON.stringify({ set: setFile, acts: actsFile, gsap: gsapFile, turns: turnsFile }) },
 });
 
 const lang = await transform(read("lang.js").toString(), {
@@ -157,25 +167,17 @@ const lang = await transform(read("lang.js").toString(), {
   charset: "utf8",
   define: {
     FIRST: JSON.stringify(Object.fromEntries(Object.entries(uiOf).map(([to, ui]) => [to, Object.fromEntries(soon.map((en) => [en, ui[en]]))]))),
-    FILES: JSON.stringify(Object.fromEntries(Object.keys(tongues).map((to) => [to, `${to}.js${version(spokenFiles[`${to}.js`])}`]))),
+    FILES: JSON.stringify(spokenFiles),
   },
 });
 page = page.replace("/*lang*/", () => lang.code);
-const app = `(async()=>{${script.outputFiles[0].text}})()`;
-const picture = read("og.png"); // (what a link to the page is shown with: og.mjs)
-for (const [name, text] of [["app.js", app], ["rest.css", rest], ["https://afk-surf.github.io/invar-ui/icons/og.png", picture]]) page = page.replace(`="${name}"`, () => `="${name}${version(text)}"`);
-const files = {
-  "index.html": page,
-  "rest.css": rest,
-  "app.js": app,
-  "set.js": setFile,
-  "acts.js": actsFile,
-  "gsap.js": gsapFile,
-  "turns.js": turnsFile,
-  ...spokenFiles,
-  "og.png": picture,
-  "mono.woff2": read(faces + "geistmono.woff2", packages),
-};
+for (const [name, text] of [["app.js", `(async()=>{${script.outputFiles[0].text}})()`], ["rest.css", rest]]) page = page.replace(`="${name}"`, () => `="${named(name, text)}"`);
+// (what a link to the page is shown with, by og.mjs: other sites keep its address, so the name stays and the query says it is new)
+const picture = read("og.png");
+page = page.replace('/og.png"', () => `/og.png?v=${hashOf(picture)}"`);
+// (what this version of the page is made of, for the next to be published beside it: deploy.py --keep-published)
+const manifest = JSON.stringify(Object.fromEntries(Object.keys(files).map((own) => [own, { u: `./${own}` }])));
+Object.assign(files, { "index.html": page, "og.png": picture, "manifest.json": manifest });
 rmSync(new URL("dist/", here), { recursive: true, force: true });
 mkdirSync(new URL("dist/", here));
 for (const [name, text] of Object.entries(files)) writeFileSync(new URL(`dist/${name}`, here), text);

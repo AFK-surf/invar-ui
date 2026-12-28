@@ -13,9 +13,10 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 
 COMPRESSIBLE = {'.wasm', '.js', '.mjs', '.html', '.css', '.svg', '.json', '.delta'}
-HASHED_ASSET_RE = re.compile(r'\.[0-9a-f]{12}\.(?:wasm|js|mjs|woff2)(?:\.gz|\.gzb|\.br)?$')
+HASHED_ASSET_RE = re.compile(r'\.[0-9a-f]{12}\.(?:wasm|js|mjs|css|woff2)(?:\.gz|\.gzb|\.br)?$')
 DELTA_ASSET_RE = re.compile(r'^[0-9a-f]{12}-[0-9a-f]{12}\.delta(?:\.gz|\.gzb|\.br)?$')
 RETAIN_PREV_RELEASES = 2
 EXPECTED = {
@@ -1290,12 +1291,35 @@ def retain_previous_hashed_assets(root: Path, current_dir: Path) -> None:
         candidates.append((mtime, p))
     candidates.sort(key=lambda item: item[0], reverse=True)
     for _, prev_dir in candidates[:RETAIN_PREV_RELEASES]:
-        # Only what that release itself served (its manifest), never what it kept of the ones before it: the kept
-        # set never grows past two releases' own assets.
-        for rel in own_assets(prev_dir):
-            src = prev_dir / rel
-            if src.is_file():
-                link_or_copy(src, current_dir / rel)
+        keep_own_assets(prev_dir, current_dir)
+
+
+def keep_own_assets(prev_dir: Path, current_dir: Path) -> None:
+    """Only what that release itself served (its manifest), never what it kept of the ones before it: the kept set never
+    grows past two releases' own assets."""
+    for rel in own_assets(prev_dir):
+        src = prev_dir / rel
+        if src.is_file():
+            link_or_copy(src, current_dir / rel)
+
+
+def keep_published(site: Path, url: str, branch: str = 'gh-pages') -> None:
+    """Puts the hashed assets of the last releases published on `branch` beside those of `site`, which takes their place:
+    a page that stands open asks for some of its own only once they are wanted. The icons' page has a manifest of its own."""
+    with tempfile.TemporaryDirectory() as tmp:
+        git = ['git', '--git-dir', f'{tmp}/git']
+        subprocess.run(['git', 'clone', '-q', '--bare', '--single-branch', '--branch', branch,
+                        '--depth', str(RETAIN_PREV_RELEASES), url, f'{tmp}/git'], check=True)
+        commits = subprocess.run([*git, 'rev-list', '--first-parent', '-n', str(RETAIN_PREV_RELEASES), branch],
+                                 check=True, capture_output=True, text=True).stdout.split()
+        for commit in commits:
+            was = Path(tmp) / commit
+            was.mkdir()
+            subprocess.run([*git, 'archive', '-o', f'{was}.tar', commit], check=True)
+            subprocess.run(['tar', '-xf', f'{was}.tar', '-C', str(was)], check=True)
+            for part in ('.', 'icons'):
+                keep_own_assets(was / part, site / part)
+    print('kept beside it, of', *(c[:12] for c in commits))
 
 
 def own_assets(release_dir: Path) -> list[str]:
@@ -1355,6 +1379,10 @@ def main() -> None:
     if len(args) == 2 and args[0] == '--register-base':
         sha = register_wasm_base(root, Path(args[1]))
         print('registered base:', sha[:12])
+        return
+
+    if len(args) == 3 and args[0] == '--keep-published':
+        keep_published(Path(args[1]), args[2])
         return
 
     if len(args) == 2 and args[0] == '--shell':
