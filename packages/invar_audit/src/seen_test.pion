@@ -1,5 +1,34 @@
+import "text"
 import "ui"
 import "view"
+
+test "seen: the one-line height limits follow each node's text size" {
+  // At 25pt the limits are 43.75pt and 47.5pt. At 13pt both are below 40pt.
+  let t = ui::Tester::tree(w=320.0, h=240.0, fn(root : view::View) {
+    let look = view::WordsLook::of(13.0, line=20.0, wrap=false)
+    for pair in [(false, 40.0), (false, 45.0), (true, 40.0)] {
+      let _ = root.box(words_as_said=pair.0, fn(v : view::View) {
+        let runs = fn() { [text::span("North "), text::span("South", weight=600)] }
+        let _ = v.fixed(240.0, pair.1).words_runs(view::Live::By(runs), look~)
+      })
+    }
+    let _ = root.box(fn(v : view::View) {
+      let _ = v.fixed(240.0, 60.0).words("North", look~, one_line=true)
+    })
+  })
+  t.set_font_scale(2.0)
+  let _ = t.frame()
+  guard ui::view_tree() is Some(tree) else { abort("missing view tree") }
+  let limits : Array[(Bool, Bool)] = []
+  for d in t.drawn() {
+    if d.words != "" || !d.runs.is_empty() {
+      limits.push((align_one_line(tree, d), align_one_line(tree, d, limit=1.9)))
+    }
+  }
+  debug_assert(limits == [(true, true), (false, true), (false, false), (true, true)])
+  t.set_font_scale(1.0)
+  t.dispose()
+}
 
 test "seen: an avatar's initials in the middle of its disc are clear of its round; letters that crowd it are said" {
   for case in [("MO", 24.0, true), ("MO", 28.0, false)] {

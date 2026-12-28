@@ -151,11 +151,6 @@ fn align_is_content(d : view::Drawn) -> Bool {
   marks && d.w <= 44.0 && d.h <= 44.0
 }
 
-///| Whether `d`'s words stand on one line.
-fn align_one_line(d : view::Drawn) -> Bool {
-  d.words.length() == 0 || d.h <= d.words_look.size * 1.75
-}
-
 ///| A number to a tenth, to say it.
 fn align_tenth(v : Double) -> Double {
   (v * 10.0).round() / 10.0
@@ -462,7 +457,7 @@ fn middle_faults(tree : view::Tree, drawn : Array[view::Drawn], grounds : Array[
       n = n + 1
       if d.words.length() > 0 {
         words = true
-        if !align_one_line(d) {
+        if !invar_audit::align_one_line(tree, d) {
           many_lines = true
         }
         if d.ellipsis_past {
