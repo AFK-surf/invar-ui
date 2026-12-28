@@ -7,7 +7,7 @@
 | a yes, before something is lost for good | `ConfirmationDialog` | its answer; its ×, a press beside it and Back mean no |
 | one word asked for; what has to be answered | `Alert` | an answer; Back is its "Cancel" (`style=.AlertCancel`) |
 | a few words or controls beside what they are for | `Popover` | a press beside it, Back |
-| what was done, with Undo | `ToastOverlay` | its time, a push upwards |
+| what was done, with Undo | `ToastOverlay` | its time, a push toward its edge |
 
 What one goes into and comes back from is none of these: a page on the stack (`guide pages`).
 

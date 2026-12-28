@@ -113,7 +113,7 @@ pub fn SectionList(
     // (how tall `head` and a row of names are, as laid out)
     let head_h = signals::signal(0.0)
     let names_h = signals::signal(0.0)
-    let lead = fn() { if names == Top { names_h.get() } else { 0.0 } }
+    let lead = fn() { if names == SectionNames::Top { names_h.get() } else { 0.0 } }
     // (the name pressed, whose part goes up or as far as the list lets it, and where the list came to rest for it)
     let pressed : signals::Ref[Option[Int]] = ui::ref_new(None)
     let landed : signals::Ref[Option[Double]] = ui::ref_new(None)

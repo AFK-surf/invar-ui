@@ -5,14 +5,27 @@ import "ui"
 import "view"
 
 ///| A phone (`59pt` status bar, `34pt` home indicator) of `dark` and `android` holding a toast layer for `host`.
-fn toast_phone(host : ToastHost, w~ : Double = 393.0, dark~ : Bool = false, android~ : Bool = false) -> ui::Tester {
+fn toast_phone(
+  host : ToastHost,
+  w~ : Double = 393.0,
+  dark~ : Bool = false,
+  android~ : Bool = false,
+  place~ : ToastPlace = ToastPlace::Top,
+  safe_bottom~ : Double = 34.0,
+  foot_inset~ : () -> Double = fn() { 0.0 },
+  end_inset~ : () -> Double = fn() { 0.0 },
+  rtl~ : Bool = false,
+) -> ui::Tester {
   ui::Tester::tree(fn(root : view::View) {
     let _ = root.box(fn(p : view::View) -> Unit {
       mobile_tokens::provide_theme(p, fn() { dark })
       mobile_tokens::provide_platform(p, if android { mobile_tokens::MobilePlatform::Android } else { mobile_tokens::MobilePlatform::Ios })
-      mobile_tokens::provide_safe_area(p, 59.0, 34.0)
+      mobile_tokens::provide_safe_area(p, 59.0, safe_bottom)
+      if rtl {
+        let _ = p.dir(view::Live::Is(Some(view::Direction::Rtl)))
+      }
       let _ = p.fill().ground(view::Live::By(fn() { mobile_tokens::theme(p).canvas }))
-      let _ = ToastOverlay(p, host=host)
+      let _ = ToastOverlay(p, host=host, place~, foot_inset~, end_inset~)
     })
   }, w=w, h=852.0, platform=if android { 2 } else { 1 }, dark=dark)
 }
@@ -780,4 +793,146 @@ test "toast: in a phone's frame on a wide page it keeps to the frame, cut to it,
     mobile_audit::assert_idle_quiet(t, label="a toast whose frame went")
     t.dispose()
   }
+}
+
+test "toast foot: stands over foot_of with and without safe_bottom, honours foot_inset and reading-direction end_inset, native in light and dark" {
+  // (iOS with 34pt home indicator -> foot_of = 28pt; no safe area -> foot_of = 16pt; Android 3-button 48dp -> foot_of = 48dp)
+  for case in [(34.0, false, 28.0), (0.0, false, 16.0), (48.0, true, 48.0)] {
+    let (sb, android, want_foot) = case
+    let host = ToastHost::new()
+    let t = toast_phone(host, place=ToastPlace::Foot, safe_bottom=sb, android=android)
+    host.show(ToastKind::Success, fn() { "Saved" })
+    mobile_audit::walk_on(t, 60)
+    let (x, y, w, h) = toast_test_capsule(t)
+    debug_assert(toast_test_near(y + h, 852.0 - want_foot), "foot at safe_bottom \{sb} android \{android}: bottom \{y + h}, want \{852.0 - want_foot}")
+    debug_assert(toast_test_near(x + w / 2.0, 393.0 / 2.0), "centred at foot: \{x} \{w}")
+    debug_assert(toast_test_near(h, 48.0), "48 tall at foot: \{h}")
+    mobile_audit::assert_mobile_native(t, label="foot sb \{sb} android \{android}", android=android)
+    t.dispose()
+  }
+  // (foot_inset and end_inset: clears a bottom-right FAB in LTR and bottom-left in RTL, wraps cleanly at 320pt, light and dark)
+  let fab_clear = mobile_tokens::fab_d + mobile_tokens::sp_12
+  for case in [(393.0, false, false), (320.0, false, true), (393.0, true, false)] {
+    let (sw, rtl, dark) = case
+    let host = ToastHost::new()
+    let extra_foot = signals::signal(24.0)
+    let t = toast_phone(host, w=sw, dark=dark, place=ToastPlace::Foot, foot_inset=fn() { extra_foot.get() }, end_inset=fn() { fab_clear }, rtl=rtl)
+    host.show(ToastKind::Note, fn() { "Archived the selected items from your reading list" }, action=(fn() { "Undo" }, fn() { () }))
+    mobile_audit::walk_on(t, 60)
+    let (x, y, w, h) = toast_test_capsule(t)
+    debug_assert(toast_test_near(y + h, 852.0 - 28.0 - 24.0), "foot_inset applied at w=\{sw}: \{y + h}")
+    if rtl {
+      debug_assert(x >= 16.0 + fab_clear - 0.51, "RTL end_inset clears left at w=\{sw}: x=\{x}")
+      debug_assert(x + w <= sw - 15.99, "RTL start margin at w=\{sw}: \{x + w}")
+    } else {
+      debug_assert(x >= 15.99, "LTR start margin at w=\{sw}: x=\{x}")
+      debug_assert(x + w <= sw - 16.0 - fab_clear + 0.51, "LTR end_inset clears right FAB at w=\{sw}: \{x + w} vs \{sw - 16.0 - fab_clear}")
+    }
+    mobile_audit::assert_mobile_native(t, label="foot inset w=\{sw} rtl=\{rtl} dark=\{dark}")
+    // (reactive foot_inset update animates the standing toast smoothly on the compositor)
+    extra_foot.set(56.0)
+    mobile_audit::walk_on(t, 60)
+    let (_, y2, _, h2) = toast_test_capsule(t)
+    debug_assert(toast_test_near(y2 + h2, 852.0 - 28.0 - 56.0), "reactive foot_inset: \{y2 + h2}")
+    t.dispose()
+  }
+}
+
+test "toast foot: rises from below, exits downward, drag down dismisses and drag up rubber-bands, action stays 5s and on_gone fires once" {
+  let host = ToastHost::new()
+  let t = toast_phone(host, place=ToastPlace::Foot)
+  let _ = t.frames(2, ms=16.0)
+  mobile_audit::assert_idle_quiet(t, label="foot before any")
+  let gone = ui::ref_new(0)
+  let seen = mobile_audit::assert_host_driven_motion(
+    t,
+    act=fn() { host.show(ToastKind::Success, fn() { "Saved" }, on_gone=fn() { gone.v = gone.v + 1 }) },
+    probe=fn() { toast_test_capsule(t).1 },
+    ms=600.0,
+    min_travel=40.0,
+    label="foot rise in",
+  )
+  for i = 2; i < seen.length(); i = i + 1 {
+    debug_assert(seen[i] <= seen[i - 1] + 0.01, "it only rises: \{seen[i - 1]} then \{seen[i]}")
+  }
+  let (x, y, w, h) = toast_test_capsule(t)
+  debug_assert(toast_test_near(y + h, 852.0 - 28.0), "lands over foot_of: \{y + h}")
+  mobile_audit::assert_idle_quiet(t, label="foot up")
+  let cx = x + w / 2.0
+  let cy = y + h / 2.0
+  // (drag up: rubber band upward, springs home)
+  t.touch(0, cx, cy)
+  t.touch(1, cx, cy - 10.0)
+  t.touch(1, cx, cy - 40.0)
+  let _ = t.frame(ms=16.0)
+  let pulled_up = y - toast_test_capsule(t).1
+  debug_assert(pulled_up > 2.0 && pulled_up < 30.0, "up at foot is a rubber band: \{pulled_up}")
+  t.touch(2, cx, cy - 40.0)
+  mobile_audit::walk_on(t, 40)
+  debug_assert(host.is_up() && toast_test_near(toast_test_capsule(t).1, y), "springs home after upward pull")
+  // (drag down 1:1, under 16pt springs home)
+  t.touch(0, cx, cy)
+  t.touch(1, cx, cy + 4.0)
+  t.touch(1, cx, cy + 10.0)
+  let _ = t.frame(ms=16.0)
+  let y_held = toast_test_capsule(t).1
+  t.touch(1, cx, cy + 12.0)
+  let _ = t.frame(ms=16.0)
+  debug_assert(toast_test_near(toast_test_capsule(t).1 - y_held, 2.0, tol=0.05), "1:1 downward: 2pt more down moves 2pt")
+  t.touch(2, cx, cy + 12.0)
+  mobile_audit::walk_on(t, 40)
+  debug_assert(host.is_up() && toast_test_near(toast_test_capsule(t).1, y), "under 16pt downward springs home")
+  // (drag down past 16pt: dismisses and fires on_gone once)
+  t.touch(0, cx, cy)
+  t.touch(1, cx, cy + 10.0)
+  t.touch(1, cx, cy + 24.0)
+  mobile_audit::walk_on(t, 20)
+  t.touch(2, cx, cy + 24.0)
+  debug_assert(!host.is_up() && gone.v == 1, "past 16pt downward goes and fires on_gone once: \{gone.v}")
+  mobile_audit::walk_on(t, 60)
+  debug_assert(t.all(view::Role::Status).length() == 0, "gone after downward dismiss")
+  mobile_audit::assert_idle_quiet(t, label="foot swiped away")
+  // (with action: stays 5s toast_act_ms, and reduced motion fades in place)
+  let act_gone = ui::ref_new(0)
+  host.show(ToastKind::Success, fn() { "Moved" }, action=(fn() { "Undo" }, fn() { () }), on_gone=fn() { act_gone.v = act_gone.v + 1 })
+  let _ = t.frames(((mobile_tokens::toast_act_ms - 200.0) / 16.0).to_int(), ms=16.0)
+  debug_assert(host.is_up() && act_gone.v == 0, "foot action toast stays 5s")
+  mobile_audit::walk_on(t, 40)
+  debug_assert(!host.is_up() && act_gone.v == 1, "foot action toast gone after 5s and on_gone fired once")
+  t.set_reduce_motion(true)
+  host.show(ToastKind::Note, fn() { "At once" })
+  let _ = t.frame(ms=16.0)
+  let (_, yr, _, hr) = toast_test_capsule(t)
+  debug_assert(toast_test_near(yr + hr, 852.0 - 28.0), "foot reduced motion: in place at once")
+  mobile_audit::walk_on(t, 20)
+  mobile_audit::assert_idle_quiet(t, label="foot reduced")
+  t.dispose()
+}
+
+test "toast foot: rising, replacing and going lay nothing out after the frame that makes them" {
+  let host = ToastHost::new()
+  let t = toast_phone(host, place=ToastPlace::Foot)
+  let _ = t.frame(ms=16.0)
+  let _ = mobile_audit::assert_motion_composited(t, during=fn() { host.show(ToastKind::Success, fn() { "Saved" }) }, frames=60, label="foot toast in")
+  let _ = mobile_audit::assert_motion_composited(t, during=fn() { host.show(ToastKind::Failure, fn() { "Not sent" }, detail=fn() { "Try again later" }) }, frames=60, label="foot toast replaced")
+  let _ = mobile_audit::assert_motion_composited(t, during=fn() { host.hide() }, frames=60, label="foot toast away")
+  debug_assert(t.all(view::Role::Status).length() == 0, "foot gone")
+  t.dispose()
+}
+
+test "toast foot: extreme end_inset at 320pt keeps Undo inside capsule and extreme foot_inset stays below top safe area" {
+  let host = ToastHost::new()
+  let t = toast_phone(host, w=320.0, place=ToastPlace::Foot, foot_inset=fn() { 2000.0 }, end_inset=fn() { 220.0 })
+  let _ = t.frames(2, ms=16.0)
+  host.show(ToastKind::Note, fn() { "Archived 3 items" }, action=(fn() { "Undo" }, fn() { () }))
+  mobile_audit::walk_on(t, 60)
+  let (x, y, w, h) = toast_test_capsule(t)
+  debug_assert(w >= mobile_tokens::toast_min_room - 0.51, "clamped end_inset preserves min room: \{w}")
+  debug_assert(x >= 15.99 && x + w <= 320.0 - 15.99, "capsule stays inside 320pt screen: \{x}..\{x + w}")
+  let undo = t.all(view::Role::Button, label="Undo")[0].rect
+  debug_assert(undo.0 >= x - 0.01 && undo.0 + undo.2 <= x + w + 0.01, "Undo stays inside capsule: \{undo.0}..\{undo.0 + undo.2} vs \{x}..\{x + w}")
+  debug_assert(y >= 59.0 + 16.0 - 0.51, "extreme foot_inset never pushes above top safe area: y=\{y}, h=\{h}")
+  mobile_audit::assert_mobile_native(t, label="foot extreme insets")
+  mobile_audit::assert_idle_quiet(t, label="foot extreme insets rest")
+  t.dispose()
 }
