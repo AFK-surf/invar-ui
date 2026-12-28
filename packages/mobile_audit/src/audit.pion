@@ -88,8 +88,13 @@ pub fn mobile_native_faults(t : ui::Tester, allow_glass~ : Bool = false, android
     }
   }
   // (4) nothing read under 12pt as it is drawn, whatever size of words the reader asked for
-  let scale = signals::untracked(fn() { mobile_tokens::type_scale() })
+  let fallback_scale = signals::untracked(fn() { mobile_tokens::type_scale() })
+  let tree_opt = ui::view_tree()
   for d in drawn {
+    let scale = match tree_opt {
+      Some(tree) => tree.words_scale_of(d.id)
+      None => fallback_scale
+    }
     let size = ui::sp_at(scale, d.words_look.size)
     if d.words.length() > 0 && d.alpha > 0.01 && size < mobile_tokens::t_min - 0.01 {
       out.push("small words: \"\{d.words}\" at \{size}pt, under \{mobile_tokens::t_min}pt")

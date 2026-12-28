@@ -26,8 +26,7 @@ pub fn app_look(dark : Bool) -> mobile_tokens::MobilePreset {
 - **Light and dark** are the person's to choose, with "System" first, as on the starter's Settings page.
 - **One part in another look**, a dark card on a light page: `mobile_tokens::provide_look(v, fn(look) { look.inverted() })`, before `v` holds anything.
 - **Another language**: `mobile_ui::provide_words(root, fn() { mobile_ui::Words::zh() })` for what the library says by itself; it starts with English. It is laid out from left to right only.
-- **Larger words.** Android and a browser say how large the person wants them, and every component grows with them. An iPhone does not say it yet: put it among the settings, `ui::set_font_scale(Some(1.3))`.
-  In what you lay out yourself nothing that holds words has a height (`min_h`, not `h`), and things side by side may break (`wrap_on`). To look at it, `ui::set_font_scale(Some(1.6))` first in `app_root`.
+- **Larger words.** Three tiers: `Content` (uncapped to AX5 `3.12×`), `Overlay` (popovers, menus, alerts, inputs: `1.6×`), and `Chrome` (bars, buttons, chips, badges, tags, steppers, sheet heads: `1.25×`). At `1.6×+` on touch, holding `Button`, `IconButton`, or `TabBar` opens the Large Content Viewer HUD (`mobile_ui::attach_large_content_viewer` for custom controls). Preview with `ui::set_font_scale(Some(3.12))`.
 - **On its side.** A phone's app stays upright; `hostapi::set_turnable(true)` lets it turn as it is held, for a film or a plan. A tablet turns by itself.
 - **iPhone and Android** have one look and one code. What has to differ does so by itself: Back, the bars, the keyboard, the least a finger needs. Neither is named in the app's words, and what
   only one of them has is asked for: `mobile_tokens::platform(v) == .Android`.

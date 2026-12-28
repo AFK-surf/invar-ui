@@ -329,10 +329,45 @@ fn words_line_at(style : mobile_tokens::TextStyle, size : Double, room~ : Double
   (style.line() + room) * (size / style.size())
 }
 
+///| Effective Dynamic Type scale for a `Chrome`-capped control queried from an arbitrary (possibly uncapped) view `v`.
+fn chrome_scale_of(v : view::View) -> Double {
+  v.words_scale().min(mobile_tokens::scale_cap_chrome)
+}
+
+///| Effective Dynamic Type scale for a `Chrome`-capped control when `v` may be omitted.
+fn chrome_scale_maybe(v : Option[view::View]) -> Double {
+  match v {
+    Some(node) => chrome_scale_of(node)
+    None => mobile_tokens::type_scale().min(mobile_tokens::scale_cap_chrome)
+  }
+}
+
+///| Drawn font size of `style` at subtree scale `here` under a `Chrome`-capped scale `scale`.
+fn chrome_size_at(style : mobile_tokens::TextStyle, here : Double, scale : Double) -> Double {
+  let sz = style.size() * here
+  let told = if ui::sp_at(scale, sz) < mobile_tokens::t_min { mobile_tokens::type_told(mobile_tokens::t_min, scale) } else { sz }
+  ui::sp_at(scale, told)
+}
+
+///| Drawn line height of `style` at subtree scale `here` under a `Chrome`-capped scale `scale`.
+fn chrome_line_at(style : mobile_tokens::TextStyle, here : Double, scale : Double) -> Double {
+  style.line() * (chrome_size_at(style, here, scale) / style.size())
+}
+
+///| Drawn font size of `style` inside a `Chrome`-capped control when queried from view `v`.
+fn chrome_size_of(v : view::View, style : mobile_tokens::TextStyle) -> Double {
+  chrome_size_at(style, mobile_tokens::type_scale_here(v), chrome_scale_of(v))
+}
+
+///| Drawn line height of `style` inside a `Chrome`-capped control when queried from view `v`.
+fn chrome_line_of(v : view::View, style : mobile_tokens::TextStyle) -> Double {
+  chrome_line_at(style, mobile_tokens::type_scale_here(v), chrome_scale_of(v))
+}
+
 ///| The size and line a label, a passage or a field in `v` is told (followed), before the host grows the two together.
 ///| When `scaled_font_size` holds the words at `t_min`, their line keeps the same proportion there too.
 fn words_told(v : view::View, style : mobile_tokens::TextStyle, room~ : Double = 0.0) -> (Double, Double) {
-  let size = mobile_tokens::scaled_font_size(style, mobile_tokens::type_scale_here(v))
+  let size = mobile_tokens::scaled_font_size_of(v, style)
   (size, words_line_at(style, size, room~))
 }
 
@@ -373,7 +408,7 @@ fn words_grown(v : view::View, style : mobile_tokens::TextStyle) -> Double {
 ///| wide its longest line, how tall they are (points as drawn; followed).
 fn words_wrapped(v : view::View, s : String, style : mobile_tokens::TextStyle, weight : Int, within : Double, max_lines~ : Int = 0, centered~ : Bool = false) -> (Double, Double) {
   let look = label_look(style, words_told(v, style), weight, label_tracking(v, style), wrap=true, max_lines~, centered~)
-  ui::host_words_measure(s, look, within, mobile_tokens::type_scale())
+  ui::host_words_measure(s, look, within, v.words_scale())
 }
 
 ///| How wide `s` is on one line in `v`, drawn `size` large (points as drawn) at `weight`, in the face the look sets words of
@@ -386,7 +421,7 @@ fn words_drawn_w(v : view::View, s : String, style : mobile_tokens::TextStyle, w
 ///| much taller or lower, over the size their style gives them: `words_drawn_w` says how wide they are then.
 fn words_drawn_at(v : view::View, style : mobile_tokens::TextStyle, weight : Int, size : () -> Double) -> view::View {
   v.words_look(view::Live::By(fn() {
-    let size = mobile_tokens::type_told(size(), mobile_tokens::type_scale())
+    let size = mobile_tokens::type_told(size(), v.words_scale())
     view::WordsLook::of(
       size,
       weight~,

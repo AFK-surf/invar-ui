@@ -154,6 +154,7 @@ pub fn Stepper(
   }
   // (its corners, and in a tactile look its ground, line and lip, as every other key's: `key_lined`)
   Surface(parent, kind=SurfaceKind::Pill, radius=SurfaceRadius::Key(mobile_tokens::stepper_h), children=fn(pill : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_role(pill, mobile_tokens::DynamicTypeRole::Chrome)
     let _ = pill.row(view::Live::Is(true)).fixed(2.0 * mobile_tokens::stepper_half_w, mobile_tokens::stepper_h)
     said_group(pill, label)
     key_quiet_ground(pill)

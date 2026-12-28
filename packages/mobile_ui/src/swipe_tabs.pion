@@ -437,6 +437,7 @@ pub fn SwipeTabs(
     }
     // (the tab row)
     let names = b.box(fn(head : view::View) -> Unit {
+      mobile_tokens::provide_dynamic_type_role(head, mobile_tokens::DynamicTypeRole::Chrome)
       let _ = head
       .fills_across(view::Live::Is(true))
       .shrink(view::Live::Is(0.0))

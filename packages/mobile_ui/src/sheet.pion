@@ -300,7 +300,7 @@ pub fn Sheet(
       }
       let limits = fn() {
         if shares && foot_h.get() > 0.0 && head_h.get() > 0.0 {
-          let line = mobile_tokens::style_line_of(s, mobile_tokens::TextStyle::Headline)
+          let line = chrome_line_of(s, mobile_tokens::TextStyle::Headline)
           let hit = hit_of(s)
           (visible(), rail + (if line > hit { line } else { hit }) + mobile_tokens::sp_8 + foot_h.get())
         } else { (0.0, 0.0) }
@@ -1203,6 +1203,7 @@ pub fn SheetHead(
   let compact = size == SheetHeadSize::Compact
   let tier = if compact { RoundTier::Compact } else { RoundTier::Regular }
   parent.box(fn(h : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_role(h, mobile_tokens::DynamicTypeRole::Chrome)
     sheet_called(h, title)
     let scrolling = sheet_scrolling_head.untracked(h)
     let close = match sheet_title_ctx.untracked(h) {

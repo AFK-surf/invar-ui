@@ -192,6 +192,7 @@ fn main() -> Int {
     ("system_chrome", shots_system_chrome),
     ("nav_stack_panes", shots_nav_stack_panes),
     ("rtl", shots_rtl),
+    ("dynamic_type", shots_dynamic_type),
   ]
   let mut failed = 0
   for r in runs {

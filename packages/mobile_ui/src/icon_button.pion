@@ -159,6 +159,7 @@ pub fn IconButton(
   let keyed = !round && kind != IconButtonKind::Plain && kind != IconButtonKind::OnMedia
   let group_held = if capsuled { icon_group_held.untracked(parent) } else { None }
   parent.box(fn(node : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_role(node, mobile_tokens::DynamicTypeRole::Chrome)
     let disabled = pressable_followed(node, disabled)
     // (one that never is at work has no node more for it)
     let works = pressable_input(node, loading)
@@ -173,6 +174,7 @@ pub fn IconButton(
       on_press()
     }, fn(b : view::View, _btn : headless::Button) -> Unit {
       pressable_made(b, off, faded=pressable_off_in(parent, disabled))
+      attach_large_content_viewer(b, title=match label_by { Some(f) => f; None => label }, icon?=icon)
       // (the finger's reach: clear, `out` past the disc on every side, laid out as the disc alone)
       let _ = b
       .fixed(reach, reach)
@@ -291,6 +293,7 @@ pub fn IconButton(
 #render_thread
 pub fn IconGroup(parent : view::View, label~ : () -> String, children~ : (view::View) -> Unit) -> view::View {
   parent.box(fn(g : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_role(g, mobile_tokens::DynamicTypeRole::Chrome)
     grouped.provide_is(g, true)
     let held = signals::signal(0)
     icon_group_held.provide_is(g, Some(held))

@@ -288,6 +288,7 @@ pub fn TokenField(
     view::transition(fn() { on_remove(given) })
   }
   let v = parent.box(fn(b : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_tighten(b, mobile_tokens::scale_cap_overlay)
     box_of.v = Some(b)
     let _ = surface(b, SurfaceKind::Well, radius=SurfaceRadius::R(mobile_tokens::field_r))
     // (what it holds cut where its ground is drawn: a line coming in shows as the ground grows to it)

@@ -222,8 +222,8 @@ test "soft edge: a root page's title edge at rest is the gap the type size leave
   for scale in [1.0, 1.2, 1.3, 1.0] {
     t.set_font_scale(scale)
     let _ = t.frames(3, ms=16.0)
-    // (the title's line centred in the 44pt row: what of the row it leaves over it)
-    let line = type_scale_line(mobile_tokens::TextStyle::Title1, scale)
+    // (the title's line centred in the 44pt row: what of the row it leaves over it; NavBar is Chrome-capped at 1.25x)
+    let line = type_scale_line(mobile_tokens::TextStyle::Title1, scale.min(mobile_tokens::scale_cap_chrome))
     let gap = if line < 44.0 { (44.0 - line) / 2.0 } else { 0.0 }
     let soft = easing_edge_test_root_soft(t)
     debug_assert((soft - gap).abs() < 0.34, "at \{scale}: the edge \{soft} long, the gap \{gap}")

@@ -133,14 +133,19 @@ test "field_type: a field's words and a label's of the same style are one size a
   for k in [1.0, 0.85, 1.15, 1.3, 1.6, 2.0] {
     t.set_font_scale(k)
     t.frames(3)
-    // (a label's size is said as it is told, a field's as its editor draws it)
+    // (a label's size is said as it is told, a field's as its editor draws it; TextField caps at Overlay 1.6x)
+    let eff = k.min(mobile_tokens::scale_cap_overlay)
     let sizes : Array[Double] = []
     for e in t.drawn_words_found() {
       if e.3 == "Ada Moreau" { sizes.push(if e.0.words == "" { e.4 } else { ui::sp_at(k, e.4) }) }
     }
     debug_assert(sizes.length() == 2, "×\{k}: \{sizes.length()} drawn")
-    field_type_test_near(sizes[0], sizes[1], "×\{k}: a label's and a field's")
-    field_type_test_near(field_type_test_line(f), type_scale_line(mobile_tokens::TextStyle::Body, k), "×\{k}: the field's line")
+    if k <= mobile_tokens::scale_cap_overlay {
+      field_type_test_near(sizes[0], sizes[1], "×\{k}: a label's and a field's")
+    } else {
+      field_type_test_near(sizes[1], ui::sp_at(eff, mobile_tokens::TextStyle::Body.size()), "×\{k}: field capped at Overlay")
+    }
+    field_type_test_near(field_type_test_line(f), type_scale_line(mobile_tokens::TextStyle::Body, eff), "×\{k}: the field's line")
   }
   t.dispose()
 }

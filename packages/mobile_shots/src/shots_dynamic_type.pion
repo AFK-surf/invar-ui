@@ -1,0 +1,84 @@
+///| Dynamic Type AX5 (`3.12×`) scene: NavBar, Badge, Button, Segmented, TextField(Filled), SearchField,
+///| Body copy (`3.12×`), open Popover, and TabBar at `390×844 @ 3×`.
+
+import "invar_icons"
+import "mobile_tokens"
+import "mobile_ui"
+import "signals"
+import "ui"
+import "view"
+
+///|
+fn shots_dynamic_type_page(open_popover : Bool) -> (view::View) -> Unit {
+  fn(p : view::View) -> Unit {
+    let tab = signals::signal(0)
+    let seg = signals::signal(0)
+    let pop = mobile_ui::PopoverHost::new()
+    let search_f = ui::Field::new(text="Quarterly notes")
+    let name_f = ui::Field::new(text="Ada Lovelace")
+    let _ = mobile_ui::NavBar(
+      p,
+      title=fn() { "Inbox" },
+      trailing=fn(t : view::View) -> Unit {
+        let _ = mobile_ui::IconButton(t, icon=invar_icons::info(), label=fn() { "Info" }, on_press=fn() {
+          pop.show(from=t, label=fn() { "Sync details" }, content=fn(c : view::View) -> Unit {
+            let _ = c.gap(view::Live::Is(mobile_tokens::sp_4))
+            let _ = mobile_ui::Label(c, text=fn() { "Sync details" }, style=mobile_tokens::TextStyle::Headline, weight=600, wrap=true)
+            let _ = mobile_ui::Label(
+              c,
+              text=fn() { "Everyone in this workspace can view updates and leave comments offline." },
+              style=mobile_tokens::TextStyle::Subheadline,
+              ink=mobile_ui::Ink::Secondary,
+              wrap=true,
+            )
+          })
+        })
+      },
+    )
+    let _ = mobile_ui::ScrollColumn(p, children=fn(col : view::View) -> Unit {
+      let _ = col.padding(view::Live::By(fn() { (mobile_tokens::page_x, mobile_tokens::safe_top(col) + mobile_tokens::bar_h + mobile_tokens::sp_12, mobile_tokens::page_x, mobile_tokens::tab_h + mobile_tokens::foot_of(col) + mobile_tokens::sp_24) })).gap(view::Live::Is(mobile_tokens::sp_12))
+      let _ = mobile_ui::SearchField(col, field=search_f, placeholder=fn() { "Search messages" })
+      let _ = mobile_ui::Segmented(col, labels=fn() { ["All", "Unread", "Pinned"] }, selected=fn() { seg.get() }, on_select=fn(i) { seg.set(i) }, fill=true)
+      let _ = mobile_ui::TextField(col, field=name_f, placeholder=fn() { "Display name" }, leading=invar_icons::mail())
+      let _ = col.box(fn(row : view::View) -> Unit {
+        let _ = row.row(view::Live::Is(true)).gap(view::Live::Is(mobile_tokens::sp_8)).lines_up(view::Live::Is(Some(view::Along::Middle))).wraps(view::Live::Is(Some(mobile_tokens::sp_8)))
+        let _ = mobile_ui::Button(row, label=fn() { "Continue" }, size=mobile_ui::ButtonSize::M, on_press=fn() { () })
+        let _ = mobile_ui::Badge(row, kind=fn() { mobile_ui::BadgeKind::Count("12") })
+      })
+      let _ = mobile_ui::Label(
+        col,
+        text=fn() { "Readable body copy scales freely at AX5 so long-form text stays effortless to read." },
+        style=mobile_tokens::TextStyle::Body,
+        wrap=true,
+      )
+    })
+    let _ = mobile_ui::TabBar(
+      p,
+      items=fn() { shots_tabbar_items("3") },
+      selected=fn() { tab.get() },
+      on_select=fn(i) { tab.set(i) },
+      action=(invar_icons::compose(), fn() { "New issue" }, fn() { () }),
+    )
+    if open_popover {
+      let _ = mobile_ui::Popover(p, host=pop)
+    }
+  }
+}
+
+///|
+pub fn shots_dynamic_type(dir : String) -> Int {
+  let prev = ui::font_scale()
+  ui::set_font_scale(Some(3.12))
+  let mut failed = 0
+  if !shot(dir, "mobile-ax5-light", 390.0, 844.0, false, false, fn(root) { phone(root, false, false, shots_dynamic_type_page(true)) }, script="tap Info\nwait 800") {
+    failed = failed + 1
+  }
+  if !shot(dir, "mobile-ax5-dark", 390.0, 844.0, true, false, fn(root) { phone(root, true, false, shots_dynamic_type_page(true)) }, script="tap Info\nwait 800") {
+    failed = failed + 1
+  }
+  if !shot(dir, "mobile-ax5-lcv", 390.0, 844.0, false, false, fn(root) { phone(root, false, false, shots_dynamic_type_page(false)) }, script="holdon 5000 0 0 0 Info", frame=45) {
+    failed = failed + 1
+  }
+  ui::set_font_scale(Some(prev))
+  failed
+}

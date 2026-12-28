@@ -94,6 +94,7 @@ pub fn FilterBar(
   let off = pressable_off_in(parent, disabled)
   let able = fn() { !off() }
   parent.box(fn(bar : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_role(bar, mobile_tokens::DynamicTypeRole::Chrome)
     let _ = bar
     .fills_across(view::Live::Is(true))
     .shrink(view::Live::Is(0.0))

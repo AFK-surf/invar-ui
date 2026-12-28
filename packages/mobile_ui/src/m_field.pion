@@ -235,8 +235,11 @@ fn m_field_row(
     (0.0, end, 0.0, lead())
   }))
   let _ = match style {
-    // (the capsule's own height: the clear button's reach on Android stands past it, as the search field's does)
-    Filled => row.height(view::Live::Is(Some(mobile_tokens::field_h)))
+    // (the capsule's own height: at 1.0x 44pt; grows with effective Dynamic Type up to the field's ceiling so words
+    // are never clipped vertically)
+    Filled => row.height(view::Live::By(fn() {
+      Some(mobile_tokens::field_h.max((mobile_tokens::style_line_of(row, mobile_tokens::TextStyle::Body) + mobile_tokens::sp_12).ceil()))
+    }))
     InRow => row.min_height(view::Live::Is(Some(mobile_tokens::well_row_h)))
   }
 }
@@ -293,6 +296,7 @@ pub fn TextField(
   let clears = fn() { clear && !disabled() && !read_only() && field.text() != "" }
   let lane = if style == InRow && row_side_ctx.untracked(parent) is None { row_lane_ctx.untracked(parent) } else { None }
   let v = parent.box(fn(r : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_tighten(r, mobile_tokens::scale_cap_overlay)
     if error is Some(_) {
       let _ = entry_about(r, error=fn() { m_field_error_text(error) })
     }
@@ -399,6 +403,7 @@ pub fn TextArea(
   let most = if max_lines < min_lines { min_lines } else { max_lines }
   let lane = if style == InRow && row_side_ctx.untracked(parent) is None { row_lane_ctx.untracked(parent) } else { None }
   let v = parent.box(fn(a : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_tighten(a, mobile_tokens::scale_cap_overlay)
     if error is Some(_) {
       let _ = entry_about(a, error=fn() { m_field_error_text(error) })
     }

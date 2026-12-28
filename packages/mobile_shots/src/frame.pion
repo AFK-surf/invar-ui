@@ -36,6 +36,7 @@ pub fn phone(root : view::View, dark : Bool, android : Bool, body : (view::View)
 fn status_bar(p : view::View) -> Unit {
   let _ = p.box(fn(bar : view::View) -> Unit {
     let _ = bar
+    .words_scale_max(view::Live::Is(Some(1.0)))
     .over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), None))
     .height(view::Live::Is(Some(54.0)))
     .row(view::Live::Is(true))

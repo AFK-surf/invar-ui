@@ -2072,6 +2072,7 @@ test "sheet: on a short screen at large type the title scrolls with the body and
       let t = ui::Tester::tree(w=320.0, h=320.0, platform=if android { 2 } else { 1 }, fn(p) {
         mobile_tokens::provide_safe_area(p, 59.0, 34.0)
         mobile_tokens::provide_platform(p, if android { mobile_tokens::MobilePlatform::Android } else { mobile_tokens::MobilePlatform::Ios })
+        mobile_tokens::provide_type_scale(p, fn() { if mobile_tokens::type_scale() > 1.1 { 3.1 } else { 1.0 } })
         let _ = Sheet(p, host~, fit?=if fit { Some(fn() { true }) } else { None }, head=fn(hd) {
           let _ = SheetHead(hd, title=fn() { "Edit profile" }, on_close=fn() { host.close() })
         }, foot=fn(f) {
@@ -2083,7 +2084,7 @@ test "sheet: on a short screen at large type the title scrolls with the body and
           let _ = PageInset(c, children=fn(x) { let _ = Body(x, text=fn() { "Photo" }) })
         })
       })
-      t.set_font_scale(3.1)
+      t.set_font_scale(1.25)
       sheet_test_opened(host, t)
       let save = fn() { t.all(view::Role::Button, label="Save")[0].rect }
       let close_y = fn() { t.all(view::Role::Button, label="Close")[0].rect.1 }

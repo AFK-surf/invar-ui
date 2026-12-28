@@ -1,0 +1,213 @@
+///| Large Content Viewer atom (Apple HIG Dynamic Type › Large Content Viewer): when the system's Dynamic Type scale
+///| reaches `mobile_tokens::large_content_viewer_from` (`1.6×`) under a touch pointer (`ui::Pointing::Finger`),
+///| holding a capped chrome control (`Button`, `IconButton`, `TabBar` item, or a custom control via
+///| `attach_large_content_viewer`) shows a centred floating HUD with a large glyph and title so small capped controls
+///| stay readable without bloating persistent bars. Completely inert at normal type sizes (`< 1.6×`), under a mouse
+///| pointer, or when the control owns a long-press menu.
+
+import "invar_icons"
+import "mobile_tokens"
+import "signals"
+import "ui"
+import "view"
+
+///| One active Large Content Viewer presentation: monotonic `seq` forces `pick` to refresh icon, title, and inherited
+///| theme synchronously when sliding across items.
+struct LcvEntry {
+  seq : Int
+  title : String
+  icon : Option[invar_icons::Icon]
+  from : view::View
+}
+
+///| Per-tree Large Content Viewer host mounted lazily on the window root.
+struct LcvHost {
+  seq : signals::Ref[Int]
+  shown : signals::Signal[Int]
+  entry : signals::Ref[Option[LcvEntry]]
+  mounted : signals::Ref[Bool]
+  owner : signals::Ref[Option[view::NodeId]]
+}
+
+///|
+let lcv_host_key : view::Lent[LcvHost] = view::Lent::new()
+
+///| Marked on controls that own a long-press menu (`pressable_hold`), keyed by the control's own `NodeId` so the
+///| suppression flag is checked per-node rather than inherited as a subtree boolean.
+let lcv_suppress_key : view::Lent[view::NodeId] = view::Lent::new()
+
+///| Marks `v` as owning a long-press menu so Large Content Viewer does not activate on `v` itself.
+fn lcv_suppress(v : view::View) -> Unit {
+  let _ = v.lends(lcv_suppress_key, v.id())
+}
+
+///| Whether `v` itself has a long-press menu suppressing Large Content Viewer.
+fn lcv_suppressed(v : view::View) -> Bool {
+  v.lent(lcv_suppress_key) == Some(v.id()) || v.has_menu()
+}
+
+///| Whether Large Content Viewer may activate right now: touch pointer and system Dynamic Type scale >= 1.6x.
+fn lcv_active_now() -> Bool {
+  signals::untracked(ui::font_scale) >= mobile_tokens::large_content_viewer_from && signals::untracked(ui::pointing) == ui::Pointing::Finger
+}
+
+///| Returns (creating if needed) the tree's Large Content Viewer host.
+fn lcv_host(v : view::View) -> LcvHost {
+  let root = v.tree.root()
+  match root.lent(lcv_host_key) {
+    Some(h) => h
+    None => {
+      let h = LcvHost::{
+        seq: signals::ref_new(0),
+        shown: signals::signal(0),
+        entry: signals::ref_new(None),
+        mounted: signals::ref_new(false),
+        owner: signals::ref_new(None),
+      }
+      let _ = root.lends(lcv_host_key, h)
+      h
+    }
+  }
+}
+
+///| Ensures the detached overlay layer for `host` is mounted on `root`.
+fn lcv_ensure_mounted(root : view::View, host : LcvHost) -> Unit {
+  if host.mounted.v {
+    return
+  }
+  host.mounted.v = true
+  let _ = root.box(fn(layer : view::View) -> Unit {
+    let _ = layer
+    .over(view::Live::Is(true))
+    .over_all(view::Live::Is(true))
+    .points(view::Live::Is(false))
+    .center()
+    let _ = layer.owns(fn() {
+      host.mounted.v = false
+      host.owner.v = None
+      host.entry.v = None
+      host.shown.set(0)
+    })
+    layer.pick(
+      fn() { host.shown.get() },
+      fn(slot : view::View, seq : Int) -> Unit {
+        if seq == 0 {
+          return
+        }
+        guard host.entry.v is Some(entry) else { return }
+        let _ = slot.over(view::Live::Is(true)).inherit_context_from(entry.from).points(view::Live::Is(false)).center()
+        let _ = slot.box(fn(card : view::View) -> Unit {
+          mobile_tokens::provide_dynamic_type_role(card, mobile_tokens::DynamicTypeRole::Chrome)
+          let _ = surface(
+            card,
+            SurfaceKind::Floating,
+            radius=SurfaceRadius::R(mobile_tokens::lcv_r),
+            lift=SurfaceLift::Overlay,
+            liquid=LiquidLook::sheet(),
+          )
+          let _ = card
+          .min_width(view::Live::Is(Some(mobile_tokens::lcv_min_w)))
+          .max_width(view::Live::Is(Some(mobile_tokens::lcv_max_w)))
+          .padding(view::Live::Is((mobile_tokens::lcv_pad, mobile_tokens::lcv_pad, mobile_tokens::lcv_pad, mobile_tokens::lcv_pad)))
+          .gap(view::Live::Is(mobile_tokens::lcv_gap))
+          .center()
+          .points(view::Live::Is(false))
+          match entry.icon {
+            Some(ic) => {
+              let _ = Glyph(card, name=ic, size=mobile_tokens::lcv_icon, ink=Ink::Primary, weight=.Medium)
+            }
+            None => ()
+          }
+          if entry.title != "" {
+            let _ = Label(
+              card,
+              text=fn() { entry.title },
+              style=mobile_tokens::TextStyle::Title2,
+              weight=mobile_tokens::w_semibold,
+              ink=Ink::Primary,
+              lines=Lines::Max(mobile_tokens::lcv_title_lines),
+              centered=true,
+            )
+          }
+        })
+      },
+      at_once=true,
+    )
+  })
+}
+
+///| Shows (or updates) the Large Content Viewer HUD for `owner`, inheriting theme/look from `from`.
+fn lcv_show(owner : view::View, title : String, icon : Option[invar_icons::Icon], from~ : view::View = owner, haptic~ : Bool = true) -> Unit {
+  if title == "" && icon is None {
+    return
+  }
+  let host = lcv_host(owner)
+  lcv_ensure_mounted(owner.tree.root(), host)
+  let was_same = match host.entry.v {
+    Some(e) => host.shown.untracked() != 0 && e.title == title && e.icon == icon && host.owner.v == Some(owner.id())
+    None => false
+  }
+  if was_same {
+    return
+  }
+  if haptic {
+    mobile_tokens::haptic_select()
+  }
+  host.seq.v = host.seq.v + 1
+  host.owner.v = Some(owner.id())
+  host.entry.v = Some(LcvEntry::{ seq: host.seq.v, title, icon, from })
+  host.shown.set(host.seq.v)
+}
+
+///| Hides the Large Content Viewer HUD if `owner` currently owns it.
+fn lcv_hide(owner : view::View) -> Unit {
+  let host = lcv_host(owner)
+  if host.owner.v == Some(owner.id()) {
+    host.owner.v = None
+    host.entry.v = None
+    host.shown.set(0)
+  }
+}
+
+///| Whether the Large Content Viewer HUD is currently visible on `v`'s window.
+fn lcv_is_shown(v : view::View) -> Bool {
+  lcv_host(v).shown.untracked() != 0
+}
+
+///| Attaches a Large Content Viewer HUD preview to a capped chrome control `v`: when the system's Dynamic Type scale
+///| is at or above `mobile_tokens::large_content_viewer_from` (`1.6×`) under a touch pointer and `v` has no long-press
+///| menu, holding `v` for `ui::long_press_ms` opens the centred HUD with `icon` and `title()`. Sliding off `v` or
+///| lifting the finger dismisses the HUD immediately. `haptic` plays a selection haptic when the HUD opens (`false` on
+///| `TabBar` to avoid double haptics).
+pub fn attach_large_content_viewer(
+  v : view::View,
+  title~ : () -> String,
+  icon? : invar_icons::Icon,
+  haptic~ : Bool = true,
+) -> Unit {
+  let cancel : signals::Ref[() -> Unit] = signals::ref_new(fn() { () })
+  let clear = fn() {
+    (cancel.v)()
+    cancel.v = fn() { () }
+  }
+  v.reacts(fn() { pressable_held(v) }, at_start=false, fn(held : Bool) -> Unit {
+    clear()
+    if !held {
+      lcv_hide(v)
+      return
+    }
+    if !lcv_active_now() || lcv_suppressed(v) {
+      return
+    }
+    cancel.v = v.at_moment(v.cause_at() + ui::long_press_ms, fn() {
+      cancel.v = fn() { () }
+      if signals::untracked(fn() { pressable_held(v) }) && lcv_active_now() && !lcv_suppressed(v) {
+        lcv_show(v, signals::untracked(title), icon, from=v, haptic~)
+      }
+    })
+  })
+  let _ = v.owns(fn() {
+    clear()
+    lcv_hide(v)
+  })
+}

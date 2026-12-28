@@ -136,6 +136,7 @@ pub fn OTPField(
     }
   }
   parent.by_room(fn(outer : view::View, room : view::Room) -> Unit {
+    mobile_tokens::provide_dynamic_type_tighten(outer, mobile_tokens::scale_cap_overlay)
     let cw = fn() { otp_cell_w(room.width(), n) }
     let gap = fn() { otp_field_gap(room.width(), n) }
     let _ = outer

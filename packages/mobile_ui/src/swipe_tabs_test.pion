@@ -485,7 +485,8 @@ test "swipe tabs: at 320 and larger words every name of a shared row is whole, a
       for d in t.drawn() {
         if d.words == name && d.y < 150.0 {
           seen = true
-          let need = ui::measure_text_width(name, ui::sp_at(k, d.words_look.size), weight=mobile_tokens::w_choice)
+          let eff = k.min(mobile_tokens::scale_cap_chrome)
+          let need = ui::measure_text_width(name, ui::sp_at(eff, d.words_look.size), weight=mobile_tokens::w_choice)
           debug_assert(!mobile_audit::words_cut(t, name) && d.w >= need - 0.5, "\{name} whole at ×\{k}: \{d.w} of \{need}")
         }
       }

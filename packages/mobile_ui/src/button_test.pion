@@ -1075,7 +1075,8 @@ test "button: at accessibility sizes the capsule holds the line and its target f
         let w = button_test_words_of(t, name)
         let hit = t.all(view::Role::Button, label=name)[0].rect
         let tag = "\{name} at \{scale}×"
-        let line = type_scale_line(m.style, scale)
+        let eff = scale.min(mobile_tokens::scale_cap_chrome)
+        let line = type_scale_line(m.style, eff)
         debug_assert(c.h >= line - 0.01 && c.h >= m.h, "\{tag}: \{line} line in \{c.h}")
         if scale <= 1.3 { debug_assert(button_test_near(c.h, m.h), "\{tag}: usual height") }
         debug_assert(button_test_near(c.radius, c.h / 2.0), "\{tag}: round ends")
@@ -1107,7 +1108,12 @@ test "button: at accessibility sizes a rounded key follows local type as well as
     k.set(scale)
     t.frames(2)
     let key = button_test_key(t, "Send")
-    let height = mobile_tokens::btn_s.max(signals::untracked(fn() { mobile_tokens::scaled_line_drawn(.Subheadline, scale) }))
+    let eff = mobile_tokens::scale_cap_chrome
+    let st = mobile_tokens::TextStyle::Subheadline
+    let sz = st.size() * scale
+    let told = if ui::sp_at(eff, sz) < mobile_tokens::t_min { mobile_tokens::type_told(mobile_tokens::t_min, eff) } else { sz }
+    let line = st.line() * (ui::sp_at(eff, told) / st.size())
+    let height = mobile_tokens::btn_s.max(line)
     debug_assert(button_test_near(key.h, height), "\{scale}: key \{key.h} for \{height}")
     debug_assert(button_test_near(key.radius, mobile_tokens::key_corner(mobile_tokens::Theme::from_preset(preset), height)), "rounded key")
   }

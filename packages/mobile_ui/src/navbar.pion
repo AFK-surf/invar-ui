@@ -34,22 +34,30 @@ let navbar_large_lines : Int = 2
 ///| there, under the row, clear of the inline title in it); beside the buttons, where the two share the row, till all
 ///| of its line has passed the safe area's foot (`navbar_gone_at`) and `8pt` more. `here`: the bar's subtree's type
 ///| scale (`mobile_tokens::type_scale_here`), `1` unless said.
-fn navbar_fold_at(leads : Bool, here~ : Double = 1.0) -> Double {
-  let k = mobile_tokens::type_scale()
+fn navbar_fold_at(leads : Bool, here~ : Double = 1.0, v? : view::View) -> Double {
   let style = mobile_tokens::TextStyle::Title1
   if leads {
-    let line = mobile_tokens::scaled_line_drawn(style, here)
-    // (as the host draws it: larger words grown less)
-    let size = ui::sp_at(k, mobile_tokens::scaled_font_size(style, here))
+    let (line, size) = match v {
+      Some(node) => (chrome_line_of(node, style), chrome_size_of(node, style))
+      None => {
+        let k = chrome_scale_maybe(None)
+        (chrome_line_at(style, here, k), chrome_size_at(style, here, k))
+      }
+    }
     mobile_tokens::navbar_large_gap + ui::line_baseline(line, size~, weight=style.weight())
   } else {
-    navbar_gone_at(here~) + mobile_tokens::navbar_large_gap
+    navbar_gone_at(here~, v?=v) + mobile_tokens::navbar_large_gap
   }
 }
 
 ///| How far a root page's large title's line stands clear of the safe area's foot at rest (its line centred in the row).
-fn navbar_root_rest(here~ : Double = 1.0) -> Double {
-  let room = mobile_tokens::bar_h - mobile_tokens::scaled_line_drawn(mobile_tokens::TextStyle::Title1, here)
+fn navbar_root_rest(here~ : Double = 1.0, v? : view::View) -> Double {
+  let style = mobile_tokens::TextStyle::Title1
+  let line = match v {
+    Some(node) => chrome_line_of(node, style)
+    None => chrome_line_at(style, here, chrome_scale_maybe(None))
+  }
+  let room = mobile_tokens::bar_h - line
   if room > 0.0 { room / 2.0 } else { 0.0 }
 }
 
@@ -67,8 +75,12 @@ fn navbar_status_edge_alpha(scrolled : Double, here~ : Double = 1.0, rest? : Dou
 }
 
 ///| How far a root page scrolls before all of its large title's line has gone past the safe area's foot.
-fn navbar_gone_at(here~ : Double = 1.0) -> Double {
-  let line = mobile_tokens::scaled_line_drawn(mobile_tokens::TextStyle::Title1, here)
+fn navbar_gone_at(here~ : Double = 1.0, v? : view::View) -> Double {
+  let style = mobile_tokens::TextStyle::Title1
+  let line = match v {
+    Some(node) => chrome_line_of(node, style)
+    None => chrome_line_at(style, here, chrome_scale_maybe(None))
+  }
   if line > mobile_tokens::bar_h { line } else { (mobile_tokens::bar_h + line) / 2.0 }
 }
 
@@ -91,11 +103,11 @@ fn navbar_room_left(scrolled : Double, here~ : Double = 1.0, gone? : Double) -> 
 ///| first of two panes (`stack_paned`) under both, on one line with the page beside it, whose bar draws its buttons.
 pub fn nav_bar_room(v : view::View, mode~ : TitleMode = TitleMode::Inline, leads~ : Bool = false) -> Double {
   if bar_seat_carried(v) {
-    let room = if mode == TitleMode::Large { navbar_carried_room(v, mobile_tokens::style_line_of(v, mobile_tokens::TextStyle::Title1)) } else { navbar_carried_line(v) }
+    let room = if mode == TitleMode::Large { navbar_carried_room(v, chrome_line_of(v, mobile_tokens::TextStyle::Title1)) } else { navbar_carried_line(v) }
     return navbar_top(v) + room
   }
   let below = if mode == TitleMode::Large && leads && !bar_seat_alone(v) {
-    mobile_tokens::navbar_large_gap + mobile_tokens::style_line_of(v, mobile_tokens::TextStyle::Title1) + mobile_tokens::navbar_large_below
+    mobile_tokens::navbar_large_gap + chrome_line_of(v, mobile_tokens::TextStyle::Title1) + mobile_tokens::navbar_large_below
   } else {
     mobile_tokens::navbar_edge_below
   }
@@ -125,7 +137,8 @@ fn navbar_carried_rest(v : view::View) -> Double {
   if bar > 0.0 && !stack_paned(v) {
     mobile_tokens::top_start(v, mobile_tokens::page_x) - bar
   } else {
-    navbar_root_rest(here=mobile_tokens::type_scale_here(v))
+    let room = mobile_tokens::bar_h - chrome_line_of(v, mobile_tokens::TextStyle::Title1)
+    if room > 0.0 { room / 2.0 } else { 0.0 }
   }
 }
 
@@ -144,7 +157,7 @@ fn navbar_carried_line(v : view::View) -> Double {
   if stack_paned(v) {
     return mobile_tokens::bar_h + mobile_tokens::navbar_edge_below
   }
-  let tall = mobile_tokens::style_line_of(v, mobile_tokens::TextStyle::Headline) + (if bar_seat_has_second(v) { mobile_tokens::style_line_of(v, mobile_tokens::TextStyle::Caption1) } else { 0.0 })
+  let tall = chrome_line_of(v, mobile_tokens::TextStyle::Headline) + (if bar_seat_has_second(v) { chrome_line_of(v, mobile_tokens::TextStyle::Caption1) } else { 0.0 })
   (if tall > mobile_tokens::bar_h { tall } else { (mobile_tokens::bar_h + tall) / 2.0 }) + mobile_tokens::navbar_large_below
 }
 
@@ -322,16 +335,17 @@ fn navbar_fill(
   // (within half a point of the line counts: a page let go that near the end of its title's way is left there, its
   // scroll taking no move under half a point, `Scroll::settle_to`; nor is one within `title_snap_rest` sent on)
   // (the type scale of the bar's subtree (`provide_type_scale`), read as it changes; `1` unless said)
+  mobile_tokens::provide_dynamic_type_role(layer, mobile_tokens::DynamicTypeRole::Chrome)
   let here = fn() { mobile_tokens::type_scale_here(layer) }
   // (a large title with no button over it, beside the page's or in their place: how tall it is, as laid out, and how far
   // the page goes till all of it has gone past the status bar's foot)
   let tall = signals::signal(0.0)
   let title_tall = fn() {
-    if tall.get() > 0.0 { tall.get() } else { mobile_tokens::scaled_line_drawn(mobile_tokens::TextStyle::Title1, here()) }
+    if tall.get() > 0.0 { tall.get() } else { mobile_tokens::style_line_of(layer, mobile_tokens::TextStyle::Title1) }
   }
-  let rest = fn() { if carried { navbar_carried_rest(layer) } else { navbar_root_rest(here=here()) } }
+  let rest = fn() { if carried { navbar_carried_rest(layer) } else { navbar_root_rest(here=here(), v=layer) } }
   let gone = fn() { rest() + title_tall() }
-  let fold_at = fn() { if leads { navbar_fold_at(true, here=here()) } else { gone() + mobile_tokens::navbar_large_gap } }
+  let fold_at = fn() { if leads { navbar_fold_at(true, here=here(), v=layer) } else { gone() + mobile_tokens::navbar_large_gap } }
   let under = fn() { scrolled() >= fold_at() - mobile_tokens::navbar_fold_slack }
   let over = navbar_over_ctx.untracked(layer)
   // (a large title goes up with the page, one to one)

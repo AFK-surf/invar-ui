@@ -149,6 +149,53 @@ pub fn type_scale() -> Double {
   ui::font_scale()
 }
 
+///| Maximum Dynamic Type scale for persistent chrome (NavBar, TabBar, Toolbar, Buttons, Badges, Tags, Chips, Stepper,
+///| Sheet header): follows Apple HIG's chrome cap so bars and keys stay compact at AX1–AX5 while Large Content Viewer
+///| surfaces zoomed labels on long-press.
+pub let scale_cap_chrome : Double = 1.25
+
+///| Maximum Dynamic Type scale for overlays, popovers, menus, alerts, toasts, and inline form fields.
+pub let scale_cap_overlay : Double = 1.6
+
+///| System Dynamic Type scale at or above which touch long-press activates the Large Content Viewer HUD on capped chrome.
+pub let large_content_viewer_from : Double = 1.6
+
+///| Semantic Dynamic Type scaling role for a subtree (`provide_dynamic_type_role`).
+#derive(Eq)
+pub enum DynamicTypeRole {
+  ///| Persistent chrome capped at `scale_cap_chrome` (`1.25×`).
+  Chrome
+  ///| Floating overlays, menus, alerts, toasts, and inputs capped at `scale_cap_overlay` (`1.6×`).
+  Overlay
+  ///| Reading and content surfaces: uncapped (`None`), following the full system scale through AX5 (`3.12×`).
+  Content
+}
+
+///| Effective scale ceiling for this role, or `None` when uncapped.
+pub fn DynamicTypeRole::cap(self : DynamicTypeRole) -> Option[Double] {
+  match self {
+    Chrome => Some(scale_cap_chrome)
+    Overlay => Some(scale_cap_overlay)
+    Content => None
+  }
+}
+
+///| Explicitly overrides `v`'s subtree Dynamic Type scale ceiling to `role.cap()` via `View::words_scale_max` (including
+///| resetting an outer cap when `role` is `Overlay` or `Content`). To tighten without relaxing an outer ceiling, use
+///| `provide_dynamic_type_tighten`.
+pub fn provide_dynamic_type_role(v : view::View, role : DynamicTypeRole) -> Unit {
+  v.words_scale_max(view::Live::Is(role.cap())) |> ignore
+}
+
+///| Tightens `v`'s Dynamic Type scale ceiling to `min(inherited_cap, cap)` so an inline control placed inside a tighter
+///| `Chrome` (`1.25×`) bar never relaxes its ceiling back up to `1.6×`.
+pub fn provide_dynamic_type_tighten(v : view::View, cap : Double) -> Unit {
+  match v.words_scale_cap() {
+    Some(cur) if cur <= cap => ()
+    _ => v.words_scale_max(view::Live::Is(Some(cap))) |> ignore
+  }
+}
+
 ///| How much a subtree sets its words smaller (or larger) than the ladder says, on top of Dynamic Type: the nearest
 ///| `provide_type_scale` above it, else `1` (every word at its style's own size). A dense surface (a compact
 ///| inspector, a sidebar) says `0.88` and its Body stands at `14.96`, its Title 1 at `21.12`; nothing goes under
@@ -172,10 +219,27 @@ pub fn type_scale_here(v : view::View) -> Double {
   if k > 0.0 { k } else { 1.0 }
 }
 
-///| The scale `v`'s words are drawn at now (tracked): Dynamic Type times its subtree's (`type_scale_here`); with no
-///| `provide_type_scale` above it, exactly `type_scale()`.
+///| The scale `v`'s words are drawn at now (tracked): `v`'s effective Dynamic Type scale (`View::words_scale`, honoring
+///| any `words_scale_max` ceiling) times its subtree's (`type_scale_here`).
 pub fn type_scale_of(v : view::View) -> Double {
-  type_scale() * type_scale_here(v)
+  v.words_scale() * type_scale_here(v)
+}
+
+///|
+fn scaled_font_size_at(style : TextStyle, here : Double, scale : Double) -> Double {
+  let s = style.size() * here
+  if ui::sp_at(scale, s) < t_min { type_told(t_min, scale) } else { s }
+}
+
+///|
+fn scaled_line_drawn_at(style : TextStyle, here : Double, scale : Double) -> Double {
+  style.line() * (ui::sp_at(scale, scaled_font_size_at(style, here, scale)) / style.size())
+}
+
+///| The size a node of `style`'s words (or a field) is told in `v`, honoring `v`'s effective Dynamic Type scale
+///| (`View::words_scale`) and subtree scale (`type_scale_here`).
+pub fn scaled_font_size_of(v : view::View, style : TextStyle) -> Double {
+  scaled_font_size_at(style, type_scale_here(v), v.words_scale())
 }
 
 ///| The size a node of `style`'s words (or a field) is told, in a subtree set at `here` (`type_scale_here`): the style's
@@ -183,9 +247,7 @@ pub fn type_scale_of(v : view::View) -> Double {
 ///| whether the subtree's scale or the person's own setting is what makes it so small (tracked); at `1` both, exactly the
 ///| style's own.
 pub fn scaled_font_size(style : TextStyle, here : Double) -> Double {
-  let scale = type_scale()
-  let s = style.size() * here
-  if ui::sp_at(scale, s) < t_min { type_told(t_min, scale) } else { s }
+  scaled_font_size_at(style, here, type_scale())
 }
 
 ///| `style`'s line box in a subtree set at `here`, Dynamic Type aside: as `scaled_line_drawn` has it at the usual size of
@@ -199,7 +261,7 @@ pub fn scaled_line_height(style : TextStyle, here : Double) -> Double {
 ///| stand as close at twice the size as at the usual one, and what is centred on a line of words stands on its middle.
 ///| The host keeps this same share when it grows the words and their line together.
 pub fn scaled_line_drawn(style : TextStyle, here : Double) -> Double {
-  style.line() * (ui::sp_at(type_scale(), scaled_font_size(style, here)) / style.size())
+  scaled_line_drawn_at(style, here, type_scale())
 }
 
 ///| The size a node of words (or a field) is told to draw its words `px` points large at the system's `scale`.
@@ -208,16 +270,18 @@ pub fn type_told(px : Double, scale : Double) -> Double {
   ui::sp_from(scale, px)
 }
 
-///| The size `style`'s words are drawn at in `v` now (tracked): its size in `v`'s subtree under Dynamic Type, larger
-///| words grown less, as the host draws it (`ui::sp_at`), never under `t_min`. With `style_line_of` the one way to a
-///| measure of words: what is laid out by hand round words asks these two, never a size or a line times `type_scale()`.
+///| The size `style`'s words are drawn at in `v` now (tracked): its size in `v`'s subtree under `v`'s effective Dynamic
+///| Type scale (`View::words_scale`), larger words grown less, as the host draws it (`ui::sp_at`), never under `t_min`.
+///| With `style_line_of` the one way to a measure of words: what is laid out by hand round words asks these two, never a
+///| size or a line times `type_scale()`.
 pub fn style_size_of(v : view::View, style : TextStyle) -> Double {
-  ui::sp_at(type_scale(), scaled_font_size(style, type_scale_here(v)))
+  ui::sp_at(v.words_scale(), scaled_font_size_of(v, style))
 }
 
-///| The line box `style`'s words take in `v` now (tracked; `scaled_line_drawn` at `v`'s subtree's scale).
+///| The line box `style`'s words take in `v` now (tracked; `scaled_line_drawn_at` at `v`'s effective scale and subtree
+///| scale).
 pub fn style_line_of(v : view::View, style : TextStyle) -> Double {
-  scaled_line_drawn(style, type_scale_here(v))
+  scaled_line_drawn_at(style, type_scale_here(v), v.words_scale())
 }
 
 ///| The face figures standing alone and large are set in (`AmountDisplay`, `NumberPad`: Inter Variable's

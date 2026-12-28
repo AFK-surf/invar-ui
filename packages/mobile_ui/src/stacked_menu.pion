@@ -203,6 +203,7 @@ fn StackedMenuRun::at_most(self : StackedMenuRun, w : Double) -> Double {
 
 ///| The stacked menu of `host`, the `mine`th time it is opened, built in `m`, kept in its layer's room (`laid`, followed).
 fn stacked_menu_up(m : view::View, host : MenuHost, current : () -> Bool, laid : () -> (Double, Double, Double, Double)) -> Unit {
+  mobile_tokens::provide_dynamic_type_role(m, mobile_tokens::DynamicTypeRole::Overlay)
   let (room_x, _, room_w, _) = signals::untracked(laid)
   // (it stands by the box it is aligned to where one is said, else by what opened it, and lines up by the third of that
   // box, else of the room, it stands in)
@@ -440,9 +441,14 @@ fn stacked_menu_card(
           padding=menu_padding(slot, run.laid, host.from.v, off, at=host.align_to.v),
           piece?=piece,
         )
+        let eff_w = fn(base : Double) -> Double {
+          let eff = card.words_scale()
+          let want = if eff > 1.0001 { base * eff } else { base }
+          run.at_most(want)
+        }
         let _ = card
-        .min_width(view::Live::By(fn() { Some(run.at_most(mobile_tokens::menu_w)) }))
-        .max_width(view::Live::By(fn() { Some(run.at_most(mobile_tokens::menu_max_w)) }))
+        .min_width(view::Live::By(fn() { Some(eff_w(mobile_tokens::menu_w)) }))
+        .max_width(view::Live::By(fn() { Some(eff_w(mobile_tokens::menu_max_w)) }))
       }
       _ => {
         let row_id = match stand {

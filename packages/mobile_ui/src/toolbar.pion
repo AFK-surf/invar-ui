@@ -179,6 +179,7 @@ pub fn Toolbar(
     }
   }
   parent.box(fn(lane : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_role(lane, mobile_tokens::DynamicTypeRole::Chrome)
     mobile_tokens::provide_cover(lane)
     // (whether motion is reduced, read as each motion sets out: what it is then decides how that one goes)
     let faded = fn() { signals::untracked(ui::reduced_motion) }

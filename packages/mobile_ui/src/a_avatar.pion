@@ -141,8 +141,15 @@ fn avatar_nobody() -> invar_icons::Icon {
 ///| disc is not) as large as it does, never drawn under `t_min`; and where even that does not, its first character alone.
 fn avatar_words_drawn(s : String, d : Double, here : Double, v? : view::View) -> (String, Double) {
   let style = mobile_tokens::avatar_initials_style(d)
-  let own = mobile_tokens::scaled_font_size(style, here)
-  let full = ui::sp_at(mobile_tokens::type_scale(), own)
+  let scale = match v {
+    Some(x) => x.words_scale()
+    None => mobile_tokens::type_scale()
+  }
+  let own = match v {
+    Some(x) => mobile_tokens::scaled_font_size_of(x, style)
+    None => mobile_tokens::scaled_font_size(style, here)
+  }
+  let full = ui::sp_at(scale, own)
   let room = d * mobile_tokens::avatar_words_share
   // (Avatar's Label overrides look via WordsLook::of, which draws with tracking=0.0)
   let wide = fn(s : String, size : Double) -> Double { words_width_in(v, s, style, size~, weight=mobile_tokens::avatar_initials_weight, tracking=0.0) }
@@ -161,7 +168,7 @@ fn avatar_words_drawn(s : String, d : Double, here : Double, v? : view::View) ->
   let first = avatar_initials_at(s, AvatarSize::S)
   // (made to fit, it comes out as wide as its room or a hair over: that cuts nothing)
   let (s, size) = if first == s || wide(s, size) <= room + 0.5 { (s, size) } else { (first, fitted(first)) }
-  (s, if size == full { own } else { ui::sp_from(mobile_tokens::type_scale(), size) })
+  (s, if size == full { own } else { ui::sp_from(scale, size) })
 }
 
 ///| Plain circular disc using an avatar's diameter and ground tint (for index bar bubble).

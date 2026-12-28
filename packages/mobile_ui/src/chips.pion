@@ -85,6 +85,7 @@ fn chip_in(
   let (chip_h, text_style, _, chip_icon) = chip_measures(size)
   // (read out by `spoken` where its words are shortened for the eye: "7 days" read "Last 7 days")
   Pressable(parent, label=said_or(spoken.unwrap_or(label), label), on_press~, feel=PressFeel::None, haptic=Haptic::Select, selected~, value?=count, disabled~, children=fn(hit : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_role(hit, mobile_tokens::DynamicTypeRole::Chrome)
     let reach = hit_of(hit)
     // (the band a finger presses, reaching past the capsule above and below so it takes no more room than the capsule;
     // its words always have their full line. In a row that wraps it takes all but the room between two lines
@@ -774,6 +775,7 @@ pub fn Segmented(
   }
   if wraps {
     return headless::radio_group(parent, label, selected, pick, disabled=off, fn(row : view::View, rg : headless::RadioGroup[Int]) -> Unit {
+      mobile_tokens::provide_dynamic_type_tighten(row, mobile_tokens::scale_cap_overlay)
       let reach = hit_of(row)
       let _ = row
       .row(view::Live::Is(true))
@@ -823,6 +825,7 @@ pub fn Segmented(
   }
   let gap = if fill { 0.0 } else { seg_gap }
   parent.by_room(fn(inner : view::View, room : view::Room) -> Unit {
+    mobile_tokens::provide_dynamic_type_tighten(inner, mobile_tokens::scale_cap_overlay)
     // (each segment's words at the size drawn now, Dynamic Type followed: measured once a size and once they change,
     // never as the pill goes nor as the room does)
     let words = signals::computed_ref(fn(_was : Option[Array[Double]]) -> Array[Double] {
@@ -1138,6 +1141,7 @@ pub fn MetaChip(
   let told = active
   let active = told.unwrap_or(fn() { false })
   Pressable(parent, label~, on_press~, feel=PressFeel::None, selected?=told, haptic~, disabled~, children=fn(hit : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_role(hit, mobile_tokens::DynamicTypeRole::Chrome)
     let _ = hit
     .group_alpha(view::Live::By(fn() { (if disabled() { mobile_tokens::press_off_alpha } else { 1.0 }) * menu_trigger_alpha(hit) }))
     .min_height(view::Live::By(fn() { Some(hit_of(hit)) }))

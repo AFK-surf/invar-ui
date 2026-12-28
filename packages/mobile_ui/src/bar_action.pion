@@ -82,6 +82,7 @@ pub fn BarActions(parent : view::View, actions~ : () -> Array[BarAction], label~
   let plain = bar_action_shown(actions, false)
   let prominent = bar_action_shown(actions, true)
   parent.box(fn(row : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_role(row, mobile_tokens::DynamicTypeRole::Chrome)
     let _ = row
     .row(view::Live::Is(true))
     .shrink(view::Live::Is(0.0))

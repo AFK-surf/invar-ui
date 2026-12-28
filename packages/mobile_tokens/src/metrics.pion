@@ -248,6 +248,28 @@ pub let cap_compact_glyph : Double = round_compact_glyph
 ///|
 pub let cap_compact_gap : Double = sp_6
 
+///| Large Content Viewer HUD measures (shown on touch long-press of capped chrome at `large_content_viewer_from` and
+///| above).
+pub let lcv_min_w : Double = 180.0
+
+///|
+pub let lcv_max_w : Double = 240.0
+
+///|
+pub let lcv_pad : Double = sp_24
+
+///|
+pub let lcv_gap : Double = sp_16
+
+///|
+pub let lcv_icon : Double = 64.0
+
+///|
+pub let lcv_title_lines : Int = 2
+
+///|
+pub let lcv_r : Double = r_l
+
 ///| A capsule button's glyph and the room between it and its words, by its size (L, M, S): the glyph a step over the
 ///| words it stands beside (Headline and Body `g_20`, Subheadline `g_16`).
 pub let btn_l_glyph : Double = g_20

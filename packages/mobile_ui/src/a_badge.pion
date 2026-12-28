@@ -206,6 +206,7 @@ pub fn Badge(
   let h = mobile_tokens::badge_count_h
   let style = mobile_tokens::TextStyle::Footnote
   parent.box(fn(holder : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_role(holder, mobile_tokens::DynamicTypeRole::Chrome)
     let seen = signals::ref_new(false)
     // (what it draws: what it says, or what it said while it goes)
     let (kind, _) = badge_pop(holder, kind, seen)
@@ -260,6 +261,7 @@ pub fn badge_corner(
   let seen = signals::ref_new(false)
   base_made_once(over, fn() { kind() != NoBadge }, fn(at : view::View) -> Unit {
     let _ = at.box(fn(holder : view::View) -> Unit {
+      mobile_tokens::provide_dynamic_type_role(holder, mobile_tokens::DynamicTypeRole::Chrome)
       // (popped in and out; what it showed kept while it goes)
       let (kind, _) = badge_pop(holder, kind, seen)
       let capsule = fn() { if words { badge_is_capsule(kind()) } else { kind() is Count(_) } }
