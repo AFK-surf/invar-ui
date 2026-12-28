@@ -38,7 +38,7 @@ const { origin, send, next, on, evaluate, fail, pass, waitAppSettled, progress }
 });
 
 // The products' pictures: never asked for by a page that has not scrolled.
-const PRODUCTS = ['pinshot-markup', 'screenreplay-', 'kitebar-', 'mujica-daw', 'kozo-editor', 'prismvr-', 'droppass-agents', 'glance-popup'];
+const PRODUCTS = ['app-'];
 // Every request the page sends, as it sends it (not only those that finished), since the last load.
 let asked = [];
 on('Network.requestWillBeSent', (p) => {
@@ -200,7 +200,7 @@ async function desktopPart() {
   if (await atRest('a look') === before) fail('a click on a look changed nothing');
   mark('2. the language and a look');
   await wheel(4);
-  if (!await until(async () => askedFor('pinshot-markup'), 30000)) fail('the products did not ask for the first of their pictures (pinshot-markup)');
+  if (!await until(async () => askedFor('app-monoid'), 30000)) fail('the products did not ask for the first of their pictures (app-monoid)');
   if (await evaluate('window.__fatal')) fail('invar:fatal on the desktop page');
   mark('1-2. desktop');
   return `first frame ${desk.perf.navToFirstFrameMs} ms (1440x900, ${desk.colours} colours), no picture before scrolling, the first product's after`;

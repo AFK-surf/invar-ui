@@ -14,7 +14,7 @@ fn cfg(zh~ : Bool = false, motion~ : Bool = false, staged~ : Bool = false, at~ :
 
 fn open_site(w : Double, h : Double, c : SiteConfig) -> (ui::Tester, Site) {
   let got : Array[Site] = []
-  let t = ui::Tester::tree(fn(root : view::View) { got.push(build_site(root, c)) }, w=w, h=h, pointing=if w >= 900.0 { ui::Pointing::Mouse } else { ui::Pointing::Finger }, images=[("./assets/pinshot-markup-en.webp", 1600, 1000)])
+  let t = ui::Tester::tree(fn(root : view::View) { got.push(build_site(root, c)) }, w=w, h=h, pointing=if w >= 900.0 { ui::Pointing::Mouse } else { ui::Pointing::Finger }, images=[("./assets/app-monoid.webp", 2000, 1250), ("./assets/app-monoid-tall.webp", 940, 1175)])
   for _i in 0..<6 {
     t.frame(ms=16.0)
   }
@@ -224,10 +224,10 @@ test "the page is there as it opens: nothing comes in" {
   for w in [1440.0, 390.0] {
     let (t, site) = open_site(w, 900.0, cfg(motion=true))
     debug_assert(t.at_rest(), "\{w}: " + t.idle_said().unwrap_or("moves as it opens"))
-    let title = node(site, "title").laid_window_now()
+    let title = node(site, "title:words").laid_window_now()
     let card = node(site, "card:2").laid_window_now()
     frames(t, 20)
-    debug_assert(node(site, "title").laid_window_now() == title && node(site, "card:2").laid_window_now() == card, "\{w}: moved")
+    debug_assert(node(site, "title:words").laid_window_now() == title && node(site, "card:2").laid_window_now() == card, "\{w}: moved")
     t.dispose()
   }
 }
@@ -298,7 +298,7 @@ test "an app chosen is shown, its picture asked for once, and its own page opene
   site.jump("apps")
   frames(t, 80)
   let all = shipped()
-  for i in [3, 1] {
+  for i in [3, 1, 11] {
     tap_node(t, site, "app:\{i}")
     frames(t, 80)
     debug_assert(site.app.untracked() == i, "app \{i} was not chosen")
@@ -406,8 +406,124 @@ test "the title is set in the title's face and read out once, in both layouts an
 
 test "a product with a Chinese picture shows it in Chinese" {
   let (t, site) = open_site(1440.0, 900.0, cfg(zh=true))
-  site.app.set(1)
+  site.app.set(4)
   site.jump("apps")
   frames(t, 4)
-  debug_assert(site.asked.contains("./assets/screenreplay-clips-zh.webp"), "asked for " + site.asked.join(", "))
+  debug_assert(site.asked.contains("./assets/app-screenreplay-zh.webp"), "asked for " + site.asked.join(", "))
+}
+
+test "a mouse picks words and never drags the page, a finger drags it" {
+  let (t, site) = open_site(1440.0, 900.0, cfg())
+  site.jump("what")
+  frames(t, 4)
+  let was = site.scroll.at(site.root.tree)
+  let (x, y, w, h) = node(site, "what").laid_window_now()
+  // (from the first words said beside the section's name to its end)
+  t.drag(second(1440.0) + 2.0, y + 10.0, x + w - 4.0, y + h - 6.0)
+  frames(t, 4)
+  debug_assert(site.scroll.at(site.root.tree) == was, "the mouse dragged the page")
+  let picked = t.selected_text_told()
+  debug_assert(picked.contains("a tree that stays in place") && picked.contains("The letters you are reading"), "picked: " + picked)
+  // (on nothing at all: the page stays where it is too)
+  t.drag(300.0, 700.0, 300.0, 300.0)
+  frames(t, 4)
+  debug_assert(site.scroll.at(site.root.tree) == was, "the mouse dragged the page by its ground")
+  t.wheel(720.0, 500.0, 200.0)
+  frames(t, 20)
+  debug_assert(site.scroll.at(site.root.tree) != was, "the wheel does not scroll it")
+  t.dispose()
+  let (f, on) = open_site(390.0, 844.0, cfg())
+  f.drag(200.0, 700.0, 200.0, 300.0)
+  frames(f, 4)
+  debug_assert(on.scroll.at(on.root.tree) > 100.0, "a finger does not drag it")
+}
+
+/// What is picked by a drag over all of `key`, from its first words to its last.
+fn picked_over(t : ui::Tester, site : Site, key : String) -> String {
+  let (x, y, w, h) = node(site, key).laid_window_now()
+  t.drag(x + 1.0, y + 4.0, x + w - 1.0, y + h - 4.0)
+  frames(t, 4)
+  t.selected_text_told()
+}
+
+test "a title and a line under it are picked, and copied by the menu of a right click in the page's language" {
+  for zh in [false, true] {
+    let (t, site) = open_site(1440.0, 900.0, cfg(zh~))
+    let picked = picked_over(t, site, "title:words")
+    debug_assert(picked.contains(if zh { "Pion" } else { "Interfaces in Pion" }), "picked: " + picked)
+    let (x, y, _, _) = node(site, "title:words").laid_window_now()
+    t.right_click(x + 8.0, y + 10.0)
+    frames(t, 40)
+    let rows : Array[String] = []
+    for n in t.semantics() {
+      if n.role is view::Role::MenuItem {
+        rows.push(n.label)
+      }
+    }
+    debug_assert(rows.join(", ") == (if zh { "复制" } else { "Copy" }), "zh=\{zh}: the menu has " + rows.join(", "))
+    t.dispose()
+  }
+}
+
+test "the wall is in the library's own face, the page in its own" {
+  let (t, site) = open_site(1440.0, 900.0, cfg())
+  for key in ["wall", "card:0", "card:5"] {
+    debug_assert(node(site, key).words_face_now() is None, key + " takes on the page's face")
+  }
+  debug_assert(node(site, "what").words_face_now() == Some(face_page), "the page is in another face")
+  t.dispose()
+}
+
+test "a drag from the first words past the wall takes none of its cards" {
+  for w in [1440.0, 920.0] {
+    let (t, site) = open_site(w, 2400.0, cfg())
+    let (x, y, _, _) = node(site, "title:words").laid_window_now()
+    let (wx, wy, ww, wh) = node(site, "what").laid_window_now()
+    t.drag(x + 1.0, y + 4.0, wx + ww - 4.0, wy + wh - 6.0)
+    frames(t, 4)
+    let picked = t.selected_text_told()
+    debug_assert(picked.contains("Interfaces in Pion") && picked.contains("a tree that stays in place"), "\{w}: picked " + picked)
+    debug_assert(!picked.contains("Revenue") && !picked.contains("Ada Park") && !picked.contains("48,920"), "\{w}: the wall is picked: " + picked)
+    t.dispose()
+  }
+}
+
+test "a phone shows an app's tall picture, the Chinese one in Chinese" {
+  let (t, site) = open_site(390.0, 844.0, cfg())
+  site.jump("apps")
+  frames(t, 4)
+  debug_assert(site.asked.contains("./assets/app-monoid-tall.webp"), "asked for " + site.asked.join(", "))
+  t.dispose()
+  let (z, on) = open_site(390.0, 844.0, cfg(zh=true))
+  on.app.set(4)
+  on.jump("apps")
+  frames(z, 4)
+  debug_assert(on.asked.contains("./assets/app-screenreplay-tall-zh.webp"), "asked for " + on.asked.join(", "))
+}
+
+test "words in a control are pressed, never picked" {
+  let (t, site) = open_site(1440.0, 900.0, cfg())
+  site.jump("apps")
+  frames(t, 4)
+  let (x, y, w, h) = node(site, "app:5").laid_window_now()
+  t.drag(x + 2.0, y + h / 2.0, x + w - 2.0, y + h / 2.0)
+  frames(t, 4)
+  debug_assert(t.selected_text_told() == "", "picked " + t.selected_text_told())
+}
+
+test "the apps are gone through by the keys" {
+  let (t, site) = open_site(1440.0, 900.0, cfg())
+  site.jump("apps")
+  frames(t, 4)
+  tap_node(t, site, "app:2")
+  let on = fn() -> String { match t.focused() { Some(n) => n.label, None => "" } }
+  let mut stops = 0
+  while on() != "Hanmo" && stops < 40 {
+    t.tab()
+    stops += 1
+  }
+  debug_assert(on() == "Hanmo", "Tab stops at no app")
+  t.key(ui::key_code_down)
+  frames(t, 4)
+  debug_assert(site.app.untracked() == 3, "at \{site.app.untracked()}")
 }

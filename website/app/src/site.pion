@@ -176,7 +176,8 @@ pub fn words(
   let (size, line, _) = kind.look()
   parent.box(fn(t : view::View) {
     faced(t, kind)
-    t.words(s, look=view::WordsLook::of(size, weight=weight, line=line, wrap=!one_line, max_lines=if one_line { 1 } else { 0 }, tabular=if tabular { Some(true) } else { None }))
+    // (in pieces: the only words the pointer picks, see `build_site`; in a control the library keeps them from it)
+    t.words_runs(fn() { [text::span(s())] }, look=view::WordsLook::of(size, weight=weight, line=line, wrap=!one_line, max_lines=if one_line { 1 } else { 0 }, tabular=if tabular { Some(true) } else { None }))
     dress(site, t, kind, one_line, weight, tabular)
     t.ink(color)
   })
@@ -313,6 +314,8 @@ pub fn build_site(root : view::View, cfg : SiteConfig) -> Site {
   for face in [face_page, face_display] {
     ui::face_set_features(face, Some([]))
   }
+  // (a finger drags the page along; a mouse has its wheel for that, and its drag picks words, as on any page)
+  root.tree.pointer_drags_scroll(fn() { signals::untracked(ui::pointing) is ui::Pointing::Finger })
   if cfg.wall_only is Some(_) {
     wall(site, root)
     return site
@@ -320,6 +323,10 @@ pub fn build_site(root : view::View, cfg : SiteConfig) -> Site {
   root.ground(paper)
   ui::scroll_box(root, fn(body : view::View) {
     site.anchor("body", body)
+    // (all of the page, and with it the menu a right click opens over it; in no face, which the wall would take on: the
+    // parts of the page say theirs)
+    dressed(site, body, fn() { desktop_tokens::SuitePreset::default() })
+    desktop_ui::words_read(body)
     let turned = shown_by(site.turning, body)
     body.width_share(1.0).group_alpha(fn() { turned() })
     body.show(fn() { !site.split.get() }, fn(at : view::View) { top_line(site, at) }, at_once=true, contents=true)
