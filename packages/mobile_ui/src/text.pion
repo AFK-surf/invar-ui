@@ -154,10 +154,14 @@ fn text_words(v : view::View, text : () -> String, look : view::WordsLook, one_l
   }
 }
 
-///| Words that have no other place to be read: one line at the usual size, up to two at larger Dynamic Type.
-///| A strip with a fixed stride reserves the same number of lines that its words may take.
+///| Words that have no other place to be read may take a second line above their usual size.
+fn text_label_lines_at(scale : Double) -> Lines {
+  if scale > 1.0 { Lines::Max(mobile_tokens::row_title_lines_most) } else { Lines::One }
+}
+
+///| At the system's scale. A strip with a fixed stride reserves as many lines as its words may take.
 fn label_lines() -> Lines {
-  if mobile_tokens::type_scale() > 1.0 { Lines::Max(mobile_tokens::row_title_lines_most) } else { Lines::One }
+  text_label_lines_at(mobile_tokens::type_scale())
 }
 
 ///| Height reserved for those words in a strip or card whose height is shared by all its items.

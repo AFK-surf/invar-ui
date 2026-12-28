@@ -355,11 +355,19 @@ fn m_row_lead_custom(r : view::View, stand : MRowStand, gap : Double, custom : (
 ///| where they need them at any size of words, not only at large type.
 let m_row_whole_ctx : ui_context::Context[Bool] = ui_context::Context::new(fn() { false })
 
-///| How many lines a row's title may take (followed): one at the type's own size, two once Dynamic Type sets the words
-///| larger (as iOS wraps a cell's at large type), or (`whole`) at any size, where nothing else says it whole
-///| (`m_row_whole_ctx`).
-fn m_row_title_lines(whole : Bool) -> Lines {
-  if whole { Lines::Max(mobile_tokens::row_title_lines_most) } else { label_lines() }
+///| A row's title, subtitle and a value below them follow the scale of its line boxes.
+fn m_row_label_lines(v : view::View) -> Lines {
+  text_label_lines_at(mobile_tokens::type_scale_of(v))
+}
+
+///| A title read nowhere else (`m_row_whole_ctx`) may take two lines at any size.
+///| A leading check row follows the system scale, as its subtitle does.
+fn m_row_title_lines(whole : Bool, row? : view::View) -> Lines {
+  if whole { return Lines::Max(mobile_tokens::row_title_lines_most) }
+  match row {
+    Some(v) => m_row_label_lines(v)
+    None => label_lines()
+  }
 }
 
 ///| How tall a one-line `density` row stands at least.
@@ -375,7 +383,7 @@ fn m_row_first(v : view::View, stand : MRowStand) -> Double {
   if m_row_stacked(stand) {
     // (the words' column stands `row2_h`'s room in from the row's top)
     2.0 * m_row_pad_y(v) + m_row_lines(v, false)
-  } else if m_row_title_lines(stand.whole_title) is One {
+  } else if m_row_title_lines(stand.whole_title, row=v) is One {
     0.0
   } else {
     m_row_one(stand.density).max(m_row_lines(v, false) + 2.0 * mobile_tokens::row_title_pad_least)
@@ -415,7 +423,7 @@ fn m_row_words(
       let label = Label(v, text=title, style=mobile_tokens::row_title_style, ink~, lines_by=lines)
       if said_by_row { let _ = label.hides(view::Live::Is(true)) }
     }
-    let lines = fn() { m_row_title_lines(stand.whole_title) }
+    let lines = fn() { m_row_title_lines(stand.whole_title, row=col) }
     m_row_words_watch(col, stand, fn() { false })
     // (over a second line the row's frame holds the words off its edges)
     let _ = col.margin(view::Live::By(fn() {
@@ -439,7 +447,7 @@ fn m_row_words(
     }
     match subtitle {
       Some(s) => {
-        let subtitle = Label(col, text=s, style=.Footnote, ink=Ink::Secondary, lines_by=label_lines).laid_nowhere(view::Live::By(fn() { !m_row_two_now(stand) }))
+        let subtitle = Label(col, text=s, style=.Footnote, ink=Ink::Secondary, lines_by=fn() { m_row_label_lines(col) }).laid_nowhere(view::Live::By(fn() { !m_row_two_now(stand) }))
         if said_by_row { let _ = subtitle.hides(view::Live::Is(true)) }
       }
       None => ()
@@ -518,7 +526,7 @@ fn m_row_words_valued(
         }
         (0.0, y, 0.0, y)
       }))
-      let lines = fn() { if there() { Lines::Wrap } else { m_row_title_lines(stand.whole_title) } }
+      let lines = fn() { if there() { Lines::Wrap } else { m_row_title_lines(stand.whole_title, row=col) } }
       let one = fn() { lines() is One }
       match title_mark {
         Some(mark) => {
@@ -538,11 +546,12 @@ fn m_row_words_valued(
         }
         None => { let _ = Label(col, text=title, style=mobile_tokens::row_title_style, ink~, lines_by=lines) }
       }
+      let detail = fn() { m_row_label_lines(col) }
       match subtitle {
-        Some(s) => { let _ = Label(col, text=s, style=.Footnote, ink=Ink::Secondary, lines_by=label_lines).laid_nowhere(view::Live::By(fn() { !m_row_two_now(stand) })) }
+        Some(s) => { let _ = Label(col, text=s, style=.Footnote, ink=Ink::Secondary, lines_by=detail).laid_nowhere(view::Live::By(fn() { !m_row_two_now(stand) })) }
         None => ()
       }
-      let under = Label(col, text=value, style=.Footnote, ink=Ink::Secondary, lines_by=label_lines)
+      let under = Label(col, text=value, style=.Footnote, ink=Ink::Secondary, lines_by=detail)
       let _ = under.laid_nowhere(view::Live::By(fn() { !stacked() }))
     })
     let beside = Label(inner, text=value, style=mobile_tokens::row_value_style, ink=Ink::Secondary)
@@ -996,7 +1005,9 @@ fn m_row_make(
 }
 
 ///| A row: `title` (in `ink`) over an optional grey `subtitle`, `leading` before them, `trailing` after them, standing
-///| as `density` says. `title_mark`, when given, draws a compact mark `sp_6` before the title on its first line (for a
+///| as `density` says. Above the usual size (Dynamic Type times `provide_type_scale`), the title, subtitle and
+///| a value below them may each take a second line. With a nonempty value the title can wrap at any size.
+///| `title_mark`, when given, draws a compact mark `sp_6` before the title on its first line (for a
 ///| flag, status dot or brand glyph when `leading` is already taken by a choice mark); `None` adds no node. With
 ///| `on_press` the whole row is the target, washed under the finger (`RowWash`) and named by its title, in `role` (else
 ///| the one its ends say: a link for `External`, a checkbox for a tick or a choice's circle, a button); `on_press` is

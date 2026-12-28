@@ -249,12 +249,13 @@ pub fn shots_m_row(dir : String) -> Int {
       let _ = col.box(fn(group : view::View) -> Unit {
         mobile_tokens::provide_type_scale(group, fn() { 2.0 })
         let _ = mobile_ui::WellGroup(group, label=fn() { "Preferences" }, children=fn(g) {
-          let _ = mobile_ui::NavRow(g, title=fn() { "Message alerts" }, value=fn() { "From everyone" }, on_push=shots_m_row_nothing)
-          let _ = mobile_ui::NavRow(g, title=fn() { "Language" }, subtitle=fn() { "System default" }, on_push=shots_m_row_nothing)
+          let _ = mobile_ui::NavRow(g, title=fn() { "Use dark mode" }, on_push=shots_m_row_nothing)
+          let _ = mobile_ui::NavRow(g, title=fn() { "Message alerts" }, subtitle=fn() { "When the screen is on" }, value=fn() { "From all my contacts" }, on_push=shots_m_row_nothing)
+          let _ = mobile_ui::NavRow(g, title=fn() { "Language" }, subtitle=fn() { "Use system language" }, on_push=shots_m_row_nothing)
           let _ = mobile_ui::NavRow(g, title=fn() { "Display name" }, value=fn() { "Maya" }, on_push=shots_m_row_nothing)
         })
       })
     })
-  }, w=320.0, h=500.0)
+  }, w=320.0, h=740.0)
   failed
 }

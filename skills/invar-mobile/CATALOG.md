@@ -6,8 +6,8 @@ blocks every screen uses. Each row: the component (its Chinese name, its source 
 held to the source (`scripts/check_doc_names.py`); `…` means more optional arguments exist: open the file, whose
 `///|` comment over the component says everything it does, its sizes and its motion.
 
-At larger Dynamic Type, allow room for two lines of row detail, an in-row field label, a section heading or a card's
-title and subtitle. A story or value strip reserves that room across all items. Keep numbers, chips and short tags on one line.
+At larger Dynamic Type, allow room for two lines in a field label, section heading or a card's title and subtitle.
+A story or value strip reserves that room across all items. Keep numbers, chips and short tags on one line.
 
 How to read a call: `Name(required~; optional, …)`. The first argument is always the parent `view::View` and is left
 out here. `label~ : () -> String` style arguments are functions, followed as they change; most optional arguments
@@ -309,7 +309,8 @@ How a subtree's look is said. Pages call none of these: the app's root and its o
 `Toggle`, `Badge`, `Danger`, `Handle`, `Grip`, `Custom`. `RowDensity`: `Plain`, `Setting`, `Well`. The end says what a
 press does and is checked as the row is made: `Push` / `Menu` / `External` / `Check` / `Danger` need `on_press`;
 `Toggle` / `Grip` refuse it. A value that does not fit moves below the words. Marks then align with the first line.
-An avatar keeps its place beside the first two lines. Prefer the presets:
+An avatar keeps its place beside the first two lines. When the system scale times the nearest `provide_type_scale`
+exceeds 1, the title, subtitle and a value below them can each take a second line. Prefer the presets:
 
 | Preset | Call |
 |---|---|
