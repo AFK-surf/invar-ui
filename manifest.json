@@ -1,11 +1,11 @@
 {
   "deltas": {},
   "host": {
-    "u": "./host.a3ec4c601e8b.js",
-    "gz": "./host.a3ec4c601e8b.js.gzb",
-    "b": 610852,
-    "gzB": 198790,
-    "h": "a3ec4c601e8b"
+    "u": "./host.e8b8d3579848.js",
+    "gz": "./host.e8b8d3579848.js.gzb",
+    "b": 612157,
+    "gzB": 199293,
+    "h": "e8b8d3579848"
   },
   "webgpu": {
     "u": "./host_webgpu.2abcc9adae6e.js",
@@ -15,26 +15,26 @@
     "h": "2abcc9adae6e"
   },
   "rt": {
-    "u": "./pion_wasm_rt_web.2125ff824dc6.mjs",
-    "gz": "./pion_wasm_rt_web.2125ff824dc6.mjs.gzb",
-    "b": 37510,
-    "gzB": 13369,
-    "h": "2125ff824dc6"
+    "u": "./pion_wasm_rt_web.41d4b7f2e5c9.mjs",
+    "gz": "./pion_wasm_rt_web.41d4b7f2e5c9.mjs.gzb",
+    "b": 37431,
+    "gzB": 13383,
+    "h": "41d4b7f2e5c9"
   },
   "bridge": {
-    "u": "./pion_host_bridge.235ba7d3536b.mjs",
-    "gz": "./pion_host_bridge.235ba7d3536b.mjs.gzb",
-    "b": 92159,
-    "gzB": 25919,
-    "h": "235ba7d3536b"
+    "u": "./pion_host_bridge.7e9be1995e92.mjs",
+    "gz": "./pion_host_bridge.7e9be1995e92.mjs.gzb",
+    "b": 92288,
+    "gzB": 25946,
+    "h": "7e9be1995e92"
   },
   "wasm": {
-    "u": "./invar_playground.2acaa594cc87.wasm",
-    "gz": "./invar_playground.2acaa594cc87.wasm.gzb",
-    "b": 11325577,
-    "gzB": 4417820,
-    "h": "2acaa594cc87",
-    "sha": "2acaa594cc87f0aeceb10e2428fea7d59a1aea3a596cc4df0e4f2dd5f299b54c"
+    "u": "./invar_playground.8b42805d8c68.wasm",
+    "gz": "./invar_playground.8b42805d8c68.wasm.gzb",
+    "b": 11336162,
+    "gzB": 4424454,
+    "h": "8b42805d8c68",
+    "sha": "8b42805d8c68a180718f6036bfdd02badb6b91a13402f2e66e60245b6b26790f"
   },
   "deltaMod": {
     "u": "./wasm_delta.d3ed9c44e25e.mjs",
@@ -102,7 +102,7 @@
           "1440": "ab862d46d50e",
           "1920": "2c17b302d590",
           "2560": "85242993f059",
-          "390": "0d609d4c9744",
+          "390": "4817de4f0a13",
           "820": "88f7e2aa7ea2"
         }
       },
