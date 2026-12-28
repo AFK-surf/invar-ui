@@ -29,12 +29,12 @@
     "h": "235ba7d3536b"
   },
   "wasm": {
-    "u": "./invar_playground.486133b5a9f2.wasm",
-    "gz": "./invar_playground.486133b5a9f2.wasm.gzb",
-    "b": 11473982,
-    "gzB": 4438259,
-    "h": "486133b5a9f2",
-    "sha": "486133b5a9f272ab42a7b99b43fb12142ccad12703a2bbb9c3d421b972a4f8ee"
+    "u": "./invar_playground.ee6aab5a78bc.wasm",
+    "gz": "./invar_playground.ee6aab5a78bc.wasm.gzb",
+    "b": 11516828,
+    "gzB": 4450983,
+    "h": "ee6aab5a78bc",
+    "sha": "ee6aab5a78bc3671bdac4b49daf00cc596d9e2d295f9dae2769fae1999756626"
   },
   "deltaMod": {
     "u": "./wasm_delta.d3ed9c44e25e.mjs",
@@ -68,7 +68,7 @@
         "1920": "ad2b8884b56a",
         "2056": "b6f712f3f99c",
         "2240": "54faac7145c9",
-        "2560": "9f8654c217fe"
+        "2560": "d0d963164ddd"
       },
       "light": {
         "1024": "c5b371c61433",
@@ -86,7 +86,7 @@
         "1920": "e7d1637b894d",
         "2056": "43e1abe6fcf2",
         "2240": "8dbb28ed5b45",
-        "2560": "17182cdce82c"
+        "2560": "d6f3bb42516c"
       }
     },
     "words": {
