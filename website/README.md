@@ -23,7 +23,7 @@ of `packages/desktop_ui`.
   streams; the host script is deferred, the page's face and the runtime modules preloaded. It holds the first screen in
   HTML (below). It answers the app's `hostapi::env("asset:<name>")` with each picture's hashed name and `site:pion` /
   `site:studio` with the links (never from the address).
-- `website/web/assets/`: fonts, the favicon, the shipped apps' pictures; `first/`: the wall's.
+- `website/web/assets/`: fonts, the favicon, the shipped apps' pictures (`app-*`, below); `first/`: the wall's.
 - `website/pack.mjs`, `website/worker.mjs`, `website/wrangler.jsonc`: the app's `.wasm` packed once as small as Brotli
   goes, and the Worker that sends it so; every other file goes out without it.
 
@@ -37,6 +37,18 @@ node website/e2e/draw_first.mjs target/website
 ```
 `?wall=` opens without it. Its language and its way in answer before the app is there: the app starts from the address they
 leave.
+
+## The apps
+"Made with Invar" shows the apps pion.run shows, in its order and words (`shipped()`, `sections.pion`). Their pictures are
+drawn from that page: a wide one, a tall one drawn closer for a phone, one in Chinese where that page has one. After it changes:
+```sh
+node website/e2e/draw_apps.mjs
+```
+
+## The pointer
+A finger drags the page. A mouse does not: its wheel scrolls, and its drag picks words (`build_site`), copied by the keys
+or the menu of a right click. Words are picked where they are set in pieces
+(`words`, `claim`, the code), never in a control nor on the wall, whose cards are shown and not read.
 
 ## Build
 ```sh

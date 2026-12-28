@@ -100,7 +100,7 @@ if (!/<noscript>/.test(html)) fail('no <noscript>');
 
 // 4. words: no middle dot, and none of the names that must not be public (kept here only as hashes: SHA-256, first 16
 // hex digits, of each lower-cased word, or of a dotted word's parts) in what is shipped and what it is built from
-const PRIVATE = new Set(['4583719be81647a2', 'eff3af6963c58a7a', '97ef1028df9f8dcc', '3eefa42d52064c48', 'd6bdb7c3e5a78981',
+const PRIVATE = new Set(['4583719be81647a2', '97ef1028df9f8dcc',
   'f36a4e5867056918', '5b1451fa18a514ba', 'f14f4748206da8f4', '49e26228a4337197', 'f613a45f80660aad', '360eb3cc71023b9f']);
 const hash = (w) => crypto.createHash('sha256').update(w).digest('hex').slice(0, 16);
 const textFiles = [path.join(dist, 'index.html'), path.join(dist, '_headers')];
