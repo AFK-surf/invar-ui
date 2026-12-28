@@ -33,29 +33,29 @@ mobile_icon_pack = { path = "packages/mobile_icon_pack" }
 mobile_ui = { path = "packages/mobile_ui" }
 mobile_audit = { path = "packages/mobile_audit" }
 mobile_pages = { path = "packages/mobile_pages" }
-collections = { git = "https://github.com/AFK-surf/invar.git", rev = "e07f4e72775a4869ce3dbd0bfa8edf3d83f4585f", subdir = "packages/collections" }
-color = { git = "https://github.com/AFK-surf/invar.git", rev = "e07f4e72775a4869ce3dbd0bfa8edf3d83f4585f", subdir = "packages/color" }
-dmath = { git = "https://github.com/AFK-surf/invar.git", rev = "e07f4e72775a4869ce3dbd0bfa8edf3d83f4585f", subdir = "packages/dmath" }
-halt = { git = "https://github.com/AFK-surf/invar.git", rev = "e07f4e72775a4869ce3dbd0bfa8edf3d83f4585f", subdir = "packages/halt" }
-headless = { git = "https://github.com/AFK-surf/invar.git", rev = "e07f4e72775a4869ce3dbd0bfa8edf3d83f4585f", subdir = "packages/headless" }
-headless_core = { git = "https://github.com/AFK-surf/invar.git", rev = "e07f4e72775a4869ce3dbd0bfa8edf3d83f4585f", subdir = "packages/headless_core" }
-host_web = { git = "https://github.com/AFK-surf/invar.git", rev = "e07f4e72775a4869ce3dbd0bfa8edf3d83f4585f", subdir = "packages/host_web" }
-hostapi = { git = "https://github.com/AFK-surf/invar.git", rev = "e07f4e72775a4869ce3dbd0bfa8edf3d83f4585f", subdir = "packages/hostapi" }
-icons = { git = "https://github.com/AFK-surf/invar.git", rev = "e07f4e72775a4869ce3dbd0bfa8edf3d83f4585f", subdir = "packages/icons" }
-motion = { git = "https://github.com/AFK-surf/invar.git", rev = "e07f4e72775a4869ce3dbd0bfa8edf3d83f4585f", subdir = "packages/motion" }
-nav = { git = "https://github.com/AFK-surf/invar.git", rev = "e07f4e72775a4869ce3dbd0bfa8edf3d83f4585f", subdir = "packages/nav" }
-paint = { git = "https://github.com/AFK-surf/invar.git", rev = "e07f4e72775a4869ce3dbd0bfa8edf3d83f4585f", subdir = "packages/paint" }
-pixels = { git = "https://github.com/AFK-surf/invar.git", rev = "e07f4e72775a4869ce3dbd0bfa8edf3d83f4585f", subdir = "packages/pixels" }
-player = { git = "https://github.com/AFK-surf/invar.git", rev = "e07f4e72775a4869ce3dbd0bfa8edf3d83f4585f", subdir = "packages/player" }
-signals = { git = "https://github.com/AFK-surf/invar.git", rev = "e07f4e72775a4869ce3dbd0bfa8edf3d83f4585f", subdir = "packages/signals" }
+collections = { git = "https://github.com/AFK-surf/invar.git", rev = "4e4f4a1ef0b214c9ad11b94df3341a54620ffe9b", subdir = "packages/collections" }
+color = { git = "https://github.com/AFK-surf/invar.git", rev = "4e4f4a1ef0b214c9ad11b94df3341a54620ffe9b", subdir = "packages/color" }
+dmath = { git = "https://github.com/AFK-surf/invar.git", rev = "4e4f4a1ef0b214c9ad11b94df3341a54620ffe9b", subdir = "packages/dmath" }
+halt = { git = "https://github.com/AFK-surf/invar.git", rev = "4e4f4a1ef0b214c9ad11b94df3341a54620ffe9b", subdir = "packages/halt" }
+headless = { git = "https://github.com/AFK-surf/invar.git", rev = "4e4f4a1ef0b214c9ad11b94df3341a54620ffe9b", subdir = "packages/headless" }
+headless_core = { git = "https://github.com/AFK-surf/invar.git", rev = "4e4f4a1ef0b214c9ad11b94df3341a54620ffe9b", subdir = "packages/headless_core" }
+host_web = { git = "https://github.com/AFK-surf/invar.git", rev = "4e4f4a1ef0b214c9ad11b94df3341a54620ffe9b", subdir = "packages/host_web" }
+hostapi = { git = "https://github.com/AFK-surf/invar.git", rev = "4e4f4a1ef0b214c9ad11b94df3341a54620ffe9b", subdir = "packages/hostapi" }
+icons = { git = "https://github.com/AFK-surf/invar.git", rev = "4e4f4a1ef0b214c9ad11b94df3341a54620ffe9b", subdir = "packages/icons" }
+motion = { git = "https://github.com/AFK-surf/invar.git", rev = "4e4f4a1ef0b214c9ad11b94df3341a54620ffe9b", subdir = "packages/motion" }
+nav = { git = "https://github.com/AFK-surf/invar.git", rev = "4e4f4a1ef0b214c9ad11b94df3341a54620ffe9b", subdir = "packages/nav" }
+paint = { git = "https://github.com/AFK-surf/invar.git", rev = "4e4f4a1ef0b214c9ad11b94df3341a54620ffe9b", subdir = "packages/paint" }
+pixels = { git = "https://github.com/AFK-surf/invar.git", rev = "4e4f4a1ef0b214c9ad11b94df3341a54620ffe9b", subdir = "packages/pixels" }
+player = { git = "https://github.com/AFK-surf/invar.git", rev = "4e4f4a1ef0b214c9ad11b94df3341a54620ffe9b", subdir = "packages/player" }
+signals = { git = "https://github.com/AFK-surf/invar.git", rev = "4e4f4a1ef0b214c9ad11b94df3341a54620ffe9b", subdir = "packages/signals" }
 strs = { git = "https://github.com/AFK-surf/pion-packages.git", tag = "strs-v0.1.2", subdir = "packages/strs" }
-text = { git = "https://github.com/AFK-surf/invar.git", rev = "e07f4e72775a4869ce3dbd0bfa8edf3d83f4585f", subdir = "packages/text" }
-ui = { git = "https://github.com/AFK-surf/invar.git", rev = "e07f4e72775a4869ce3dbd0bfa8edf3d83f4585f", subdir = "packages/ui" }
-ui_context = { git = "https://github.com/AFK-surf/invar.git", rev = "e07f4e72775a4869ce3dbd0bfa8edf3d83f4585f", subdir = "packages/ui_context" }
+text = { git = "https://github.com/AFK-surf/invar.git", rev = "4e4f4a1ef0b214c9ad11b94df3341a54620ffe9b", subdir = "packages/text" }
+ui = { git = "https://github.com/AFK-surf/invar.git", rev = "4e4f4a1ef0b214c9ad11b94df3341a54620ffe9b", subdir = "packages/ui" }
+ui_context = { git = "https://github.com/AFK-surf/invar.git", rev = "4e4f4a1ef0b214c9ad11b94df3341a54620ffe9b", subdir = "packages/ui_context" }
 unicode_props = { git = "https://github.com/AFK-surf/pion-packages.git", tag = "unicode_props-v0.1.2", subdir = "packages/unicode_props" }
 utf16 = { git = "https://github.com/AFK-surf/pion-packages.git", tag = "utf16-v0.1.2", subdir = "packages/utf16" }
-view = { git = "https://github.com/AFK-surf/invar.git", rev = "e07f4e72775a4869ce3dbd0bfa8edf3d83f4585f", subdir = "packages/view" }
-webpage = { git = "https://github.com/AFK-surf/invar.git", rev = "e07f4e72775a4869ce3dbd0bfa8edf3d83f4585f", subdir = "packages/webpage" }
+view = { git = "https://github.com/AFK-surf/invar.git", rev = "4e4f4a1ef0b214c9ad11b94df3341a54620ffe9b", subdir = "packages/view" }
+webpage = { git = "https://github.com/AFK-surf/invar.git", rev = "4e4f4a1ef0b214c9ad11b94df3341a54620ffe9b", subdir = "packages/webpage" }
 
 [native]
 allow_deps = ["halt", "host_web", "hostapi"]
