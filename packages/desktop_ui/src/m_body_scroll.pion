@@ -4,6 +4,7 @@
 ///| where they are. What runs on past its top or its foot fades out there, its thin bar comes in as it is scrolled, and
 ///| the keys reaching a control out of sight bring it into view.
 
+import "desktop_tokens"
 import "signals"
 import "view"
 
@@ -12,7 +13,8 @@ import "view"
 ///| `pad` (followed): how far in from that its content stands (`room` unless said: on the lines its holder set).
 ///| `under` (followed): how much of its foot is out of sight whatever it scrolls to (a drawer part of the way up, past the
 ///| window's foot): that much more to scroll, so the last of it comes over that, by the wheel and by the keys. `scroll`:
-///| how far it is scrolled, for a holder that moves with it.
+///| how far it is scrolled, for a holder that moves with it. The keys that scroll a column (the arrows, Page Up and Down,
+///| Home, End) scroll it with the focus anywhere in its layer: a long text is read with the keys on the answers under it.
 pub fn body_scrolls(
   v : view::View,
   room~ : () -> (Double, Double, Double, Double),
@@ -21,6 +23,25 @@ pub fn body_scrolls(
   scroll~ : view::Scroll = view::Scroll::new(),
   build~ : (view::View) -> Unit,
 ) -> view::View {
+  // (a page keeps a line of what showed, and is never less than one)
+  let page = fn() -> Double {
+    let h = v.laid_size().1 - under() - desktop_tokens::scroll_key_step
+    if h > desktop_tokens::scroll_key_step { h } else { desktop_tokens::scroll_key_step }
+  }
+  let keys = [
+    (view::scroll_page_down, fn(at : Double) -> Double { at + page() }),
+    (view::scroll_page_up, fn(at : Double) -> Double { at - page() }),
+    (view::scroll_line_down, fn(at : Double) -> Double { at + desktop_tokens::scroll_key_step }),
+    (view::scroll_line_up, fn(at : Double) -> Double { at - desktop_tokens::scroll_key_step }),
+    (view::scroll_top, fn(_at : Double) -> Double { 0.0 }),
+    (view::scroll_foot, fn(_at : Double) -> Double { scroll.most() }),
+  ]
+  for k in keys {
+    let _ = v.on_action(k.0, fn(_e) {
+      scroll.spring_to(signals::untracked(fn() { (k.1)(scroll.at(v.tree)) }))
+      true
+    }, can=fn() { signals::untracked(fn() { scroll.goes() && body_scroll_beside(v) }) })
+  }
   v
   .fills_across(view::Live::Is(true))
   .margin_logical(view::Live::By(fn() {
@@ -54,4 +75,13 @@ pub fn body_scrolls(
     })
     build(held)
   }, bar=scroll_bar_of(v), bar_clear=fn() { (0.0, under()) })
+}
+
+///| Whether the keys are in `v`'s layer and in nothing that scrolls (there they are that one's by themselves).
+fn body_scroll_beside(v : view::View) -> Bool {
+  let mut layer = v
+  while layer.parent() is Some(p) && p.id() != v.tree.root().id() {
+    layer = p
+  }
+  layer.has_focus_within() && !v.tree.focus_in_scroll()
 }

@@ -80,6 +80,34 @@ test "m_body_scroll: in a window too short for it a panel's body alone scrolls, 
   }
 }
 
+test "m_body_scroll: the keys on an answer under a long text, they that scroll go through it: by a page, a line and to its ends, never past them; the answer keeps its own" {
+  for kind in ["dialog", "sheet", "drawer", "tray"] {
+    let t = body_scroll_test_window(kind, 360.0)
+    let y = fn() -> Double { test_support_words(t, "Clause 0").y }
+    let top = y()
+    test_support_tab_to(t, "Accept")
+    let press = fn(key : Int) -> Double {
+      let was = y()
+      t.key(key)
+      desktop_audit::walk_on(t, 60)
+      was - y()
+    }
+    // (the Tabs to it went through the text's last control, and brought that into sight)
+    let _ = press(ui::key_code_home)
+    debug_assert(test_support_near(y(), top), "\{kind}: Home is not its top")
+    let line = press(ui::key_code_down)
+    let page = press(ui::key_code_page_down)
+    debug_assert(test_support_near(line, desktop_tokens::scroll_key_step), "\{kind}: ↓ goes \{line}")
+    debug_assert(page >= desktop_tokens::scroll_key_step, "\{kind}: Page Down goes \{page}")
+    let _ = press(ui::key_code_end)
+    debug_assert(body_scroll_test_seen(t, "Read again") && press(ui::key_code_page_down) == 0.0, "\{kind}: End is not its end")
+    let _ = press(ui::key_code_home)
+    debug_assert(test_support_near(y(), top) && press(ui::key_code_up) == 0.0, "\{kind}: Home is not its top")
+    debug_assert(t.focused() is Some(s) && s.label == "Accept", "\{kind}: the keys on \{t.focus_said()}")
+    t.dispose()
+  }
+}
+
 test "m_body_scroll: a panel whose body fits is as tall as what it holds and takes no wheel" {
   for kind in ["dialog", "tray"] {
     let t = body_scroll_test_window(kind, 1200.0)
