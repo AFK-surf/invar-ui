@@ -149,3 +149,334 @@ test "m_cover_grid: dynamic add/delete updates cells and a11y cleanly at 320 wit
   mobile_audit::assert_idle_quiet(t, label="dynamic grid quiet")
   t.dispose()
 }
+
+///| Look up a keyed cell's drawn picture by its key (`k/<key>.jpg`).
+fn m_cover_grid_test_keyed_drawn(t : ui::Tester, key : String) -> Option[view::Drawn] {
+  let target = "k/\{key}.jpg"
+  for d in t.drawn() {
+    match d.image {
+      Some((s, _, _)) if s == target => return Some(d)
+      _ => ()
+    }
+  }
+  None
+}
+
+test "m_cover_grid: CoverGridItems matches CoverGrid geometry at 320, 393 and 430, 2 and 3 columns, both systems" {
+  for w in [320.0, 393.0, 430.0] {
+    for cols in [2, 3] {
+      for android in [false, true] {
+        let gap_y = if cols == 3 { mobile_tokens::grid_photo_gap } else { mobile_tokens::grid_gap_y }
+        let gap_x = if cols == 3 { mobile_tokens::grid_photo_gap } else { mobile_tokens::grid_gap_x }
+        let keys = ["a", "b", "c", "d", "e"]
+        let t = ui::Tester::tree(m_cover_grid_test_screen(android, android, fn(p) {
+          let _ = CoverGridItems(p, items=fn() { keys }, key=fn(k : String) -> String { k }, columns=cols, gap_x~, gap_y~, cell=fn(c, it, _at) {
+            let _ = Thumbnail(c, source=fn() { "k/\{it()}.jpg" }, size=ThumbnailSize::Fill(1.0), label=fn() { "Photo \{it()}" }, on_press=fn() { () })
+          })
+        }), w~, h=1200.0, platform=if android { 2 } else { 1 }, dark=android)
+        let _ = t.frames(2, ms=16.0)
+        let side = (w - 2.0 * mobile_tokens::page_x - gap_x * (cols - 1).to_double()) / cols.to_double()
+        for i in 0..<keys.length() {
+          let k = keys[i]
+          let (r, c) = (i / cols, i % cols)
+          guard m_cover_grid_test_keyed_drawn(t, k) is Some(d) else { abort("missing cell \{k}") }
+          debug_assert((d.w - side).abs() < 0.05 && (d.h - side).abs() < 0.05, "w=\{w} cols=\{cols}: cell \{k} \{d.w}x\{d.h}, \{side} wanted")
+          debug_assert((d.x - (mobile_tokens::page_x + c.to_double() * (side + gap_x))).abs() < 0.05, "w=\{w} cols=\{cols}: cell \{k} at \{d.x}")
+          debug_assert((d.y - (80.0 + r.to_double() * (side + gap_y))).abs() < 0.05, "w=\{w} cols=\{cols}: row \{r} at \{d.y}")
+        }
+        mobile_audit::assert_mobile_native(t, android~, label="keyed grid w=\{w} cols=\{cols} android=\{android}")
+        mobile_audit::assert_idle_quiet(t, label="keyed grid at rest")
+        t.dispose()
+      }
+    }
+  }
+}
+
+test "m_cover_grid: CoverGridItems preserves surviving cell identity and glides smoothly on middle, first, and last deletes (frames + walk_on)" {
+  for host_driven in [false, true] {
+    let items = signals::signal(["a", "b", "c", "d", "e"])
+    let built : Map[String, Int] = Map::new()
+    let t = ui::Tester::tree(m_cover_grid_test_screen(false, false, fn(p) {
+      let _ = CoverGridItems(p, items=fn() { items.get() }, key=fn(k : String) -> String { k }, columns=2, cell=fn(c, it, _at) {
+        let k = signals::untracked(it)
+        built.set(k, built.get(k).unwrap_or(0) + 1)
+        let _ = Thumbnail(c, source=fn() { "k/\{it()}.jpg" }, size=ThumbnailSize::Fill(1.0), label=fn() { "Card \{it()}" }, on_press=fn() { () })
+      })
+    }), w=393.0, h=1200.0, platform=1)
+    let _ = t.frames(2, ms=16.0)
+    guard m_cover_grid_test_keyed_drawn(t, "a") is Some(a0) else { abort("a0") }
+    guard m_cover_grid_test_keyed_drawn(t, "b") is Some(b0) else { abort("b0") }
+    guard m_cover_grid_test_keyed_drawn(t, "c") is Some(c0) else { abort("c0") }
+    guard m_cover_grid_test_keyed_drawn(t, "d") is Some(d0) else { abort("d0") }
+    guard m_cover_grid_test_keyed_drawn(t, "e") is Some(e0) else { abort("e0") }
+
+    // Delete middle item "b": "c" must glide from row 1 col 0 toward row 0 col 1 (b0), never hard-jump in 1 frame.
+    if host_driven {
+      let laid = mobile_audit::assert_motion_composited(t, during=fn() { items.set(["a", "c", "d", "e"]) }, frames=80, label="delete middle composited")
+      debug_assert(laid.length() > 3, "delete middle animated across frames: \{laid.length()}")
+    } else {
+      items.set(["a", "c", "d", "e"])
+      let _ = t.frames(1, ms=16.0)
+      debug_assert(t.all(view::Role::Button).length() == 4, "4 a11y buttons right after delete: \{t.all(view::Role::Button).length()}")
+      guard m_cover_grid_test_keyed_drawn(t, "c") is Some(c1) else { abort("c1") }
+      let dist_c0 = (c1.x - c0.x).abs() + (c1.y - c0.y).abs()
+      let dist_b0 = (c1.x - b0.x).abs() + (c1.y - b0.y).abs()
+      debug_assert(dist_b0 > 20.0 && dist_c0 < (b0.x - c0.x).abs() + (b0.y - c0.y).abs() - 10.0, "c glides smoothly on frame 1: c1=(\{c1.x},\{c1.y}) c0=(\{c0.x},\{c0.y}) b0=(\{b0.x},\{b0.y})")
+      let _ = t.frames(45, ms=16.0)
+    }
+
+    for k in ["a", "c", "d", "e"] {
+      debug_assert(built.get(k) == Some(1), "host=\{host_driven}: \{k} built once, got \{built.get(k).unwrap_or(-1)}")
+    }
+    debug_assert(m_cover_grid_test_keyed_drawn(t, "b") is None, "host=\{host_driven}: deleted b unmounted at rest")
+    guard m_cover_grid_test_keyed_drawn(t, "a") is Some(a1) else { abort("a1") }
+    guard m_cover_grid_test_keyed_drawn(t, "c") is Some(c_end) else { abort("c_end") }
+    guard m_cover_grid_test_keyed_drawn(t, "d") is Some(d_end) else { abort("d_end") }
+    guard m_cover_grid_test_keyed_drawn(t, "e") is Some(e_end) else { abort("e_end") }
+    debug_assert((a1.x - a0.x).abs() < 0.5 && (a1.y - a0.y).abs() < 0.5, "a stayed put")
+    debug_assert((c_end.x - b0.x).abs() < 0.5 && (c_end.y - b0.y).abs() < 0.5, "c landed at b0")
+    debug_assert((d_end.x - c0.x).abs() < 0.5 && (d_end.y - c0.y).abs() < 0.5, "d landed at c0")
+    debug_assert((e_end.x - d0.x).abs() < 0.5 && (e_end.y - d0.y).abs() < 0.5, "e landed at d0")
+    let _ = e0
+    mobile_audit::assert_idle_quiet(t, label="after middle delete quiet")
+
+    // Delete first item "a".
+    if host_driven {
+      let _ = mobile_audit::assert_motion_composited(t, during=fn() { items.set(["c", "d", "e"]) }, frames=80, label="delete first composited")
+    } else {
+      items.set(["c", "d", "e"])
+      let _ = t.frames(45, ms=16.0)
+    }
+    debug_assert(m_cover_grid_test_keyed_drawn(t, "a") is None, "first a unmounted")
+    guard m_cover_grid_test_keyed_drawn(t, "c") is Some(c_first) else { abort("c_first") }
+    debug_assert((c_first.x - a0.x).abs() < 0.5 && (c_first.y - a0.y).abs() < 0.5, "c landed at a0")
+    for k in ["c", "d", "e"] {
+      debug_assert(built.get(k) == Some(1), "after delete first, \{k} still built once")
+    }
+    mobile_audit::assert_idle_quiet(t, label="after first delete quiet")
+
+    // Delete last item "e".
+    if host_driven {
+      let _ = mobile_audit::assert_motion_composited(t, during=fn() { items.set(["c", "d"]) }, frames=80, label="delete last composited")
+    } else {
+      items.set(["c", "d"])
+      let _ = t.frames(45, ms=16.0)
+    }
+    debug_assert(m_cover_grid_test_keyed_drawn(t, "e") is None, "last e unmounted")
+    debug_assert(built.get("c") == Some(1) && built.get("d") == Some(1), "after delete last, c & d still built once")
+    mobile_audit::assert_mobile_native(t, label="after deletes native")
+    mobile_audit::assert_idle_quiet(t, label="after last delete quiet")
+    t.dispose()
+  }
+}
+
+test "m_cover_grid: CoverGridItems mid-flight interruption (consecutive delete + undo re-insert) keeps identity and glides smoothly (frames + walk_on)" {
+  for host_driven in [false, true] {
+    let items = signals::signal(["a", "b", "c", "d", "e"])
+    let built : Map[String, Int] = Map::new()
+    let t = ui::Tester::tree(m_cover_grid_test_screen(false, false, fn(p) {
+      let _ = CoverGridItems(p, items=fn() { items.get() }, key=fn(k : String) -> String { k }, columns=2, cell=fn(c, it, _at) {
+        let k = signals::untracked(it)
+        built.set(k, built.get(k).unwrap_or(0) + 1)
+        let _ = Thumbnail(c, source=fn() { "k/\{it()}.jpg" }, size=ThumbnailSize::Fill(1.0), label=fn() { "Item \{it()}" }, on_press=fn() { () })
+      })
+    }), w=393.0, h=1200.0, platform=1)
+    let _ = t.frames(2, ms=16.0)
+    guard m_cover_grid_test_keyed_drawn(t, "b") is Some(b0) else { abort("b0") }
+    guard m_cover_grid_test_keyed_drawn(t, "c") is Some(c0) else { abort("c0") }
+
+    // 1. Delete "b" and step 3 frames (~48ms, mid-flight).
+    items.set(["a", "c", "d", "e"])
+    if host_driven {
+      mobile_audit::walk_on(t, 3)
+    } else {
+      let _ = t.frames(3, ms=16.0)
+    }
+    guard m_cover_grid_test_keyed_drawn(t, "c") is Some(c_mid) else { abort("c_mid") }
+    debug_assert((c_mid.x - c0.x).abs() > 2.0 && (c_mid.x - b0.x).abs() > 2.0, "c is mid-flight before undo: \{c_mid.x} between \{c0.x} and \{b0.x}")
+
+    // 2. Undo: re-insert "b" at its original slot mid-flight!
+    if host_driven {
+      let _ = mobile_audit::assert_motion_composited(t, during=fn() { items.set(["a", "b", "c", "d", "e"]) }, frames=80, label="undo re-insert composited")
+    } else {
+      items.set(["a", "b", "c", "d", "e"])
+      let _ = t.frames(1, ms=16.0)
+      guard m_cover_grid_test_keyed_drawn(t, "c") is Some(c_after_undo) else { abort("c_after_undo") }
+      debug_assert((c_after_undo.x - c_mid.x).abs() < (c0.x - c_mid.x).abs() + 20.0 && (c_after_undo.x - c0.x).abs() > 5.0, "c reverses smoothly on undo: \{c_after_undo.x} from \{c_mid.x} toward \{c0.x}")
+      let _ = t.frames(45, ms=16.0)
+    }
+
+    for k in ["a", "b", "c", "d", "e"] {
+      debug_assert(built.get(k) == Some(1), "host=\{host_driven}: \{k} built once across undo, got \{built.get(k).unwrap_or(-1)}")
+    }
+    guard m_cover_grid_test_keyed_drawn(t, "b") is Some(b_back) else { abort("b_back") }
+    guard m_cover_grid_test_keyed_drawn(t, "c") is Some(c_back) else { abort("c_back") }
+    debug_assert((b_back.x - b0.x).abs() < 0.5 && (b_back.y - b0.y).abs() < 0.5, "b back at b0")
+    debug_assert((c_back.x - c0.x).abs() < 0.5 && (c_back.y - c0.y).abs() < 0.5, "c back at c0")
+    debug_assert(t.all(view::Role::Button).length() == 5, "all 5 buttons restored")
+    mobile_audit::assert_idle_quiet(t, label="after undo quiet")
+
+    // 3. Consecutive mid-flight deletes at 1-frame interval (abcde -> acde -> 1 frame -> ade -> 1 frame -> ae)
+    // across frames/walk_on and with/without view::transition: leaving cell inherits its active glide velocity.
+    for with_tx in [false, true] {
+      let rapid = signals::signal(["a", "b", "c", "d", "e"])
+      let rapid_built : Map[String, Int] = Map::new()
+      let tr = ui::Tester::tree(m_cover_grid_test_screen(false, false, fn(p) {
+        let _ = CoverGridItems(p, items=fn() { rapid.get() }, key=fn(k : String) -> String { k }, columns=2, cell=fn(c, it, _at) {
+          let k = signals::untracked(it)
+          rapid_built.set(k, rapid_built.get(k).unwrap_or(0) + 1)
+          let _ = Thumbnail(c, source=fn() { "k/\{it()}.jpg" }, size=ThumbnailSize::Fill(1.0), label=fn() { "Rapid \{it()}" }, on_press=fn() { () })
+        })
+      }), w=393.0, h=1200.0, platform=1)
+      let _ = tr.frames(2, ms=16.0)
+      guard m_cover_grid_test_keyed_drawn(tr, "b") is Some(rb0) else { abort("rb0") }
+      let set_rapid = fn(next : Array[String]) -> Unit {
+        if with_tx {
+          view::transition(fn() { rapid.set(next) })
+        } else {
+          rapid.set(next)
+        }
+      }
+      let step_one = fn() -> Unit {
+        if host_driven {
+          mobile_audit::walk_on(tr, 1)
+        } else {
+          let _ = tr.frames(1, ms=16.0)
+        }
+      }
+      set_rapid(["a", "c", "d", "e"])
+      step_one()
+      set_rapid(["a", "d", "e"])
+      step_one()
+      if host_driven {
+        let _ = mobile_audit::assert_motion_composited(tr, during=fn() { set_rapid(["a", "e"]) }, frames=80, label="rapid 1-frame deletes composited")
+      } else {
+        set_rapid(["a", "e"])
+        let _ = tr.frames(45, ms=16.0)
+      }
+      debug_assert(m_cover_grid_test_keyed_drawn(tr, "b") is None && m_cover_grid_test_keyed_drawn(tr, "c") is None && m_cover_grid_test_keyed_drawn(tr, "d") is None, "b, c, d unmounted after rapid deletes")
+      guard m_cover_grid_test_keyed_drawn(tr, "e") is Some(re_end) else { abort("re_end") }
+      debug_assert((re_end.x - rb0.x).abs() < 0.5 && (re_end.y - rb0.y).abs() < 0.5, "e landed at b0")
+      debug_assert(rapid_built.get("a") == Some(1) && rapid_built.get("e") == Some(1), "surviving rapid cells built once")
+      debug_assert(tr.contrast_faults().length() == 0, "rapid deletes contrast faults")
+      mobile_audit::assert_idle_quiet(tr, label="after rapid deletes quiet")
+      tr.dispose()
+    }
+    t.dispose()
+  }
+}
+
+test "m_cover_grid: CoverGridItems same-direction mid-flight change does not mark spurious reversal" {
+  let items = signals::signal(["a", "b", "c", "d", "e"])
+  let c_slot : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let t = ui::Tester::tree(m_cover_grid_test_screen(false, false, fn(p) {
+    let _ = CoverGridItems(p, items=fn() { items.get() }, key=fn(k : String) -> String { k }, columns=2, cell=fn(c, it, _at) {
+      if signals::untracked(it) == "c" {
+        c_slot.v = Some(c)
+      }
+      let _ = Thumbnail(c, source=fn() { "k/\{it()}.jpg" }, size=ThumbnailSize::Fill(1.0), label=fn() { "Mono \{it()}" }, on_press=fn() { () })
+    })
+  }), w=393.0, h=1200.0, platform=1)
+  let _ = t.frames(2, ms=16.0)
+  guard m_cover_grid_test_keyed_drawn(t, "b") is Some(b0) else { abort("b0") }
+  guard m_cover_grid_test_keyed_drawn(t, "c") is Some(c0) else { abort("c0") }
+
+  // Delete "b" so "c" glides toward b0, then 16ms later delete tail "e": "c" keeps moving in the same direction.
+  items.set(["a", "c", "d", "e"])
+  let _ = t.frames(1, ms=16.0)
+  guard m_cover_grid_test_keyed_drawn(t, "c") is Some(c1) else { abort("c1") }
+  items.set(["a", "c", "d"])
+  let _ = t.frames(1, ms=16.0)
+  guard m_cover_grid_test_keyed_drawn(t, "c") is Some(c2) else { abort("c2") }
+  debug_assert(c1.x > c0.x && c2.x > c1.x && c1.y < c0.y && c2.y < c1.y, "c advances monotonically toward b0: c0=(\{c0.x},\{c0.y}) c1=(\{c1.x},\{c1.y}) c2=(\{c2.x},\{c2.y})")
+  let rev_at = match (ui::view_tree(), c_slot.v) {
+    (Some(tree), Some(v)) => tree.way_reversed_at(v.id().at)
+    _ => 0.0
+  }
+  debug_assert(rev_at < 0.0, "same-direction mid-flight change must not record way_reversed_at on c: \{rev_at}")
+  let _ = t.frames(45, ms=16.0)
+  guard m_cover_grid_test_keyed_drawn(t, "c") is Some(c_end) else { abort("c_end") }
+  debug_assert((c_end.x - b0.x).abs() < 0.5 && (c_end.y - b0.y).abs() < 0.5, "c landed at b0")
+  debug_assert(m_cover_grid_test_keyed_drawn(t, "b") is None && m_cover_grid_test_keyed_drawn(t, "e") is None, "b and e unmounted")
+  mobile_audit::assert_idle_quiet(t, label="same-direction mid-flight quiet")
+  t.dispose()
+}
+
+test "m_cover_grid: CoverGridItems reduced motion repositions immediately and fades removed item in 100ms" {
+  let items = signals::signal(["a", "b", "c", "d"])
+  let b_slot : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let t = ui::Tester::tree(m_cover_grid_test_screen(false, false, fn(p) {
+    let _ = CoverGridItems(p, items=fn() { items.get() }, key=fn(k : String) -> String { k }, columns=2, cell=fn(c, it, _at) {
+      if signals::untracked(it) == "b" {
+        b_slot.v = Some(c)
+      }
+      let _ = Thumbnail(c, source=fn() { "k/\{it()}.jpg" }, size=ThumbnailSize::Fill(1.0), label=fn() { "Card \{it()}" }, on_press=fn() { () })
+    })
+  }), w=393.0, h=852.0, platform=1)
+  t.set_reduce_motion(true)
+  let _ = t.frames(2, ms=16.0)
+  guard m_cover_grid_test_keyed_drawn(t, "b") is Some(b0) else { abort("b0") }
+
+  items.set(["a", "c", "d"])
+  let _ = t.frames(1, ms=16.0)
+  guard m_cover_grid_test_keyed_drawn(t, "c") is Some(c1) else { abort("c1") }
+  debug_assert((c1.x - b0.x).abs() < 0.5 && (c1.y - b0.y).abs() < 0.5, "reduced motion c lands immediately at b0: (\{c1.x},\{c1.y}) vs (\{b0.x},\{b0.y})")
+  // At 64ms (4 frames × 16ms), removed item is still present, unscaled, and fading out.
+  let _ = t.frames(3, ms=16.0)
+  guard m_cover_grid_test_keyed_drawn(t, "b") is Some(b64) else { abort("reduced motion b must remain mounted at 64ms") }
+  debug_assert((b64.w - b0.w).abs() < 0.5 && (b64.h - b0.h).abs() < 0.5, "reduced motion b does not scale at 64ms: \{b64.w}x\{b64.h} vs \{b0.w}x\{b0.h}")
+  let b64_alpha = match (ui::view_tree(), b_slot.v) {
+    (Some(tree), Some(v)) => tree.group_alpha_of(v.id())
+    _ => -1.0
+  }
+  debug_assert(b64_alpha > 0.0 && b64_alpha < 0.95, "reduced motion b is mid-fade at 64ms: group_alpha=\{b64_alpha}")
+  // Just past 100ms (3 more frames -> 112ms), removed item is unmounted and idle.
+  let _ = t.frames(3, ms=16.0)
+  debug_assert(m_cover_grid_test_keyed_drawn(t, "b") is None, "reduced motion b unmounted by 112ms (100ms fade)")
+  mobile_audit::assert_idle_quiet(t, label="reduced motion quiet")
+  t.dispose()
+}
+
+test "m_cover_grid: CoverGridItems scrolled to bottom shrinks row count cleanly without jump" {
+  let keys : Array[String] = []
+  for i in 0..<11 {
+    keys.push("p\{i}")
+  }
+  let items = signals::signal(keys)
+  let sc = view::Scroll::list()
+  let t = ui::Tester::tree(m_cover_grid_test_screen(false, false, fn(p) {
+    let _ = ScrollColumn(p, scroll=sc, children=fn(body) {
+      let _ = CoverGridItems(body, items=fn() { items.get() }, key=fn(k : String) -> String { k }, columns=2, cell=fn(c, it, _at) {
+        let _ = Thumbnail(c, source=fn() { "k/\{it()}.jpg" }, size=ThumbnailSize::Fill(1.0), label=fn() { "Photo \{it()}" }, on_press=fn() { () })
+      })
+    })
+  }), w=393.0, h=600.0, platform=1)
+  let _ = t.frames(2, ms=16.0)
+  sc.put(1.0 / 0.0)
+  let _ = t.frames(2, ms=16.0)
+  let reach0 = sc.reach()
+  guard m_cover_grid_test_keyed_drawn(t, "p8") is Some(p8_before) else { abort("p8_before") }
+  guard m_cover_grid_test_keyed_drawn(t, "p10") is Some(p10_before) else { abort("p10_before") }
+
+  // 11 -> 10 items shrinks a 2-column grid from 6 rows to 5 rows at the scroll foot.
+  let next : Array[String] = []
+  for k in keys {
+    if k != "p10" { next.push(k) }
+  }
+  items.set(next)
+  let _ = t.frames(1, ms=16.0)
+  guard m_cover_grid_test_keyed_drawn(t, "p8") is Some(p8_f1) else { abort("p8_f1") }
+  guard m_cover_grid_test_keyed_drawn(t, "p10") is Some(p10_f1) else { abort("p10_f1") }
+  debug_assert((p8_f1.y - p8_before.y).abs() < 40.0, "frame 1 does not jump p8: \{p8_before.y} -> \{p8_f1.y}")
+  debug_assert(p10_f1.w < p10_before.w, "p10 begins shrinking out on frame 1: \{p10_f1.w} vs \{p10_before.w}")
+
+  let _ = t.frames(45, ms=16.0)
+  debug_assert(m_cover_grid_test_keyed_drawn(t, "p10") is None, "p10 unmounted at rest")
+  debug_assert(sc.reach() < reach0 - 50.0, "scroll reach shrank by a full row: \{sc.reach()} vs \{reach0}")
+  debug_assert((sc.drawn_now() - sc.reach()).abs() < 1.0, "scroll settled cleanly at new foot: \{sc.drawn_now()} vs \{sc.reach()}")
+  guard m_cover_grid_test_keyed_drawn(t, "p8") is Some(p8_end) else { abort("p8_end") }
+  debug_assert((p8_end.y - p10_before.y).abs() < 1.0, "p8 settled cleanly into bottom row: \{p8_end.y} vs \{p10_before.y}")
+  debug_assert(t.contrast_faults().length() == 0, "scrolled bottom shrink contrast faults")
+  mobile_audit::assert_idle_quiet(t, label="scrolled bottom quiet")
+  t.dispose()
+}

@@ -3,8 +3,16 @@
 ///| row short of cells keeps its cells their width (the room of the missing ones left empty). Each cell is made by
 ///| `cell` with its place; what it makes is as wide as the cell (a `PhotoStack`, a `Thumbnail` that fills it). It
 ///| scrolls with the page that holds it (never a scroll of its own).
+///|
+///| `CoverGridItems` is the keyed dynamic variant: each item is kept by its `key` in one flat wrapping grid so
+///| surviving items glide into their new slots on the compositor (`m_snap`) while removed items shrink and fade out in
+///| place (`m_leave`, or a `100ms` fade with Reduce Motion), laying nothing out on animation frames (`laid == 0`) and
+///| drawing zero frames at rest (`idle_2s == 0`).
 
 import "mobile_tokens"
+import "motion"
+import "signals"
+import "ui"
 import "view"
 
 ///| A grid of `count` cells, `columns` to a row.
@@ -35,5 +43,380 @@ pub fn CoverGrid(
         }
       })
     }
+  })
+}
+
+///| One entry in a keyed `CoverGridItems`: live in flow, or leaving out of flow at its last drawn box.
+struct CoverGridEntry[T] {
+  key : String
+  at : Int
+  item : T
+  same : (T, T) -> Bool
+  leaving : Bool
+  leave_w : Double
+  leave_h : Double
+}
+
+///|
+impl[T] Eq for CoverGridEntry[T] {
+  fn equal(a : CoverGridEntry[T], b : CoverGridEntry[T]) -> Bool {
+    a.key == b.key &&
+    a.at == b.at &&
+    a.leaving == b.leaving &&
+    a.leave_w == b.leave_w &&
+    a.leave_h == b.leave_h &&
+    (a.same)(a.item, b.item)
+  }
+}
+
+///| Per-mounted-cell compositor ways and leave state.
+struct CoverGridCell {
+  slot : view::View
+  way_x : motion::NodeWay
+  way_y : motion::NodeWay
+  leave_way : motion::NodeWay
+  mut leaving : Bool
+}
+
+///| Deduplicated keyed live entries for `items`.
+fn m_cover_grid_keyed[T](items : Array[T], key : (T) -> String, same : (T, T) -> Bool) -> Array[CoverGridEntry[T]] {
+  let said : Map[String, Int] = Map::new()
+  let out : Array[CoverGridEntry[T]] = []
+  for i, item in items {
+    let k = key(item)
+    let n = said.get(k).unwrap_or(0)
+    said.set(k, n + 1)
+    let uniq = if n == 0 { k } else { "\{k}\u{0}\{n}" }
+    out.push(CoverGridEntry::{ key: uniq, at: i, item, same, leaving: false, leave_w: 0.0, leave_h: 0.0 })
+  }
+  out
+}
+
+///| Combine leaving entries (behind, out of flow) and live entries (in flow) into one array for `each`.
+fn m_cover_grid_combine[T](
+  leaving_order : Array[String],
+  leaving_map : Map[String, CoverGridEntry[T]],
+  live : Array[CoverGridEntry[T]],
+) -> Array[CoverGridEntry[T]] {
+  let out : Array[CoverGridEntry[T]] = []
+  for k in leaving_order {
+    if leaving_map.get(k) is Some(e) {
+      out.push(e)
+    }
+  }
+  for e in live {
+    out.push(e)
+  }
+  out
+}
+
+///| A keyed grid of `items`, `columns` to a row: each cell is kept by its `key` across additions and removals so
+///| surviving items glide into their new slots on the compositor (`m_snap`) while removed items shrink and fade out in
+///| place (`m_leave`, or a `100ms` fade with Reduce Motion), laying nothing out on animation frames.
+#render_thread
+pub fn CoverGridItems[T](
+  parent : view::View,
+  items~ : () -> Array[T],
+  key~ : (T) -> String,
+  columns~ : Int = 2,
+  gap_x~ : Double = mobile_tokens::grid_gap_x,
+  gap_y~ : Double = mobile_tokens::grid_gap_y,
+  cell~ : (view::View, () -> T, () -> Int) -> Unit,
+) -> view::View {
+  let per = if columns < 1 { 1 } else { columns }
+  let same = fn(a : T, b : T) -> Bool { physical_equal(a, b) }
+  let once = follow_once(items)
+  let live = signals::computed_ref(fn(_was : Option[Array[CoverGridEntry[T]]]) -> Array[CoverGridEntry[T]] {
+    m_cover_grid_keyed(once(), key, same)
+  })
+  parent.box(fn(g : view::View) -> Unit {
+    let _ = g.padding(page_x_padding(g))
+    let _ = g.by_room(fn(grid : view::View, room : view::Room) -> Unit {
+      let _ = grid
+      .fills_across(view::Live::Is(true))
+      .row(view::Live::Is(true))
+      .wraps(view::Live::Is(Some(gap_y)))
+      .gap(view::Live::Is(gap_x))
+      .lines_up(view::Live::Is(Some(view::Along::Start)))
+      let cell_w = fn() -> Double {
+        let raw = (room.width() - gap_x * (per - 1).to_double()) / per.to_double()
+        if raw > 0.0 { (raw * 1000.0).floor() / 1000.0 } else { 0.0 }
+      }
+      let initial = signals::untracked(fn() { live.get() })
+      let prev_live : signals::Ref[Array[CoverGridEntry[T]]] = signals::ref_new(initial)
+      let leaving_order : signals::Ref[Array[String]] = signals::ref_new([])
+      let leaving_map : Map[String, CoverGridEntry[T]] = Map::new()
+      let entering : Map[String, Bool] = Map::new()
+      let cells : Map[String, CoverGridCell] = Map::new()
+      let shown : signals::Signal[Array[CoverGridEntry[T]]] = signals::signal(initial)
+      let change_gen : signals::Ref[Int] = signals::ref_new(0)
+      let cancel_purge : signals::Ref[() -> Unit] = signals::ref_new(fn() { () })
+
+      let _ = grid.owns(fn() {
+        (cancel_purge.v)()
+        for k in cells.keys() {
+          if cells.get(k) is Some(c) {
+            c.way_x.stop()
+            c.way_y.stop()
+            c.leave_way.stop()
+          }
+        }
+        cells.clear()
+      })
+
+      grid.reacts(fn() { live.get() }, at_start=false, fn(next_live : Array[CoverGridEntry[T]]) -> Unit {
+        let old_live = prev_live.v
+        prev_live.v = next_live
+        let stood_grid = grid.was_placed()
+        let t = grid.cause_at()
+        let (gx, gy, _, _) = if stood_grid { grid.placed_window_now() } else { (0.0, 0.0, 0.0, 0.0) }
+
+        // Snapshot current drawn local boxes of all mounted cells before layout updates.
+        // (`placed_window_now` already includes each node's active `moved_by` offset.)
+        let stood : Map[String, (Double, Double, Double, Double)] = Map::new()
+        if stood_grid {
+          for k in cells.keys() {
+            if cells.get(k) is Some(c) && c.slot.alive() && c.slot.was_placed() {
+              let (cx, cy, cw, ch) = c.slot.placed_window_now()
+              stood.set(k, (cx - gx, cy - gy, cw, ch))
+            }
+          }
+        }
+
+        let next_keys : Map[String, Bool] = Map::new()
+        for e in next_live {
+          next_keys.set(e.key, true)
+        }
+        let old_keys : Map[String, Bool] = Map::new()
+        for e in old_live {
+          old_keys.set(e.key, true)
+        }
+
+        let mut keys_changed = old_live.length() != next_live.length()
+        if !keys_changed {
+          for i in 0..<next_live.length() {
+            if old_live[i].key != next_live[i].key {
+              keys_changed = true
+              break
+            }
+          }
+        }
+
+        if !keys_changed {
+          // Same keys in same order: update reactive item data without motion.
+          shown.set(m_cover_grid_combine(leaving_order.v, leaving_map, next_live))
+          return
+        }
+
+        let reduced = signals::untracked(ui::reduced_motion)
+
+        // 1. Handle items that left live: transition into leaving_map in place.
+        // If a cell was already gliding toward a slot, carry its exact trajectory (and velocity)
+        // into overlay coordinates instead of hard-stopping it mid-flight.
+        for e in old_live {
+          if !next_keys.contains(e.key) {
+            if stood_grid && cells.get(e.key) is Some(c) && stood.get(e.key) is Some((lx, ly, lw, lh)) {
+              c.leaving = true
+              let cur_wx = c.way_x.value_at(t)
+              let cur_wy = c.way_y.value_at(t)
+              let vx = c.way_x.speed_at(t)
+              let vy = c.way_y.speed_at(t)
+              if !reduced && (cur_wx.abs() > 0.5 || vx.abs() > 0.5) {
+                mobile_tokens::put_way_at(c.way_x, c.slot, lx, lx - cur_wx, mobile_tokens::m_snap, t, reach=1.0, tint=0.0, marks_turn=true, gives=false)
+              } else {
+                c.way_x.put(lx)
+              }
+              if !reduced && (cur_wy.abs() > 0.5 || vy.abs() > 0.5) {
+                mobile_tokens::put_way_at(c.way_y, c.slot, ly, ly - cur_wy, mobile_tokens::m_snap, t, reach=1.0, tint=0.0, marks_turn=true, gives=false)
+              } else {
+                c.way_y.put(ly)
+              }
+              leaving_map.set(e.key, CoverGridEntry::{ ..e, leaving: true, leave_w: lw, leave_h: lh })
+              if !leaving_order.v.contains(e.key) {
+                leaving_order.v.push(e.key)
+              }
+              mobile_tokens::go_way(
+                c.leave_way,
+                c.slot,
+                0.0,
+                mobile_tokens::m_leave,
+                reach=if reduced { 0.0 } else { lw.max(lh) * (1.0 - mobile_tokens::pop_from_scale) / 2.0 },
+                tint=1.0,
+                marks_turn=true,
+                reduced_fade_ms=motion::reduced_fade,
+              )
+            }
+          }
+        }
+
+        // 2. Handle items that re-entered (undo) or newly entered.
+        entering.clear()
+        for e in next_live {
+          if leaving_map.contains(e.key) {
+            leaving_map.remove(e.key) |> ignore
+            let kept : Array[String] = []
+            for lk in leaving_order.v {
+              if lk != e.key {
+                kept.push(lk)
+              }
+            }
+            leaving_order.v = kept
+            if cells.get(e.key) is Some(c) {
+              c.leaving = false
+              let (lw, lh) = base_placed_size(c.slot)
+              mobile_tokens::go_way(
+                c.leave_way,
+                c.slot,
+                1.0,
+                mobile_tokens::m_snap,
+                reach=if reduced { 0.0 } else { lw.max(lh) * (1.0 - mobile_tokens::pop_from_scale) / 2.0 },
+                tint=1.0,
+                marks_turn=true,
+                reduced_fade_ms=motion::reduced_fade,
+              )
+            }
+          } else if stood_grid && !old_keys.contains(e.key) {
+            entering.set(e.key, true)
+          }
+        }
+
+        shown.set(m_cover_grid_combine(leaving_order.v, leaving_map, next_live))
+
+        if stood_grid {
+          reshape_go(g, [], mobile_tokens::m_snap)
+        }
+
+        change_gen.v = change_gen.v + 1
+        let gen = change_gen.v
+        base_after_change(grid, fn() {
+          if change_gen.v != gen || !grid.alive() {
+            return
+          }
+          let (ngx, ngy, _, _) = grid.laid_window_now()
+          let mut max_end = t
+          if stood_grid {
+            for e in next_live {
+              if cells.get(e.key) is Some(c) && stood.get(e.key) is Some((ox, oy, _, _)) && c.slot.alive() {
+                let (ncx, ncy, _, _) = c.slot.laid_window_now()
+                // (`laid_window_now` includes active `moved_by` offsets; subtract them to get pure laid-out slot.)
+                let cur_wx = c.way_x.value_at(t)
+                let cur_wy = c.way_y.value_at(t)
+                let dx = ox - (ncx - ngx - cur_wx)
+                let dy = oy - (ncy - ngy - cur_wy)
+                if reduced {
+                  c.way_x.put(0.0)
+                  c.way_y.put(0.0)
+                } else {
+                  let moves_x = dx.abs() > 0.5 || cur_wx.abs() > 0.5
+                  let moves_y = dy.abs() > 0.5 || cur_wy.abs() > 0.5
+                  if moves_x {
+                    mobile_tokens::make_way_from(c.way_x, c.slot, dx, mobile_tokens::m_snap, t, marks_turn=true)
+                    let ex = c.way_x.end()
+                    if ex > max_end { max_end = ex }
+                  } else {
+                    c.way_x.put(0.0)
+                  }
+                  if moves_y {
+                    mobile_tokens::make_way_from(c.way_y, c.slot, dy, mobile_tokens::m_snap, t, marks_turn=true)
+                    let ey = c.way_y.end()
+                    if ey > max_end { max_end = ey }
+                  } else {
+                    c.way_y.put(0.0)
+                  }
+                }
+              }
+            }
+          }
+
+          (cancel_purge.v)()
+          cancel_purge.v = fn() { () }
+          if leaving_order.v.length() > 0 {
+            for lk in leaving_order.v {
+              if cells.get(lk) is Some(c) {
+                let el = c.leave_way.end()
+                if el > max_end { max_end = el }
+              }
+            }
+            cancel_purge.v = grid.at_moment(max_end, fn() {
+              if change_gen.v != gen || !grid.alive() {
+                return
+              }
+              leaving_map.clear()
+              leaving_order.v = []
+              shown.set(prev_live.v)
+            })
+          }
+        })
+      })
+
+      grid.each(
+        fn() { shown.get() },
+        fn(e : CoverGridEntry[T]) -> String { e.key },
+        at_once=true,
+        fn(slot : view::View, e : signals::Signal[CoverGridEntry[T]]) -> Unit {
+          let k = e.untracked().key
+          let fresh = entering.contains(k)
+          if fresh {
+            entering.remove(k) |> ignore
+          }
+          let way_x = motion::NodeWay::new(0.0)
+          let way_y = motion::NodeWay::new(0.0)
+          let leave_way = motion::NodeWay::new(if fresh { 0.0 } else { 1.0 })
+          let cell_state = CoverGridCell::{ slot, way_x, way_y, leave_way, leaving: e.untracked().leaving }
+          cells.set(k, cell_state)
+          let _ = slot.owns(fn() {
+            if cells.get(k) is Some(cur) && cur.slot.id() == slot.id() {
+              cells.remove(k) |> ignore
+            }
+            way_x.stop()
+            way_y.stop()
+            leave_way.stop()
+          })
+          let _ = slot
+          .shrink(view::Live::Is(0.0))
+          .over(view::Live::By(fn() { e.get().leaving }), edges=(Some(0.0), Some(0.0), None, None))
+          .width(view::Live::By(fn() {
+            let en = e.get()
+            Some(if en.leaving { en.leave_w } else { cell_w() })
+          }))
+          .height(view::Live::By(fn() {
+            let en = e.get()
+            if en.leaving { Some(en.leave_h) } else { None }
+          }))
+          .presses(view::Live::By(fn() { !e.get().leaving }))
+          .hides(view::Live::By(fn() { e.get().leaving }))
+          .scale(view::Live::By(fn() {
+            if ui::reduced_motion() {
+              1.0
+            } else {
+              mobile_tokens::pop_from_scale + (1.0 - mobile_tokens::pop_from_scale) * leave_way.shown(slot)
+            }
+          }), moves_besides=false)
+          .group_alpha(view::Live::By(fn() { leave_way.shown(slot) }))
+          let _ = mobile_tokens::moved_by_way(
+            slot,
+            way_x,
+            fn(_w : Double, _h : Double, t : Double) -> (Double, Double) {
+              (way_x.value_at(t), way_y.value_at(t))
+            },
+            also=[way_y, leave_way],
+          )
+          if fresh {
+            let reduced = signals::untracked(ui::reduced_motion)
+            let w0 = signals::untracked(cell_w)
+            mobile_tokens::go_way(
+              leave_way,
+              slot,
+              1.0,
+              mobile_tokens::m_snap,
+              reach=if reduced { 0.0 } else { w0 * (1.0 - mobile_tokens::pop_from_scale) / 2.0 },
+              tint=1.0,
+              reduced_fade_ms=motion::reduced_fade,
+            )
+          }
+          cell(slot, fn() { e.get().item }, fn() { e.get().at })
+        },
+      )
+    })
   })
 }
