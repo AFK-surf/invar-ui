@@ -1,6 +1,7 @@
 ///| The pictures of the toast: one over a page as it is used, and every variant stacked down one phone (each in a layer
 ///| of its own, its status bar said lower), in light and dark, iOS and Android, and the variants at 320 and 430 wide.
 
+import "invar_icons"
 import "mobile_tokens"
 import "mobile_ui"
 import "view"
@@ -61,6 +62,32 @@ pub fn shots_toast(dir : String) -> Int {
     toast_page(p)
     toast_at(p, phone_top, fn(h) { h.show(mobile_ui::ToastKind::Success, fn() { "已保存到相册" }, action=(fn() { "撤销" }, fn() { () })) })
   })
+  failed = failed + phone_shots(dir, "toast-foot-page", fn(p : view::View) {
+    toast_page(p)
+    let host = mobile_ui::ToastHost::new()
+    host.show(mobile_ui::ToastKind::Success, fn() { "Saved to Library" }, action=(fn() { "Undo" }, fn() { () }))
+    let _ = mobile_ui::ToastOverlay(p, host~, place=mobile_ui::ToastPlace::Foot)
+  })
+  for dark in [false, true] {
+    let tag = if dark { "dark" } else { "light" }
+    if !shot(dir, "toast-foot-fab-\{tag}", phone_w, phone_h, dark, false, fn(root : view::View) {
+      phone(root, dark, false, fn(p : view::View) {
+        toast_page(p)
+        let _ = mobile_ui::FAB(p, icon=invar_icons::plus(), label=fn() { "New item" }, on_press=fn() { () })
+        let host = mobile_ui::ToastHost::new()
+        host.show(mobile_ui::ToastKind::Note, fn() { "Archived 3 items" }, action=(fn() { "Undo" }, fn() { () }))
+        let _ = mobile_ui::ToastOverlay(
+          p,
+          host~,
+          place=mobile_ui::ToastPlace::Foot,
+          foot_inset=fn() { mobile_tokens::sp_24 },
+          end_inset=fn() { mobile_tokens::fab_d + mobile_tokens::sp_12 },
+        )
+      })
+    }) {
+      failed = failed + 1
+    }
+  }
   failed = failed + phone_shots(dir, "toast-variants", toast_variants(phone_w), h=600.0)
   for w in [320.0, 430.0] {
     let tag = w.to_int().to_string()

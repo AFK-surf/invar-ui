@@ -1,13 +1,16 @@
-///| The toast: a solid floating capsule centred at the top of the window, over every sheet, `8pt` under the top bar's
-///| row, so what page this is, the way back and the page's buttons stay in sight. It is
+///| The toast: a solid floating capsule centred at the top of the window (`ToastPlace::Top`, the default) or over the
+///| screen's foot (`ToastPlace::Foot`), over every sheet. At the top it stands `8pt` under the top bar's row, so what
+///| page this is, the way back and the page's buttons stay in sight; at the foot it stands over `foot_of` (clear of the
+///| home indicator, with optional `foot_inset` and `end_inset` to clear a bottom bar or floating action button). It is
 ///| `48pt` at least (`r24`), `360pt` at most (`16pt` clear of each side of a narrow screen), and holds a filled glyph
 ///| of `20pt` saying a success, a failure or a note, one or two lines of words, an optional grey second line and an
-///| optional trailing text action ("Undo"). It drops in on `m_toast` (and goes on the quicker `m_toast_out`), follows
-///| a finger 1:1 upward (a rubber band downward) and goes back up once pushed `16pt` or flicked; otherwise it springs home with the finger's speed. It
-///| hides itself after `ms` (`2.4s`, `5s` with an action), the clock held while a finger holds it. Each toast said has a number of its own
-///| (its generation), so the clock of one said before never hides one said after it. One said while another is up drops
-///| in over it from the top as the one before fades out where it stood. With motion reduced it fades in and out in
-///| place. At rest, up or gone, it asks no frame.
+///| optional trailing text action ("Undo"). It slides in on `m_toast` (down from above at `Top`, up from below at `Foot`)
+///| and goes on the quicker `m_toast_out`, follows a finger 1:1 toward its edge (a rubber band the other way) and goes
+///| once pushed `16pt` or flicked; otherwise it springs home with the finger's speed. It hides itself after `ms` (`2.4s`,
+///| `5s` with an action), the clock held while a finger holds it. Each toast said has a number of its own (its generation),
+///| so the clock of one said before never hides one said after it. One said while another is up slides in over it as the
+///| one before fades out where it stood. With motion reduced it fades in and out in place. At rest, up or gone, it asks
+///| no frame.
 ///|
 ///| It lies over the first of what the page holds: a tap on it that is not on its action does nothing under it.
 
@@ -23,6 +26,15 @@ pub enum ToastKind {
   Success
   Failure
   Note
+}
+
+///| Where a `ToastOverlay` stands in the window.
+#derive(Eq)
+pub enum ToastPlace {
+  ///| Centred under the top bar's row (`safe_top + bar_h + sp_8`), dropping in from above and dismissed upward.
+  Top
+  ///| Floating over the screen's foot (`foot_of`), rising from below and dismissed downward.
+  Foot
 }
 
 ///| The toasts of a window: `show` says one; the `ToastOverlay` layer draws it.
@@ -295,15 +307,45 @@ fn toast_capsule(cap : view::View, has_action : () -> Bool) -> Unit {
   let _ = surface(cap, SurfaceKind::Floating, lift=SurfaceLift::Overlay, liquid=LiquidLook::sheet())
 }
 
-///| Where a slot of the layer stands its toast: over all of the layer, the toast centred across it under the top bar's
-///| row.
-fn toast_slot(layer : view::View, build : (view::View) -> Unit) -> Unit {
+///| Where a slot of the layer stands its toast: over all of the layer, centred under the top bar's row (`Top`) or over
+///| the screen's foot (`Foot`, respecting `foot_of` and reading-direction `end_inset`, clamped so the capsule keeps at
+///| least `toast_min_room`). Extra vertical `foot_inset` is applied on the compositor via `foot_way` so dynamic changes
+///| never relayout or jump.
+fn toast_slot(
+  layer : view::View,
+  place : ToastPlace,
+  end_inset : () -> Double,
+  build : (view::View) -> Unit,
+) -> Unit {
   let _ = layer.box(fn(slot : view::View) -> Unit {
     let _ = slot
     .over(view::Live::Is(true))
     .points(view::Live::Is(false))
     .lines_up(view::Live::Is(Some(view::Along::Middle)))
-    .padding(view::Live::By(fn() { (mobile_tokens::sp_16, mobile_tokens::safe_top(slot) + toast_drop, mobile_tokens::sp_16, 0.0) }))
+    if place == ToastPlace::Foot {
+      let _ = slot
+      .lies_along(view::Live::Is(view::Lies::End))
+      .padding(view::Live::By(fn() {
+        let bottom = mobile_tokens::foot_of(slot)
+        let left = mobile_tokens::safe_left(slot) + mobile_tokens::sp_16
+        let right = mobile_tokens::safe_right(slot) + mobile_tokens::sp_16
+        let raw_end = end_inset().max(0.0)
+        let extra_end = match layer.laid_size_told() {
+          Some((lw, _)) if lw > 0.0 => {
+            let max_end = (lw - left - right - mobile_tokens::toast_min_room).max(0.0)
+            raw_end.min(max_end)
+          }
+          _ => raw_end
+        }
+        if base_runs_rtl(slot) {
+          (left + extra_end, 0.0, right, bottom)
+        } else {
+          (left, 0.0, right + extra_end, bottom)
+        }
+      }))
+    } else {
+      let _ = slot.padding(view::Live::By(fn() { (mobile_tokens::sp_16, mobile_tokens::safe_top(slot) + toast_drop, mobile_tokens::sp_16, 0.0) }))
+    }
     build(slot)
   })
 }
@@ -311,7 +353,7 @@ fn toast_slot(layer : view::View, build : (view::View) -> Unit) -> Unit {
 ///| Where a toast's layer lies in the window when what it was asked for in is not all of it (a phone's frame on a wide
 ///| page, drawn smaller there): its corner, how big it is laid out, how big it is drawn.
 #derive(Eq)
-struct ToastPlace {
+struct ToastFrame {
   x : Double
   y : Double
   w : Double
@@ -320,13 +362,13 @@ struct ToastPlace {
 }
 
 ///| Where `v` stands in the window now, `None` where it is all of it.
-fn toast_place(v : view::View) -> Option[ToastPlace] {
+fn toast_frame(v : view::View) -> Option[ToastFrame] {
   let (w, h) = base_placed_size(v)
   let k = v.drawn_scale()
   let (x, y, _, _) = v.placed_window_now()
   let (x, y) = match v.tree.drawn_bounds(v.id(), drawn=true) { Some((dx, dy, _, _)) if k != 1.0 => (dx, dy); _ => (x, y) }
   let (_, _, rw, rh) = v.tree.root().placed_window_now()
-  if w <= 0.0 || k <= 0.0 || (x == 0.0 && y == 0.0 && w * k == rw && h * k == rh) { None } else { Some(ToastPlace::{ x, y, w, h, k }) }
+  if w <= 0.0 || k <= 0.0 || (x == 0.0 && y == 0.0 && w * k == rw && h * k == rh) { None } else { Some(ToastFrame::{ x, y, w, h, k }) }
 }
 
 ///| `told` as `v`, or anything that holds it, is laid out anew, for as long as `b` lives.
@@ -339,69 +381,174 @@ fn toast_follows(b : view::View, v : view::View, told : () -> Unit) -> Unit {
 
 ///| The layer the toasts of `host` are drawn in, over all of what is modal in the window, pressed and read out there: it
 ///| hangs on the window's root, with the look `parent` gives, keeps to `parent`'s place (all of the window, or a phone's
-///| frame in it, cut to it) and goes with it.
+///| frame in it, cut to it) and goes with it. `place` chooses `Top` (default) or `Foot`; at `Foot`, `foot_inset` adds
+///| extra bottom clearance above `foot_of` and `end_inset` adds trailing-edge clearance (e.g. for a floating action
+///| button).
 #render_thread
-pub fn ToastOverlay(parent : view::View, host~ : ToastHost) -> view::View {
+pub fn ToastOverlay(
+  parent : view::View,
+  host~ : ToastHost,
+  place~ : ToastPlace = ToastPlace::Top,
+  foot_inset~ : () -> Double = fn() { 0.0 },
+  end_inset~ : () -> Double = fn() { 0.0 },
+) -> view::View {
   parent.tree.root().box(fn(over : view::View) -> Unit {
-    let place : signals::Signal[Option[ToastPlace]] = signals::signal(None)
+    let frame : signals::Signal[Option[ToastFrame]] = signals::signal(None)
     let _ = over
     .inherit_context_from(parent)
     .lives_with(parent)
     .over(view::Live::Is(true))
     .over_all(view::Live::Is(true))
     .points(view::Live::Is(false))
-    .padding(view::Live::By(fn() { match place.get() { Some(p) => (p.x, p.y, 0.0, 0.0); None => (0.0, 0.0, 0.0, 0.0) } }))
+    .padding(view::Live::By(fn() { match frame.get() { Some(p) => (p.x, p.y, 0.0, 0.0); None => (0.0, 0.0, 0.0, 0.0) } }))
     // (`parent`, or what lays it out where it has no box of its own: a thing in it says which)
     let mark = parent.box(fn(m : view::View) -> Unit { let _ = m.over(view::Live::Is(true)).points(view::Live::Is(false)).hides(view::Live::Is(true)) })
     let round = mark.box_holder().unwrap_or(parent.tree.root())
-    let refresh = fn() { place.set(signals::untracked(fn() { toast_place(round) })) }
+    let refresh = fn() { frame.set(signals::untracked(fn() { toast_frame(round) })) }
     toast_follows(over, round, refresh)
     over.reacts(fn() { host.gen.get() }, fn(_g) { refresh() }, at_start=false)
     let layer = over.box(fn(_v : view::View) -> Unit { () })
     let _ = layer
     .points(view::Live::Is(false))
-    .grow(view::Live::By(fn() { if place.get() is None { 1.0 } else { 0.0 } }))
+    .grow(view::Live::By(fn() { if frame.get() is None { 1.0 } else { 0.0 } }))
     .shrink(view::Live::Is(0.0))
-    .width(view::Live::By(fn() { match place.get() { Some(p) => Some(p.w); None => None } }))
-    .height(view::Live::By(fn() { match place.get() { Some(p) => Some(p.h); None => None } }))
-    .scale(view::Live::By(fn() { match place.get() { Some(p) => p.k; None => 1.0 } }), about=view::Pivot::At(0.0, 0.0))
-    .clips(view::Live::By(fn() { place.get() is Some(_) }))
-    toast_layer(layer, host)
+    .width(view::Live::By(fn() { match frame.get() { Some(p) => Some(p.w); None => None } }))
+    .height(view::Live::By(fn() { match frame.get() { Some(p) => Some(p.h); None => None } }))
+    .scale(view::Live::By(fn() { match frame.get() { Some(p) => p.k; None => 1.0 } }), about=view::Pivot::At(0.0, 0.0))
+    .clips(view::Live::By(fn() { frame.get() is Some(_) }))
+    toast_layer(layer, host, place, foot_inset, end_inset)
   })
 }
 
 ///| What `ToastOverlay` draws, in `layer`.
-fn toast_layer(layer : view::View, host : ToastHost) -> Unit {
+fn toast_layer(
+  layer : view::View,
+  host : ToastHost,
+  place : ToastPlace,
+  foot_inset : () -> Double,
+  end_inset : () -> Double,
+) -> Unit {
   host.layer.v = Some(layer)
   let _ = layer.owns(fn() {
     host.stop_clock()
     host.layer.v = None
   })
+  let foot = place == ToastPlace::Foot
+  let dir = if foot { -1.0 } else { 1.0 }
   let top = signals::untracked(fn() { mobile_tokens::safe_top(layer) })
-  let reach = fn(h : Double) -> Double { h + top + toast_drop + mobile_tokens::toast_shadow_reach }
-  // (`drop`: `1` standing, `0` out of sight above; past `1` pulled down. With motion reduced it says how opaque the
-  // toast is instead, a `120ms` fade in place.)
-  let drop = motion::NodeWay::new(if host.up.untracked() { 1.0 } else { 0.0 })
-  let faded = signals::signal(false)
   // (how tall the toast in sight was laid out last: what a unit of `drop` moves it is `reach` of that)
   let tall : signals::Ref[Double] = ui::ref_new(mobile_tokens::toast_min_h)
-  let go = fn(to : Double, spec : motion::Spec, velocity : Double) -> Unit {
-    faded.set(signals::untracked(ui::reduced_motion))
-    // (a way turned mid-flight keeps its own speed; one a finger let go of sets out at the finger's)
-    if velocity == 0.0 {
-      mobile_tokens::go_way(drop, layer, to, spec, reach=reach(tall.v), tint=0.0, marks_turn=true, reduced_fade_ms=mobile_tokens::toast_fade_reduced)
+  // (clamp `foot_inset` to the available viewport height so a bottom toast never leaves the top safe area)
+  let clamp_foot = fn(raw : Double, cap_h : Double, lh : Double) -> Double {
+    let v = raw.max(0.0)
+    if lh > 0.0 {
+      let max_f = (lh - mobile_tokens::foot_of(layer) - cap_h - mobile_tokens::safe_top(layer) - mobile_tokens::sp_16).max(0.0)
+      v.min(max_f)
     } else {
-      mobile_tokens::go_way(drop, layer, to, spec, reach=reach(tall.v), tint=0.0, velocity~, reduced_fade_ms=mobile_tokens::toast_fade_reduced)
+      v
     }
   }
-  // (the toast before one said while it was up: what it said and how far down it stood, numbered so each one replaced
-  // is made anew under the new one; with none fading, no node at all, so its going makes nothing in its place)
-  let before : signals::Ref[Option[(ToastSay, Double)]] = ui::ref_new(None)
+  let clamp_foot_now = fn(raw : Double, cap_h : Double) -> Double {
+    signals::untracked(fn() {
+      let lh = match layer.laid_size_told() {
+        Some((_, h)) => h
+        None => 0.0
+      }
+      clamp_foot(raw, cap_h, lh)
+    })
+  }
+  let foot_way = motion::NodeWay::new(if foot { signals::untracked(foot_inset).max(0.0) } else { 0.0 })
+  let foot_ready = ui::ref_new(false)
+  let base_reach = fn(h : Double) -> Double {
+    if foot {
+      h + signals::untracked(fn() { mobile_tokens::foot_of(layer) }) + mobile_tokens::toast_shadow_reach
+    } else {
+      h + top + toast_drop + mobile_tokens::toast_shadow_reach
+    }
+  }
+  let reach = fn(h : Double, fy : Double) -> Double {
+    if foot {
+      base_reach(h) + clamp_foot_now(fy, h)
+    } else {
+      base_reach(h)
+    }
+  }
+  let offset_y = fn(at : Double, h : Double, fy : Double) -> Double {
+    if foot {
+      let cf = clamp_foot_now(fy, h)
+      (1.0 - at) * base_reach(h) - at * cf
+    } else {
+      (at - 1.0) * base_reach(h)
+    }
+  }
+  // (`drop`: `1` standing, `0` out of sight off its edge; past `1` rubber-banded away from it. With motion reduced it
+  // says how opaque the toast is instead, a `120ms` fade in place.)
+  let drop = motion::NodeWay::new(if host.up.untracked() { 1.0 } else { 0.0 })
+  let faded = signals::signal(false)
+  let dragging = ui::ref_new(false)
+  let foot_want = ui::ref_new(if foot { signals::untracked(foot_inset).max(0.0) } else { 0.0 })
+  let sync_foot = fn() -> Unit {
+    if !foot || dragging.v {
+      return
+    }
+    let to = foot_want.v
+    if !host.up.untracked() {
+      if !drop.goes(layer) {
+        foot_way.put(to)
+      }
+      return
+    }
+    if (to - foot_way.target()).abs() <= 0.001 && !foot_way.goes(layer) {
+      return
+    }
+    if !signals::untracked(ui::reduced_motion) {
+      mobile_tokens::make_way(foot_way, layer, to, mobile_tokens::m_snap_pt, reach=1.0, tint=0.0, marks_turn=true)
+    } else {
+      foot_way.put(to)
+    }
+  }
+  if foot {
+    layer.reacts(fn() {
+      let lh = match layer.laid_size_told() {
+        Some((_, h)) => h
+        None => 0.0
+      }
+      (clamp_foot(foot_inset(), tall.v.max(mobile_tokens::toast_min_h), lh), lh > 0.0)
+    }, fn(next : (Double, Bool)) -> Unit {
+      let (to, ready) = next
+      if !ready {
+        return
+      }
+      foot_want.v = to
+      if !foot_ready.v {
+        foot_ready.v = true
+        if !dragging.v {
+          foot_way.put(to)
+        }
+        return
+      }
+      sync_foot()
+    }, at_start=true)
+  }
+  let go = fn(to : Double, spec : motion::Spec, velocity : Double) -> Unit {
+    faded.set(signals::untracked(ui::reduced_motion))
+    let fy = if foot { foot_way.value_at(layer.cause_at()) } else { 0.0 }
+    // (a way turned mid-flight keeps its own speed; one a finger let go of sets out at the finger's)
+    if velocity == 0.0 {
+      mobile_tokens::go_way(drop, layer, to, spec, reach=reach(tall.v, fy), tint=0.0, marks_turn=true, reduced_fade_ms=mobile_tokens::toast_fade_reduced)
+    } else {
+      mobile_tokens::go_way(drop, layer, to, spec, reach=reach(tall.v, fy), tint=0.0, velocity~, marks_turn=true, reduced_fade_ms=mobile_tokens::toast_fade_reduced)
+    }
+  }
+  // (the toast before one said while it was up: what it said, its exact `drop` including rubber-band displacement, and
+  // its `foot_y` at replacement, numbered so each one replaced is made anew under the new one; with none fading, no node
+  // at all, so its going makes nothing in its place)
+  let before : signals::Ref[Option[(ToastSay, Double, Double)]] = ui::ref_new(None)
   let before_n = signals::signal(0)
-  toast_slot(layer, fn(slot : view::View) -> Unit {
+  toast_slot(layer, place, end_inset, fn(slot : view::View) -> Unit {
     slot.each(fn() { if before_n.get() > 0 { [before_n.get()] } else { [] } }, fn(n : Int) -> Int { n }, at_once=true, fn(cap : view::View, _n : signals::Signal[Int]) -> Unit {
       match before.v {
-        Some((say, at)) => {
+        Some((say, at, fy)) => {
           // (it fades out where it stood, then is let go)
           let fade = motion::NodeWay::new(1.0)
           // (it fades over whatever the page holds under it: its fill, its shadow, its words, its action)
@@ -417,7 +564,7 @@ fn toast_layer(layer : view::View, host : ToastHost) -> Unit {
           toast_capsule(cap, fn() { say.action is Some(_) })
           let _ = cap.points(view::Live::Is(false)).hides(view::Live::Is(true)).alpha(view::Live::By(fn() { fade.shown(cap) }))
           let _ = mobile_tokens::moved_by_way(cap, fade, fn(_w : Double, h : Double, _t : Double) -> (Double, Double) {
-            (0.0, (at - 1.0) * reach(h))
+            (0.0, offset_y(at, h, fy))
           })
           let _ = cap.box(fn(c : view::View) -> Unit { toast_content(c, host, say, false) })
         }
@@ -426,25 +573,55 @@ fn toast_layer(layer : view::View, host : ToastHost) -> Unit {
     })
   })
   layer.reacts(fn() { host.up.get() }, fn(now : Bool) -> Unit {
+    if !now && dragging.v {
+      dragging.v = false
+    }
+    if !now && foot && (foot_way.goes(layer) || foot_way.velocity_at(layer.cause_at()) != 0.0) {
+      let now_t = layer.cause_at()
+      let at = drop.value_at(now_t)
+      let fy = foot_way.value_at(now_t)
+      let v_foot_raw = foot_way.velocity_at(now_t)
+      let cf = clamp_foot_now(fy, tall.v)
+      let v_foot = if (fy - cf).abs() <= 0.001 && !(fy <= 0.0 && v_foot_raw < 0.0) { v_foot_raw } else { 0.0 }
+      let v_drop = drop.velocity_at(now_t)
+      foot_way.put(fy)
+      let r = reach(tall.v, fy)
+      let v_hand = if r > 0.0 { v_drop + at * v_foot / r } else { v_drop }
+      if drop.target() != 0.0 {
+        go(0.0, mobile_tokens::m_toast_out, v_hand)
+      }
+      return
+    }
+    if now && foot && drop.value_at(layer.cause_at()) <= 0.001 {
+      foot_way.put(foot_want.v)
+    }
     let to = if now { 1.0 } else { 0.0 }
     if drop.target() != to {
       go(to, if now { mobile_tokens::m_toast } else { mobile_tokens::m_toast_out }, 0.0)
     }
   }, at_start=false)
-  // (one said while another is in sight, up or on its way out: that one left fading where it is drawn, this one dropped
-  // in from the top, never its words swapped in the place of the one before)
+  // (one said while another is in sight, up or on its way out: that one left fading where it is drawn, this one slid
+  // in from its edge, never its words swapped in the place of the one before)
   layer.reacts(fn() { host.gen.get() }, fn(_g : Int) -> Unit {
     match host.was.v {
       Some(say) => {
         host.was.v = None
-        let at = drop.value_at(layer.cause_at())
+        let now_t = layer.cause_at()
+        let at = drop.value_at(now_t)
+        let fy = if foot { foot_way.value_at(now_t) } else { 0.0 }
+        dragging.v = false
         if at > 0.0 {
           // (with motion reduced the one before goes at once: two toasts' words never lie over each other)
           if !signals::untracked(ui::reduced_motion) {
-            before.v = Some((say, if at > 1.0 { 1.0 } else { at }))
+            before.v = Some((say, at, fy))
             before_n.set(before_n.untracked() + 1)
           }
           drop.put(0.0)
+        }
+        if foot {
+          foot_way.put(foot_want.v)
+        }
+        if at > 0.0 {
           go(1.0, mobile_tokens::m_toast, 0.0)
         }
       }
@@ -454,13 +631,18 @@ fn toast_layer(layer : view::View, host : ToastHost) -> Unit {
   host.wind()
   // (made anew for each toast said, so one replacing another is a toast of its own, never the one before jumping;
   // gone, no node at all, so its going makes nothing in its place)
-  toast_slot(layer, fn(slot : view::View) -> Unit {
+  toast_slot(layer, place, end_inset, fn(slot : view::View) -> Unit {
     let shown = fn() -> Array[Int] { if host.up.get() || drop.goes(layer) { [host.gen.get()] } else { [] } }
     slot.each(shown, fn(g : Int) -> Int { g }, at_once=true, fn(cap : view::View, _g : signals::Signal[Int]) -> Unit {
       let _ = mobile_tokens::moved_by_way(cap, drop, fn(_w : Double, h : Double, t : Double) -> (Double, Double) {
         tall.v = h
-        if faded.untracked() { (0.0, 0.0) } else { (0.0, (drop.value_at(t) - 1.0) * reach(h)) }
-      })
+        let fy = if foot { foot_way.value_at(t) } else { 0.0 }
+        if faded.untracked() {
+          (0.0, if foot { -clamp_foot_now(fy, h) } else { 0.0 })
+        } else {
+          (0.0, offset_y(drop.value_at(t), h, fy))
+        }
+      }, also=if foot { [foot_way] } else { [] })
       let say = host.say.v
       let mine = signals::untracked(fn() { host.gen.get() })
       cap.reacts(fn() { ((say.text)(), (say.detail)(), match say.action { Some((label, _)) => label(); None => "" }) }, fn(now : (String, String, String)) -> Unit {
@@ -473,12 +655,20 @@ fn toast_layer(layer : view::View, host : ToastHost) -> Unit {
       // (on its way out it is said gone: it takes no press, its action none, what is under it takes them)
       .presses(view::Live::By(fn() { host.up.get() && host.gen.get() == mine }))
       .alpha(view::Live::By(fn() { if faded.get() { drop.shown(layer) } else { 1.0 } }))
-      // (a finger: 1:1 from where it took hold, a rubber band below where it stands; let go, up and away past `16pt`
+      // (a finger: 1:1 from where it took hold toward its edge, a rubber band the other way; let go, away past `16pt`
       // or a flick, else home with the finger's speed; the clock held meanwhile)
       let from = ui::ref_new((0.0, 1.0))
       let held = ui::ref_new(false)
+      let _ = cap.owns(fn() {
+        if held.v {
+          held.v = false
+          dragging.v = false
+          sync_foot()
+        }
+      })
       let home = fn(vy : Double) -> Unit {
-        go(1.0, mobile_tokens::m_snap, vy * 1000.0 / reach(cap.laid_size().1))
+        let fy = if foot { foot_way.value_at(cap.cause_at()) } else { 0.0 }
+        go(1.0, mobile_tokens::m_snap, vy * 1000.0 / reach(cap.laid_size().1, fy))
         host.wind()
       }
       let _ = cap.on_drag(fn(d : view::Drag) -> Unit {
@@ -489,29 +679,44 @@ fn toast_layer(layer : view::View, host : ToastHost) -> Unit {
         if !held.v {
           return
         }
-        let r = reach(cap.laid_size().1)
+        let now_t = cap.cause_at()
+        let fy = if foot { foot_way.value_at(now_t) } else { 0.0 }
+        let r = reach(cap.laid_size().1, fy)
         match d.kind {
           view::DragIs::Down => {
+            dragging.v = true
             host.stop_clock()
             faded.set(false)
-            let at = drop.value_at(cap.cause_at())
+            let at = drop.value_at(now_t)
             drop.put(at)
+            if foot {
+              foot_way.put(fy)
+            }
             from.v = (d.wy, at)
           }
           view::DragIs::Moved => {
-            let p = from.v.1 + (d.wy - from.v.0) / r
+            let p = from.v.1 + (d.wy - from.v.0) * dir / r
             drop.put(if p <= 1.0 { p } else { 1.0 + motion::rubber_band((p - 1.0) * r, cap.laid_size().1, coeff=mobile_tokens::rubber_band) / r })
           }
           view::DragIs::Up => {
-            let dy = d.wy - from.v.0
-            if dy < -mobile_tokens::toast_dismiss_drag || (dy < 0.0 && d.vy() < -mobile_tokens::toast_dismiss_flick) {
-              go(0.0, mobile_tokens::m_toast_out, d.vy() * 1000.0 / r)
+            held.v = false
+            dragging.v = false
+            let dy = (d.wy - from.v.0) * dir
+            let vy = d.vy() * dir
+            if dy < -mobile_tokens::toast_dismiss_drag || (dy < 0.0 && vy < -mobile_tokens::toast_dismiss_flick) {
+              go(0.0, mobile_tokens::m_toast_out, vy * 1000.0 / r)
               host.goes()
             } else {
-              home(d.vy())
+              home(vy)
+              sync_foot()
             }
           }
-          view::DragIs::Off => home(0.0)
+          view::DragIs::Off => {
+            held.v = false
+            dragging.v = false
+            home(0.0)
+            sync_foot()
+          }
         }
       })
       let _ = cap.box(fn(c : view::View) -> Unit { toast_content(c, host, say, true) })

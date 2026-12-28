@@ -1,4 +1,5 @@
 import "mobile_audit"
+import "signals"
 import "ui"
 import "view"
 
@@ -94,4 +95,260 @@ test "toast motion: its action on its way out after its clock ran out does nothi
   mobile_audit::walk_on(t, 30)
   debug_assert(undone.v == 1 && !host.up.untracked(), "before its clock, Undo runs once and it goes: \{undone.v}")
   t.dispose()
+}
+
+test "toast motion foot: interrupted mid-rise turns back downward without jump; said again while going out, new one rises from below" {
+  let host = ToastHost::new()
+  let t = toast_phone(host, place=ToastPlace::Foot)
+  let _ = t.frame(ms=16.0)
+  let gone = ui::ref_new(0)
+  host.show(ToastKind::Note, fn() { "Rising note" }, on_gone=fn() { gone.v = gone.v + 1 })
+  let _ = t.frames(6, ms=16.0)
+  let mid = toast_test_capsule(t).1
+  debug_assert(mid > 852.0 - 28.0 - 48.0 && mid < 950.0, "mid-rise from below: \{mid}")
+  host.hide()
+  let _ = t.frame(ms=16.0)
+  let next = toast_test_capsule(t).1
+  debug_assert((next - mid).abs() < 16.0, "no jump turning back downward: \{mid} then \{next}")
+  debug_assert(gone.v == 1, "on_gone fired once on hide: \{gone.v}")
+  mobile_audit::walk_on(t, 60)
+  debug_assert(t.all(view::Role::Status).length() == 0, "gone after interrupt")
+  host.show(ToastKind::Note, fn() { "Going foot" })
+  mobile_audit::walk_on(t, 40)
+  host.hide()
+  let _ = t.frames(4, ms=16.0)
+  let going_y = toast_motion_test_y(t, "Going foot")
+  debug_assert(going_y > -1000.0, "foot toast still in sight on its way out")
+  host.show(ToastKind::Note, fn() { "Coming foot" })
+  let _ = t.frame(ms=16.0)
+  let coming_y = toast_motion_test_y(t, "Coming foot")
+  debug_assert(coming_y > going_y + 4.0, "the new foot toast rises from below the one going: \{coming_y} vs \{going_y}")
+  let going = toast_motion_test_alphas(t, ["Going foot"])[0]
+  debug_assert(going > 0.3, "the one going still fading where it was: \{going}")
+  mobile_audit::walk_on(t, 60)
+  debug_assert(!shows_words(t, "Going foot") && shows_words(t, "Coming foot"), "the new foot toast up alone")
+  mobile_audit::assert_idle_quiet(t, label="foot toast at rest")
+  t.dispose()
+}
+
+test "toast motion foot: dynamic foot_inset 0->64 mid-flight continues smoothly with laid == 0 and no single-frame jump (frames and walk_on)" {
+  for host_driven in [false, true] {
+    let host = ToastHost::new()
+    let extra = signals::signal(0.0)
+    let t = toast_phone(host, place=ToastPlace::Foot, foot_inset=fn() { extra.get() })
+    t.set_frame_period(8.0)
+    let _ = t.frames(2, ms=8.0)
+    host.show(ToastKind::Note, fn() { "Land" }, ms=10000.0)
+    let _ = t.frames(16, ms=8.0)
+    let mut prev_y = toast_test_capsule(t).1
+    extra.set(64.0)
+    let mut moved = false
+    for i in 0..<120 {
+      let drew = if host_driven { t.frame_as_host() } else { let _ = t.frame(ms=8.0); true }
+      if !drew {
+        continue
+      }
+      let p = t.frame_perf()
+      debug_assert(p.laid == 0 && p.tree_laid == 0, "foot_inset change lays nothing out (host_driven=\{host_driven}, frame \{i}): laid=\{p.laid} tree=\{p.tree_laid}")
+      let cur_y = toast_test_capsule(t).1
+      let step = (cur_y - prev_y).abs()
+      debug_assert(step < 12.0, "no single-frame jump on foot_inset 0->64 (host_driven=\{host_driven}, frame \{i}): \{prev_y} -> \{cur_y}")
+      if step > 0.1 {
+        moved = true
+      }
+      prev_y = cur_y
+    }
+    debug_assert(moved, "foot_inset animated smoothly (host_driven=\{host_driven})")
+    let (_, y, _, h) = toast_test_capsule(t)
+    debug_assert(toast_test_near(y + h, 852.0 - 28.0 - 64.0), "landed at foot_of + 64 (host_driven=\{host_driven}): \{y + h}")
+    mobile_audit::assert_idle_quiet(t, label="foot_inset settled host_driven=\{host_driven}")
+    t.dispose()
+  }
+}
+
+test "toast motion foot: replaced mid-rubber-band upward pull, old toast fades at pulled position without jumping back" {
+  let host = ToastHost::new()
+  let t = toast_phone(host, place=ToastPlace::Foot)
+  let _ = t.frames(2, ms=16.0)
+  host.show(ToastKind::Note, fn() { "Pulled note" }, ms=10000.0)
+  mobile_audit::walk_on(t, 60)
+  let (x, y, w, h) = toast_test_capsule(t)
+  let cx = x + w / 2.0
+  let cy = y + h / 2.0
+  t.touch(0, cx, cy)
+  t.touch(1, cx, cy - 8.0)
+  t.touch(1, cx, cy - 40.0)
+  let _ = t.frame(ms=4.0)
+  let pulled_words_y = toast_motion_test_y(t, "Pulled note")
+  debug_assert(pulled_words_y < y, "words pulled above rest before replace: \{pulled_words_y} vs \{y}")
+  host.show(ToastKind::Success, fn() { "Fresh note" })
+  let _ = t.frame(ms=4.0)
+  let after_words_y = toast_motion_test_y(t, "Pulled note")
+  debug_assert((after_words_y - pulled_words_y).abs() <= 0.5, "old toast fades at pulled position with zero jump: \{pulled_words_y} -> \{after_words_y}")
+  mobile_audit::walk_on(t, 60)
+  debug_assert(!shows_words(t, "Pulled note") && shows_words(t, "Fresh note"), "new toast up alone")
+  mobile_audit::assert_idle_quiet(t, label="foot rubber-band replaced")
+  t.dispose()
+}
+
+test "toast motion foot: held finger freezes foot_inset change with strict 1:1 drag and resumes smoothly on release" {
+  let host = ToastHost::new()
+  let extra = signals::signal(0.0)
+  let t = toast_phone(host, place=ToastPlace::Foot, foot_inset=fn() { extra.get() })
+  t.set_frame_period(8.0)
+  let _ = t.frames(2, ms=8.0)
+  host.show(ToastKind::Note, fn() { "Hold foot" }, ms=10000.0)
+  mobile_audit::walk_on(t, 120)
+  let (x, y, w, h) = toast_test_capsule(t)
+  let cx = x + w / 2.0
+  let cy = y + h / 2.0
+  t.touch(0, cx, cy)
+  t.touch(1, cx, cy + 6.0)
+  t.touch(1, cx, cy + 10.0)
+  let _ = t.frame(ms=8.0)
+  let y_held = toast_test_capsule(t).1
+  // (change foot_inset while finger holds still: capsule must not drift)
+  extra.set(64.0)
+  for i in 0..<8 {
+    let _ = t.frame(ms=8.0)
+    let cur = toast_test_capsule(t).1
+    debug_assert((cur - y_held).abs() <= 0.01, "held toast must not drift on foot_inset change at frame \{i}: \{y_held} vs \{cur}")
+  }
+  // (drag down 2pt more: capsule must move strictly +2pt downward, never reverse)
+  t.touch(1, cx, cy + 12.0)
+  let _ = t.frame(ms=8.0)
+  let y_after = toast_test_capsule(t).1
+  debug_assert(toast_test_near(y_after - y_held, 2.0, tol=0.05), "strict 1:1 drag while foot_inset pending: \{y_after - y_held}")
+  // (release: smoothly settles to new foot_inset=64 with laid == 0 and idle_2s == 0)
+  t.touch(2, cx, cy + 12.0)
+  let mut prev = y_after
+  for i in 0..<120 {
+    if !t.frame_as_host() {
+      continue
+    }
+    let p = t.frame_perf()
+    debug_assert(p.laid == 0 && p.tree_laid == 0, "release settle lays nothing out at frame \{i}")
+    let cur = toast_test_capsule(t).1
+    debug_assert((cur - prev).abs() < 12.0, "no jump on release settle at frame \{i}: \{prev} -> \{cur}")
+    prev = cur
+  }
+  let (_, y_end, _, h_end) = toast_test_capsule(t)
+  debug_assert(toast_test_near(y_end + h_end, 852.0 - 28.0 - 64.0), "settled to foot_of + 64: \{y_end + h_end}")
+  mobile_audit::assert_idle_quiet(t, label="foot held then released")
+  t.dispose()
+}
+
+test "toast motion foot: grabbing mid-foot_inset flight freezes drift, follows 1:1, and resumes to target on release" {
+  let host = ToastHost::new()
+  let extra = signals::signal(0.0)
+  let t = toast_phone(host, place=ToastPlace::Foot, foot_inset=fn() { extra.get() })
+  t.set_frame_period(8.0)
+  let _ = t.frames(2, ms=8.0)
+  host.show(ToastKind::Note, fn() { "Catch mid" }, ms=10000.0)
+  mobile_audit::walk_on(t, 120)
+  extra.set(64.0)
+  let _ = t.frames(6, ms=8.0)
+  let (x, y, w, h) = toast_test_capsule(t)
+  let cx = x + w / 2.0
+  let cy = y + h / 2.0
+  t.touch(0, cx, cy)
+  let _ = t.frame(ms=8.0)
+  let y_grab = toast_test_capsule(t).1
+  for i in 0..<10 {
+    let _ = t.frame(ms=8.0)
+    let cur = toast_test_capsule(t).1
+    debug_assert((cur - y_grab).abs() <= 0.01, "grabbed mid-flight must not drift at frame \{i}: \{y_grab} vs \{cur}")
+  }
+  t.touch(1, cx, cy + 2.0)
+  let _ = t.frame(ms=8.0)
+  debug_assert(toast_test_near(toast_test_capsule(t).1 - y_grab, 2.0, tol=0.05), "1:1 drag after mid-flight grab")
+  t.touch(2, cx, cy + 2.0)
+  mobile_audit::walk_on(t, 120)
+  let (_, y_end, _, h_end) = toast_test_capsule(t)
+  debug_assert(toast_test_near(y_end + h_end, 852.0 - 28.0 - 64.0), "resumed to foot_of + 64: \{y_end + h_end}")
+  mobile_audit::assert_idle_quiet(t, label="foot grabbed mid-flight")
+  t.dispose()
+}
+
+test "toast motion foot: swipe dismiss while foot_inset jumps 0->320 exits monotonically downward; next show lands at 320 and follows 32" {
+  let host = ToastHost::new()
+  let extra = signals::signal(0.0)
+  let t = toast_phone(host, place=ToastPlace::Foot, foot_inset=fn() { extra.get() })
+  t.set_frame_period(8.0)
+  let _ = t.frames(2, ms=8.0)
+  let gone = ui::ref_new(0)
+  host.show(ToastKind::Note, fn() { "Swipe down" }, ms=10000.0, on_gone=fn() { gone.v = gone.v + 1 })
+  mobile_audit::walk_on(t, 120)
+  let (x, y, w, h) = toast_test_capsule(t)
+  let cx = x + w / 2.0
+  let cy = y + h / 2.0
+  t.touch(0, cx, cy)
+  t.touch(1, cx, cy + 6.0)
+  t.touch(1, cx, cy + 10.0)
+  extra.set(320.0)
+  let _ = t.frames(60, ms=8.0)
+  t.touch(1, cx, cy + 24.0)
+  let _ = t.frames(12, ms=8.0)
+  let mut prev_y = toast_motion_test_y(t, "Swipe down")
+  debug_assert(prev_y > -1000.0, "still visible before release")
+  t.touch(2, cx, cy + 24.0)
+  debug_assert(gone.v == 1 && !host.is_up(), "dismissed on release: gone=\{gone.v}")
+  for i in 0..<120 {
+    let _ = t.frame(ms=8.0)
+    let cur = toast_motion_test_y(t, "Swipe down")
+    if cur > -1000.0 {
+      let p = t.frame_perf()
+      debug_assert(p.laid == 0 && p.tree_laid == 0, "dismiss exit lays nothing out at frame \{i}")
+      debug_assert(cur >= prev_y - 0.01, "exiting toast must move monotonically downward at frame \{i}: \{prev_y} -> \{cur}")
+      prev_y = cur
+    }
+  }
+  debug_assert(!shows_words(t, "Swipe down"), "gone after exit")
+  mobile_audit::assert_idle_quiet(t, label="foot dismissed with pending 320")
+  // (next toast lands directly at foot_of + 320 and follows subsequent 32pt change)
+  host.show(ToastKind::Success, fn() { "Over keyboard" }, ms=10000.0)
+  mobile_audit::walk_on(t, 120)
+  let (_, y2, _, h2) = toast_test_capsule(t)
+  debug_assert(toast_test_near(y2 + h2, 852.0 - 28.0 - 320.0), "next show lands at foot_of + 320: \{y2 + h2}")
+  extra.set(32.0)
+  mobile_audit::walk_on(t, 120)
+  let (_, y3, _, h3) = toast_test_capsule(t)
+  debug_assert(toast_test_near(y3 + h3, 852.0 - 28.0 - 32.0), "follows subsequent foot_inset=32: \{y3 + h3}")
+  mobile_audit::assert_idle_quiet(t, label="foot after 320->32")
+  t.dispose()
+}
+
+test "toast motion foot: hide mid-foot_inset flight (0->320 and 320->0 across k=2..16) hands off velocity with zero sizes_steady faults, laid == 0 and idle_2s == 0" {
+  for dir_case in [(0.0, 320.0), (320.0, 0.0)] {
+    let (from_in, to_in) = dir_case
+    for k in [2, 4, 6, 10, 16] {
+      let host = ToastHost::new()
+      let extra = signals::signal(from_in)
+      let t = toast_phone(host, place=ToastPlace::Foot, foot_inset=fn() { extra.get() })
+      t.set_frame_period(8.0)
+      let _ = t.frames(2, ms=8.0)
+      host.show(ToastKind::Note, fn() { "Grab" }, ms=10000.0)
+      mobile_audit::walk_on(t, 45)
+      extra.set(to_in)
+      let _ = t.frames(k, ms=8.0)
+      host.hide()
+      for i in 0..<140 {
+        if !t.frame_as_host() {
+          continue
+        }
+        if shows_words(t, "Grab") {
+          let p = t.frame_perf()
+          debug_assert(p.laid == 0 && p.tree_laid == 0, "hide mid-flight lays nothing out (\{from_in}->\{to_in} k=\{k} frame \{i})")
+        }
+      }
+      debug_assert(!shows_words(t, "Grab"), "gone after hide (\{from_in}->\{to_in} k=\{k})")
+      mobile_audit::assert_idle_quiet(t, label="foot hide mid-flight \{from_in}->\{to_in} k=\{k}")
+      host.show(ToastKind::Success, fn() { "After" }, ms=10000.0)
+      mobile_audit::walk_on(t, 120)
+      let (_, y2, _, h2) = toast_test_capsule(t)
+      debug_assert(toast_test_near(y2 + h2, 852.0 - 28.0 - to_in), "next show lands at \{to_in} (\{from_in}->\{to_in} k=\{k}): \{y2 + h2}")
+      mobile_audit::assert_idle_quiet(t, label="foot after mid-flight hide \{from_in}->\{to_in} k=\{k}")
+      t.dispose()
+    }
+  }
 }

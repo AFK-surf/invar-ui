@@ -3,6 +3,9 @@
 ///|
 pub let toast_max_w : Double = 360.0
 
+///| Minimum horizontal room preserved for a bottom toast when `end_inset` clears a trailing control.
+pub let toast_min_room : Double = 180.0
+
 ///|
 pub let toast_min_h : Double = 48.0
 

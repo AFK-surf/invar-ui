@@ -86,7 +86,7 @@ its subject. Is nothing here for it? `guide theme` makes a part of your own. (Th
 | **`Sheet`** `SheetHead` `SheetGroups` | A task that ends, over the page from the bottom: something added, changed, picked. Its head has × and "Add"; its groups are a form's. | One step deeper (a page on the `NavStack`); two answers (`ConfirmationDialog`). |
 | **`ConfirmationDialog`** | "Are you sure?", before what cannot be brought back. | What can: do it, and offer Undo (`ToastOverlay`). |
 | **`Alert`** | What has to be answered before one goes on; one word asked for, such as a new name. | News (`ToastOverlay`, `Banner`). |
-| **`ToastOverlay`** | A notification for a moment: it is done, with Undo. It stands once, over all. | A question (`Alert`); what is wrong in a form. |
+| **`ToastOverlay`** | A notification for a moment: it is done, with Undo, at the top (`Top`) or over the foot (`Foot`). It stands once, over all. | A question (`Alert`); what is wrong in a form. |
 
 ## What shows
 

@@ -97,7 +97,7 @@ thing takes are Layer A; the numbers are the `Native` feel.
 | `m_menu_morph_open_tall` / `_wide` | 0.78 / 0.84 | 0.26 / 0.27 | 584 / 542 | a control turning into its menu |
 | `m_menu_morph_close_wide` / `_tall` | 1.0 | 0.19 / 0.18 | 1094 / 1218 | and back |
 | `m_stack` | 0.84 | 0.24 | 685 | a stacked menu's branch |
-| `m_toast` / `m_toast_out` | 1.0 | 0.20 / 0.15 | 987 / 1755 | a toast dropping in, going |
+| `m_toast` / `m_toast_out` | 1.0 | 0.20 / 0.15 | 987 / 1755 | a toast sliding in, going |
 | `m_dialog` / `m_dialog_close` | 1.0 | 0.21 / 0.16 | 895 / 1542 | a dialog or alert card, a card's height (`CardMorph`), a poll's choice coming or going |
 | `m_fab_dial` / `_close` | 0.90 / 1.0 | 0.20 / 0.14 | 987 / 2014 | a speed dial's actions |
 
@@ -202,7 +202,7 @@ Where a thing let go would land decides what it does, not where the finger left 
 | `NavStack` (a page on its way) | a finger catches it till it is 2pt from its place, then presses what is in it | `nav_stack_there` 2 |
 | `SwipeRow` | opens past 40% of its tray, or flicked at 0.45 pt/ms | `swipe_open_threshold`, `swipe_velocity_threshold` |
 | `SlideAction` | confirms past 82%, or flung past 55% at 0.45 pt/ms | |
-| `ToastOverlay` | dismissed pushed up 16pt or flicked at 0.5 pt/ms | `toast_dismiss_drag`, `toast_dismiss_flick` |
+| `ToastOverlay` | dismissed pushed 16pt toward its edge (up at `Top`, down at `Foot`) or flicked at 0.5 pt/ms | `toast_dismiss_drag`, `toast_dismiss_flick` |
 | `ImageViewer` | closes pulled past 18% of the screen at 1x, or flicked | `viewer_close_share` 0.18 |
 | `PullToRefresh` | refreshes let go past 72pt; held open 56pt while it runs | `refresh_pull`, `refresh_hold` |
 | `ReorderList` | a row held within 40pt of an edge scrolls the list at 0.4 pt/ms | `edge_scroll_zone`, `edge_scroll_speed` |
