@@ -75,7 +75,7 @@ fn suite_switch_holder(t : ui::Tester, words : String) -> view::Drawn {
 fn suite_switch_lifted(t : ui::Tester) -> Int {
   let mut n = 0
   for d in t.drawn() {
-    if d.shadow.0 > 0.0 && (d.shadow.2 & 0xFFL) > 0L && d.w > mobile_tokens::toggle_knob_d + 1.0 {
+    if a_surface_test_has_shadow(d) && d.w > mobile_tokens::toggle_knob_d + 1.0 {
       n = n + 1
     }
   }

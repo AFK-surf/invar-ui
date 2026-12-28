@@ -642,19 +642,10 @@ pub fn Theme::from_preset(p : MobilePreset) -> Theme {
     Accent => accent
     AccentFill => accent_fill
   }
-  let none = Shadow::{ blur: 0.0, dy: 0.0, ink: 0L }
-  let deeper = fn(s : Shadow) -> Shadow {
-    Shadow::{
-      blur: s.blur * lifted_reach,
-      dy: s.dy * lifted_reach,
-      ink: color::with_alpha(s.ink, ((s.ink & 0xFFL).to_double() * lifted_ink) / 255.0),
-    }
-  }
-  let (raised, float, overlay) = match p.finish {
-    Flat => (none, none, base.shadow_overlay)
-    Soft | Tactile3D => (base.shadow_raised, base.shadow_float, base.shadow_overlay)
-    Lifted => (deeper(base.shadow_raised), deeper(base.shadow_float), deeper(base.shadow_overlay))
-  }
+  let layers = shadow_layers_of(p.finish, p.dark)
+  let raised = shadow_from_layers(layers[ShadowStep::Sm.index()])
+  let float = shadow_from_layers(layers[ShadowStep::Lg.index()])
+  let overlay = shadow_from_layers(layers[ShadowStep::Xl.index()])
   Theme::{
     ..base,
     canvas,
@@ -682,6 +673,7 @@ pub fn Theme::from_preset(p : MobilePreset) -> Theme {
     shadow_raised: raised,
     shadow_float: float,
     shadow_overlay: overlay,
+    shadow_layers_table: layers,
     preset: p,
     cta,
     on_cta,

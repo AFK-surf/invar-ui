@@ -147,8 +147,8 @@ fn chip_in(
       // line as it is chosen; no soft shadow under its hard lip)
       let shown = fn() { if key_lined(mobile_tokens::theme(face)) { 1.0 } else { lit.shown(face) } }
       let _ = if is_neutral {
-        surface_drawn(face, SurfaceKind::Floating, radius=SurfaceRadius::Key(chip_h), shown~, shadow_by=fn(th) {
-          if key_lined(th) { surface_shadow(th, SurfaceLift::Flat) } else { surface_shadow(th, SurfaceLift::Float) }
+        surface_drawn(face, SurfaceKind::Floating, radius=SurfaceRadius::Key(chip_h), shown~, lift_shown=fn() {
+          if key_lined(mobile_tokens::theme(face)) { 0.0 } else { 1.0 }
         })
       } else {
         surface_drawn(
@@ -156,7 +156,7 @@ fn chip_in(
           SurfaceKind::Floating,
           radius=SurfaceRadius::Key(chip_h),
           shown~,
-          shadow_by=fn(th) { surface_shadow(th, SurfaceLift::Flat) },
+          lift=SurfaceLift::Flat,
         )
       }
       // (a tactile look's lined chip: a key on a lip of its line's colour, going down into it as it is pressed)
@@ -255,7 +255,23 @@ fn chip_lip(face : view::View, hit : view::View, chosen : () -> Double, tone~ : 
       let under = surface_fill_here(hit)
       mobile_tokens::lerp_color(base, mobile_tokens::tinted(th, under, mobile_tokens::tone_color(th, tone)), chosen())
     }
-  }, edge_by=lip)
+  }, edge_by=lip, fallback=fn(th) {
+    if is_neutral {
+      let a = chosen()
+      if a <= 0.001 {
+        []
+      } else {
+        let src = th.shadow_layers(mobile_tokens::ShadowStep::Lg)
+        let out : Array[mobile_tokens::DropShadowLayer] = Array::with_capacity(src.length())
+        for l in src {
+          out.push(mobile_tokens::DropShadowLayer::{ dx: l.dx, dy: l.dy, blur: l.blur, spread: l.spread, ink: mobile_tokens::with_alpha(l.ink, a) })
+        }
+        out
+      }
+    } else {
+      []
+    }
+  })
 }
 
 ///| How far in from each end of a `ChipRow` its chips stand, on the side line `line` where given: its own padding, which

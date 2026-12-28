@@ -495,7 +495,7 @@ fn dialog_present(
     }), about=view::Pivot::At(0.5, 0.5))
     let _ = col.box(fn(c : view::View) -> Unit {
       // (solid, or the suite's liquid glass where its material says so: switched while it is up, nothing laid out)
-      let _ = surface(c, SurfaceKind::Dialog, lift=SurfaceLift::Overlay, liquid=LiquidLook::sheet(overlay=true), drawn_by=fn() {
+      let _ = surface(c, SurfaceKind::Dialog, lift=SurfaceLift::Step(desktop_tokens::ShadowStep::X2l), liquid=LiquidLook::sheet(overlay=true), drawn_by=fn() {
         let _ = morph.follow()
         let tall = morph.drawn(c, desktop_tokens::theme(c).corner(desktop_tokens::r_dialog))
         let more = wide.shown(c)

@@ -21,7 +21,7 @@ fn home_loupe() -> (view::View) -> Unit {
           label=fn() { "Two lakes under a rock glacier" },
           zoom=fn() { zoom.get() },
           // (the green lake whole in its middle, clear of the photograph's foot by the deepest shadow a look gives it)
-          at=(0.34, 0.51),
+          at=(0.34, 0.45),
         )
       })
       let _ = desktop_ui::Slider(

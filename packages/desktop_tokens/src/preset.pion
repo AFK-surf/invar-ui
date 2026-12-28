@@ -2883,6 +2883,7 @@ fn preset_ground(p : SuitePreset, given : SuitePreset) -> Theme {
     metrics: SuiteMetrics::of(p.metrics, p.density),
     controls: controls_of(p.density, spec.density_shift),
     shadows,
+    shadow_layers_table: shadow_layers_of(p.finish, p.dark, ink),
     elevation_float: Elevation::none(),
     elevation_overlay: Elevation::none(),
   }

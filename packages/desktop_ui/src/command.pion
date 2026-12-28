@@ -431,7 +431,7 @@ fn command_palette(
   open~ : () -> Bool = fn() { true },
 ) -> view::View {
   parent.box(fn(root : view::View) -> Unit {
-    let _ = surface(root, SurfaceKind::Menu, radius=SurfaceRadius::R(desktop_tokens::command_r), liquid=LiquidLook::sheet(overlay=true))
+    let _ = surface(root, SurfaceKind::Menu, radius=SurfaceRadius::R(desktop_tokens::command_r), lift=SurfaceLift::Step(desktop_tokens::ShadowStep::X2l), liquid=LiquidLook::sheet(overlay=true))
     let _ = root.clips(view::Live::Is(true)).shrink(view::Live::Is(0.0))
     said_group(root, label)
     // (the choices, and cmdk's reading of them, worked out once as they change: typing filters what is read already)

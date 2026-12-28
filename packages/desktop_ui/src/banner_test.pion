@@ -189,7 +189,7 @@ test "banner: its everyday action is a key cap on its wash, its action and its Ã
           } else {
             assert_eq(c.ground, th.floating)
           }
-          assert_true(c.shadow.0 > 0.0)
+          assert_true(test_support_has_shadow(c))
         }
         None => abort("Details is no key cap (dark \{dark})")
       }

@@ -194,7 +194,7 @@ test "menu: card, rows, tick column, glyphs, rules and a group title as SPEC §2
   debug_assert(card.radius == 24.0, "r24, a card's")
   debug_assert(card.ground == 0xF9F9F9FFL, "menu ground")
   debug_assert(card.edge == (mobile_tokens::menu_rim_w, mobile_tokens::menu_rim(mobile_tokens::Theme::light())), "a faint edge: \{card.edge.0} \{card.edge.1}")
-  debug_assert(card.shadow == (24.0, 8.0, 0x0000001FL), "overlay shadow")
+  debug_assert(a_surface_test_shadows_match(card, mobile_tokens::Theme::light().shadow_layers(mobile_tokens::ShadowStep::Xl)), "overlay shadow")
   let rows = t.all(view::Role::MenuItem)
   debug_assert(rows.length() == 5, "five rows")
   debug_assert(menu_test_near(rows[0].rect.1, cy + 8.0), "8pt over the first row")
@@ -633,7 +633,9 @@ test "menu: its shadow fades with its card, never stronger than the card it fall
       match card_drawn(t) {
         Some(c) => {
           // (its shadow as drawn: its ink, faded with all the card holds by the card's group opacity)
-          let sh = (c.shadow.2 & 0xFFL).to_double() * menu_test_group(c.id)
+          let shs = a_surface_test_shadows(c)
+          let ink = if shs.length() > 0 { shs[0].color } else { 0L }
+          let sh = (ink & 0xFFL).to_double() * menu_test_group(c.id)
           debug_assert(sh <= c.alpha * base + 0.5, "\{way}: shadow \{sh} over a card at \{c.alpha} (\{base} whole)")
           if c.alpha > 0.0 && c.alpha < 1.0 {
             seen_part = seen_part + 1
@@ -649,7 +651,9 @@ test "menu: its shadow fades with its card, never stronger than the card it fall
       check("opening")
     }
     let whole = card_now(t)
-    debug_assert(whole.alpha > 0.999 && (whole.shadow.2 & 0xFFL).to_double() == base, "at rest its shadow is the overlay's own")
+    let whole_sh = a_surface_test_shadows(whole)
+    let whole_ink = if whole_sh.length() > 0 { whole_sh[0].color } else { 0L }
+    debug_assert(whole.alpha > 0.999 && (whole_ink & 0xFFL).to_double() == base, "at rest its shadow is the overlay's own")
     press_outside(t)
     for _i = 0; _i < 40; _i = _i + 1 {
       let _ = t.frame(ms=16.0)

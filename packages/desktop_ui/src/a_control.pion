@@ -69,6 +69,15 @@ fn lip_of_line(th : desktop_tokens::Theme, _ground : Int64) -> Int64 {
   th.hair
 }
 
+///| Tactile lip shadow producers keyed by node so `a_control_lift` and `control_lip` share one `.shadows(...)` binding.
+let a_control_lips : Map[(Int, Int, Int), () -> Array[paint::DropShadow]] = Map::new()
+
+///| Scalar node key for `a_control_lips`.
+fn control_lip_key(v : view::View) -> (Int, Int, Int) {
+  let id = v.id()
+  (v.tree_id(), id.at, id.gen)
+}
+
 ///| `face` standing on a tactile look's lip (`Finish::Tactile`; nothing in any other look, nor drawn of glass, nor as a
 ///| part of a joined group, which stands on its own) of the colour `lip` works out of its ground `rest`, and going down
 ///| into it as `by` is held (`lip_press`), the lip as much shallower, so its foot stays where it stood. On the
@@ -80,14 +89,22 @@ fn control_lip(face : view::View, by : view::View, rest : (desktop_tokens::Theme
   let stands = fn() { desktop_tokens::theme(face).tactile() && !liquid_drawn(face) }
   let on = pressable_on(by)
   let way = pressable_way_on(face, fn() { stands() && on() }, reach=desktop_tokens::lip_press, tint=fn() { 0.0 })
-  let _ = desktop_tokens::moved_by_way(face, way, fn(_w : Double, _h : Double, t : Double) -> (Double, Double) { (0.0, desktop_tokens::lip_press * way.value_at(t)) })
-  .shadows(view::Live::By(fn() {
+  let lip_drops = fn() -> Array[paint::DropShadow] {
     if !stands() {
       return []
     }
     let th = desktop_tokens::theme(face)
     [paint::drop_shadow(color=lip(th, rest(th)), dy=desktop_tokens::lip_depth - desktop_tokens::lip_press * way.shown(face))]
-  }))
+  }
+  if face.alive() {
+    let k = control_lip_key(face)
+    if a_control_lips.get(k) is None {
+      let _ = face.owns(fn() { a_control_lips.remove(k) })
+    }
+    a_control_lips.set(k, lip_drops)
+  }
+  let _ = desktop_tokens::moved_by_way(face, way, fn(_w : Double, _h : Double, t : Double) -> (Double, Double) { (0.0, desktop_tokens::lip_press * way.value_at(t)) })
+  .shadows(view::Live::By(lip_drops))
 }
 
 ///| Where a control with no ground of its own stands on the line of what is over or under it: `Inset`, its box (the
@@ -268,12 +285,22 @@ pub fn styled_face(
   }
 }
 
-///| `v` lifted by the key cap's shadow (`Theme::shadow_key`), none while `disabled`. `key`: a tactile look draws its lip
-///| as its face's (`control_lip`), so no second one here.
+///| `v` lifted by the key cap's multi-layer shadow (`ShadowStep::Sm`), none while `disabled`. `key`: a tactile look draws
+///| its lip as its face's (`control_lip`), sharing one `.shadows(...)` binding with no conflict.
 fn a_control_lift(v : view::View, disabled : () -> Bool, key~ : Bool = false) -> Unit {
-  let _ = lift(v, fn(th) {
-    if disabled() || (key && th.tactile()) { desktop_tokens::Shadow::none() } else { th.shadow_key }
-  })
+  let _ = v.shadows(view::Live::By(fn() {
+    let th = desktop_tokens::theme(v)
+    if key && th.tactile() {
+      match a_control_lips.get(control_lip_key(v)) {
+        Some(lip) => lip()
+        None => []
+      }
+    } else if disabled() {
+      []
+    } else {
+      drop_shadows_of(th.shadow_layers(desktop_tokens::ShadowStep::Sm))
+    }
+  }))
 }
 
 ///| How the seam between two of what a group joins is drawn.

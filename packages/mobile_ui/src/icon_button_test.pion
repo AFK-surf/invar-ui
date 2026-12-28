@@ -85,7 +85,7 @@ test "icon button: a 44pt disc 16pt from the side at the safe top, a 22pt glyph 
       // (the disc: 44 across, its corner 16 from the screen's, its top the safe area's)
       let d = found(disc_at(t, 16.0, 59.0), "disc_at")
       debug_assert(d.ground == th.floating, "floating ground")
-      debug_assert(d.shadow == (16.0, 4.0, th.shadow_float.ink), "float shadow: " + d.shadow.0.to_string())
+      debug_assert(a_surface_test_shadows_match(d, th.shadow_layers(mobile_tokens::ShadowStep::Lg)), "float shadow")
       debug_assert(d.edge.0 == if dark { mobile_tokens::rim_w } else { 0.0 }, "a rim only in dark")
       // (the finger's reach: 44 on iOS; 48 on Android, 2 past the disc all round, the disc where it stands)
       let (x, y, w, h) = t.all(view::Role::Button, label="Menu")[0].rect
@@ -269,7 +269,7 @@ test "icon group: plain buttons share a 44pt floating capsule, nothing between t
         }
       }
       let c = found(cap, "cap")
-      debug_assert(c.radius == 22.0 && c.ground == th.floating && c.shadow == (16.0, 4.0, th.shadow_float.ink), "floating capsule")
+      debug_assert(c.radius == 22.0 && c.ground == th.floating && a_surface_test_shadows_match(c, th.shadow_layers(mobile_tokens::ShadowStep::Lg)), "floating capsule")
       debug_assert((c.x + c.w - (393.0 - 16.0)).abs() < 0.01 && c.y == 59.0, "16 from the side, at the safe top")
       // (each button's disc a 44 circle: the first's centre the capsule's left end's, the second's its right end's)
       // (their press discs `icon_group_press_inset` in, concentric with the ends)
@@ -608,7 +608,18 @@ test "icon button: one family with the look's buttons: the corner of a Button as
       }, w=393.0, h=400.0, platform=1, dark~)
       let _ = t.frames(3, ms=16.0)
       let lips = fn(d : view::Drawn) {
-        match ui::view_tree() { Some(tr) => tr.shadows_of(d.id); None => abort("no tree") }
+        match ui::view_tree() {
+          Some(tr) => {
+            let out : Array[paint::DropShadow] = []
+            for s in tr.shadows_of(d.id) {
+              if s.blur == 0.0 {
+                out.push(s)
+              }
+            }
+            out
+          }
+          None => abort("no tree")
+        }
       }
       for label in ["Accent", "Quiet", "Floating"] {
         let key = icon_button_test_key(t, label)

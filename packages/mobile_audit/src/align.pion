@@ -234,7 +234,20 @@ pub fn alignment_faults(t : ui::Tester) -> Array[String] {
 ///| Whether `d` floats (a shadow under it: a menu, a popover, a toast, a bar): it stands where its anchor puts it, not
 ///| on a page's lines.
 fn align_floats(d : view::Drawn) -> Bool {
-  d.shadow.0 > 0.0 && (d.shadow.2 & 0xFFL) != 0L
+  if d.shadow.0 > 0.0 && (d.shadow.2 & 0xFFL) != 0L {
+    return true
+  }
+  match ui::view_tree() {
+    Some(tree) => {
+      for s in tree.shadows_of(d.id) {
+        if s.blur > 0.0 && (s.color & 0xFFL) != 0L {
+          return true
+        }
+      }
+      false
+    }
+    None => false
+  }
 }
 
 ///| Where what `id` lies on (`fx` and `fw` across a window `sw` wide: a page, a pane) stands, and how wide it is, between the

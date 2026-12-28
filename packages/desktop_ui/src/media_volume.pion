@@ -84,7 +84,7 @@ fn media_volume_card(
       let _ = v.box(fn(card : view::View) -> Unit {
         let _ = card.fixed(desktop_tokens::media_volume_w, desktop_tokens::media_volume_h).center()
         liquid_media_ground(card, paint, r=desktop_tokens::media_volume_r)
-        let _ = lift(card, fn(th) { th.shadow(desktop_tokens::ShadowStep::Md) })
+        let _ = lift_layers(card, fn(th) { th.shadow_layers(desktop_tokens::ShadowStep::Md) })
         // (off its place as it comes, towards the speaker)
         let stands = float_stands(v, b, ways, view::Side::Top, desktop_tokens::media_volume_off)
         let _ = desktop_tokens::moved_by_way(card, ways.grow, fn(w : Double, h : Double, t : Double) -> (Double, Double) {

@@ -44,7 +44,7 @@ test "attachment_card: the well grey r_m card, a 40 r_s raised tile with its gly
         if d.ground == th.well && d.radius == mobile_tokens::r_m {
           cards = cards + 1
         }
-        if d.w == mobile_tokens::attach_tile_d && d.h == mobile_tokens::attach_tile_d && d.radius == mobile_tokens::r_s && d.shadow.0 > 0.0 {
+        if d.w == mobile_tokens::attach_tile_d && d.h == mobile_tokens::attach_tile_d && d.radius == mobile_tokens::r_s && a_surface_test_has_shadow(d) {
           tiles = tiles + 1
         }
         if d.words == "All Docs" {

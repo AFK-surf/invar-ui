@@ -93,9 +93,23 @@ pub fn floating_look(
   lift(v, shadow)
 }
 
-///| `v` lifted by `pick`'s shadow of its theme (followed as the theme changes): the one place a shadow is said.
+///| `v` lifted by `pick`'s shadow of its theme (followed as the theme changes): the one place a single shadow is said.
 pub fn lift(v : view::View, pick : (desktop_tokens::Theme) -> desktop_tokens::Shadow) -> view::View {
   v.shadow(view::Live::By(fn() { let s = pick(desktop_tokens::theme(v)); (s.blur, s.dy, s.ink) }))
+}
+
+///| Convert token drop-shadow layers to Invar `paint::DropShadow` values (first-lowest).
+fn drop_shadows_of(layers : Array[desktop_tokens::DropShadowLayer]) -> Array[paint::DropShadow] {
+  let out : Array[paint::DropShadow] = Array::with_capacity(layers.length())
+  for d in layers {
+    out.push(paint::drop_shadow(color=d.ink, dx=d.dx, dy=d.dy, blur=d.blur, spread=d.spread))
+  }
+  out
+}
+
+///| `v` lifted by `pick`'s multi-layer CSS box-shadow of its theme (followed as the theme changes).
+pub fn lift_layers(v : view::View, pick : (desktop_tokens::Theme) -> Array[desktop_tokens::DropShadowLayer]) -> view::View {
+  v.shadows(view::Live::By(fn() { drop_shadows_of(pick(desktop_tokens::theme(v))) }))
 }
 
 ///| `v` standing on the layers `by` says of its theme (followed as the theme changes): the shadows it casts outside its
@@ -104,13 +118,7 @@ pub fn lift(v : view::View, pick : (desktop_tokens::Theme) -> desktop_tokens::Sh
 ///| (every layer reaches no further than `shadow_float_room`). `v`.
 pub fn elevate(v : view::View, by : (desktop_tokens::Theme) -> desktop_tokens::Elevation) -> view::View {
   v
-  .shadows(view::Live::By(fn() {
-    let out : Array[paint::DropShadow] = []
-    for d in by(desktop_tokens::theme(v)).drops {
-      out.push(paint::drop_shadow(color=d.ink, dx=d.dx, dy=d.dy, blur=d.blur, spread=d.spread))
-    }
-    out
-  }))
+  .shadows(view::Live::By(fn() { drop_shadows_of(by(desktop_tokens::theme(v)).drops) }))
   .inset_shadows(view::Live::By(fn() {
     let out : Array[paint::InsetShadow] = []
     for d in by(desktop_tokens::theme(v)).insets {

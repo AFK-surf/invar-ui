@@ -64,7 +64,7 @@ fn color_picker_test_knobs(t : ui::Tester) -> Array[view::Drawn] {
   let out : Array[view::Drawn] = []
   let knob = desktop_tokens::Theme::light().knob
   for d in t.drawn() {
-    if d.ground == knob && d.shadow.0 > 0.0 && d.radius == desktop_tokens::r_capsule(desktop_tokens::color_knob_d) {
+    if d.ground == knob && test_support_has_shadow(d) && d.radius == desktop_tokens::r_capsule(desktop_tokens::color_knob_d) {
       out.push(d)
     }
   }
@@ -268,7 +268,7 @@ test "color_picker: a knob held at the foot of its step casts its shadow whole, 
       None => abort("no knob")
     }
     // (its shadow at least one sigma past where it is drawn down)
-    let reach = k.y + k.h + k.shadow.1 + k.shadow.0
+    let reach = k.y + k.h + tree.drop_shadow_reach(k.id)
     let foot = color_picker_test_clip_foot(t, tree, k)
     debug_assert(foot >= reach - 0.01, "\{slider}: its shadow cut at \{foot}, cast to \{reach}")
     t.touch(2, x + w / 2.0, at_y)

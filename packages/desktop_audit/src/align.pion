@@ -405,7 +405,20 @@ fn sibling_text_ground_faults(tree : view::Tree, drawn : Array[view::Drawn]) -> 
 ///| is edged by (`Theme::rim`, `Theme::menu_rim`). A shadow's blur alone would take every flat menu for a block on the
 ///| page.
 fn align_floats(d : view::Drawn) -> Bool {
-  (d.shadow.0 > 0.0 || d.shadow.1 != 0.0) && (d.shadow.2 & 0xFFL) != 0L
+  if (d.shadow.0 > 0.0 || d.shadow.1 != 0.0) && (d.shadow.2 & 0xFFL) != 0L {
+    return true
+  }
+  match ui::view_tree() {
+    Some(tree) => {
+      for s in tree.shadows_of(d.id) {
+        if (s.blur > 0.0 || s.dy != 0.0) && (s.color & 0xFFL) != 0L {
+          return true
+        }
+      }
+      false
+    }
+    None => false
+  }
 }
 
 ///| `align_floats` as `th` draws it: under a `Flat` finish, a floating surface's ground (the floating one's, a menu's,

@@ -128,7 +128,7 @@ test "icon_button: each look's ground and glyph at rest, light and dark" {
     let drawn = fn(i : Int) -> view::Drawn { test_support_drawn(t, test_support_node(nodes[i])) }
     let glyph = fn(i : Int) -> Int64 { icon_button_test_glyph(t, test_support_node(nodes[i])).tint }
     assert_eq(drawn(0).ground, th.floating)
-    assert_true(drawn(0).shadow.2 != 0L)
+    assert_true(test_support_has_shadow(drawn(0)))
     assert_eq(drawn(1).ground, th.cta)
     assert_eq(glyph(1), th.on_cta)
     assert_eq(drawn(2).ground, th.accent_fill)

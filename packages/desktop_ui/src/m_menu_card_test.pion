@@ -17,7 +17,7 @@ fn menu_card_test_seen(d : view::Drawn) -> Double {
 ///| The menu card drawn now, in theme `th` (its ground the menu's, at least `menu_min_w` wide): none where none is.
 fn menu_card_test_card(t : ui::Tester, th : desktop_tokens::Theme, least~ : Double = desktop_tokens::menu_min_w * desktop_tokens::menu_come_scale) -> Option[view::Drawn] {
   for d in t.drawn() {
-    if d.ground == th.menu && d.w >= least - 0.5 && d.shadow.2 != 0L {
+    if d.ground == th.menu && d.w >= least - 0.5 && test_support_has_shadow(d) {
       return Some(d)
     }
   }
@@ -28,7 +28,7 @@ fn menu_card_test_card(t : ui::Tester, th : desktop_tokens::Theme, least~ : Doub
 fn menu_card_test_cards(t : ui::Tester, th : desktop_tokens::Theme, least~ : Double = desktop_tokens::menu_min_w * desktop_tokens::menu_come_scale) -> Int {
   let mut n = 0
   for d in t.drawn() {
-    if d.ground == th.menu && d.w >= least - 0.5 && d.shadow.2 != 0L && menu_card_test_seen(d) > 0.001 {
+    if d.ground == th.menu && d.w >= least - 0.5 && test_support_has_shadow(d) && menu_card_test_seen(d) > 0.001 {
       n = n + 1
     }
   }

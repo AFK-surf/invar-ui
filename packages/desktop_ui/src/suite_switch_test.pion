@@ -117,8 +117,8 @@ test "suite: an edge, a finish and a brand are drawn as said: widths and lifts f
   let th = desktop_tokens::Theme::from_preset(preset.get())
   debug_assert(floating().edge == (2.0, th.ink), "bold: two points of the ink")
   debug_assert(key().edge == (2.0, th.ink), "a key cap's bold frame")
-  debug_assert(key().shadow == (0.0, 2.0, th.shadow_key.ink), "a hard key cap shadow")
-  debug_assert(floating().shadow.0 == 0.0 && floating().shadow.1 == 3.0, "a hard float")
+  debug_assert(test_support_shadows_match(key(), th.shadow_layers(desktop_tokens::ShadowStep::Sm)), "a hard key cap shadow")
+  debug_assert(test_support_shadows_match(floating(), th.shadow_layers(desktop_tokens::ShadowStep::Lg)), "a hard float")
 }
 
 ///| The colour `d`'s ink is seen in over the grounds drawn round it: the innermost opaque one, every translucent one

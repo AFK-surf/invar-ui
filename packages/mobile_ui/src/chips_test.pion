@@ -139,7 +139,7 @@ test "chip: 36pt capsule, 16pt sides (btn_s_pad), 8pt apart from 20pt in, Subhea
     debug_assert((gap - 8.0).abs() < 0.01, "8pt between chips: \{gap}")
   }
   let th = mobile_tokens::Theme::light()
-  debug_assert(faces[0].ground == th.floating && (faces[0].shadow.2 & 0xFFL) > 0L && (faces[1].shadow.2 & 0xFFL) == 0L, "the chosen chip floats (the floating surface lifted by its shadow, not the pill grey)")
+  debug_assert(faces[0].ground == th.floating && a_surface_test_has_shadow(faces[0]) && !a_surface_test_has_shadow(faces[1]), "the chosen chip floats (the floating surface lifted by its shadow, not the pill grey)")
   debug_assert((faces[1].ground & 0xFFL) == 0L, "a chip not chosen on bare ground")
   let a = word(t, "Assigned")
   debug_assert(a.words_look.size == 15.0 && a.words_look.weight == 500, "Subheadline 15/500")
@@ -224,7 +224,7 @@ test "chip: Android's 48dp band and the dark palette" {
   let _ = t.frames(2, ms=16.0)
   let th = mobile_tokens::Theme::dark()
   let faces = chip_faces(t)
-  debug_assert(faces[0].ground == th.floating && faces[0].edge.0 > 0.0 && (faces[0].shadow.2 & 0xFFL) > 0L, "chosen floats in dark, its rim and shadow drawn")
+  debug_assert(faces[0].ground == th.floating && faces[0].edge.0 > 0.0 && a_surface_test_has_shadow(faces[0]), "chosen floats in dark, its rim and shadow drawn")
   debug_assert(word(t, "Assigned").ink == th.ink && word(t, "Created").ink == th.ink2, "dark inks")
   for b in t.all(view::Role::Button, label="Assigned") {
     debug_assert((b.rect.3 - 48.0).abs() < 0.01, "48dp band: \{b.rect.3}")

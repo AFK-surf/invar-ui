@@ -100,7 +100,7 @@ fn agent_composer_test_words(t : ui::Tester, words : String) -> view::Drawn {
 fn agent_composer_test_card(t : ui::Tester, dark : Bool) -> view::Drawn {
   let th = mobile_tokens::Theme::of(dark)
   for d in t.drawn() {
-    if d.ground == th.floating && d.radius == mobile_tokens::r_l && d.shadow.0 > 0.0 {
+    if d.ground == th.floating && d.radius == mobile_tokens::r_l && a_surface_test_has_shadow(d) {
       return d
     }
   }

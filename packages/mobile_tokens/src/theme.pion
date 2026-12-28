@@ -75,8 +75,10 @@ pub struct Theme {
   pub shadow_raised : Shadow
   pub shadow_float : Shadow
   pub shadow_overlay : Shadow
-  ///| A knob's shadow: iOS's `0 3 8` black `15%` (its `0 0 0.5` `4%` outline folded into it: one solid shadow).
+  ///| A knob's shadow (`ShadowStep::Md` under every finish).
   pub shadow_knob : Shadow
+  ///| The multi-layer shadow ladder as this look's finish draws it (`Theme::shadow_layers`).
+  shadow_layers_table : Array[Array[DropShadowLayer]]
   ///| The preset this look was worked out of (`Theme::from_preset`): what `provide_look` turns for a subtree.
   pub preset : MobilePreset
   ///| The ground of the one commit of a screen (`Button`'s `Primary`, an accent `Solid` control): the accent, or the
@@ -184,10 +186,11 @@ fn theme_light_made() -> Theme {
     track: at_alpha(track_grey, 0.20),
     pill_on_well: grey(0.928),
     knob: 0xFFFFFFFFL,
-    shadow_raised: Shadow::{ blur: 6.0, dy: 1.0, ink: 0x0000000DL },
-    shadow_float: Shadow::{ blur: 16.0, dy: 4.0, ink: 0x00000014L },
-    shadow_overlay: Shadow::{ blur: 24.0, dy: 8.0, ink: 0x0000001FL },
-    shadow_knob: Shadow::{ blur: 8.0, dy: 3.0, ink: 0x00000026L },
+    shadow_raised: ShadowStep::Sm.plain(false),
+    shadow_float: ShadowStep::Lg.plain(false),
+    shadow_overlay: ShadowStep::Xl.plain(false),
+    shadow_knob: ShadowStep::Md.plain(false),
+    shadow_layers_table: shadow_layers_of(MobileFinish::Soft, false),
     preset: MobilePreset::default(),
     cta: palette(PaletteHue::Blue, PaletteStep::S9, false),
     on_cta: 0xFFFFFFFFL,
@@ -235,10 +238,11 @@ fn theme_dark_made() -> Theme {
     track: at_alpha(track_grey, 0.32),
     pill_on_well: grey_cast(0.38, 0.005, grey_cool_hue),
     knob: 0xFFFFFFFFL,
-    shadow_raised: Shadow::{ blur: 6.0, dy: 1.0, ink: 0x00000040L },
-    shadow_float: Shadow::{ blur: 16.0, dy: 4.0, ink: 0x00000066L },
-    shadow_overlay: Shadow::{ blur: 24.0, dy: 8.0, ink: 0x00000080L },
-    shadow_knob: Shadow::{ blur: 8.0, dy: 3.0, ink: 0x00000026L },
+    shadow_raised: ShadowStep::Sm.plain(true),
+    shadow_float: ShadowStep::Lg.plain(true),
+    shadow_overlay: ShadowStep::Xl.plain(true),
+    shadow_knob: ShadowStep::Md.plain(true),
+    shadow_layers_table: shadow_layers_of(MobileFinish::Soft, true),
     preset: { ..MobilePreset::default(), dark: true },
     cta: palette(PaletteHue::Blue, PaletteStep::S9, true),
     on_cta: 0xFFFFFFFFL,

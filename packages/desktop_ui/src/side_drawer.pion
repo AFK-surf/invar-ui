@@ -93,7 +93,7 @@ fn side_drawer_up(
   let _ = base_overlay_modal(s.over(view::Live::Is(true)), fn() { open.get() }, on_dismiss=close)
   dialog_scrim(s, fn(t) { shown.value_at(t) }, fn(t) { shown.goes_at(t) }, Some(close), scrim?=scrim, said=close_label)
   let _ = s.box(fn(panel : view::View) -> Unit {
-    let _ = surface(panel, SurfaceKind::Sidebar, radius=SurfaceRadius::R(0.0), lift=SurfaceLift::Overlay)
+    let _ = surface(panel, SurfaceKind::Sidebar, radius=SurfaceRadius::R(0.0), lift=SurfaceLift::Step(desktop_tokens::ShadowStep::X2l))
     let _ = panel
     .over(view::Live::Is(true))
     .over_logical(view::Live::Is((Some(0.0), None, Some(0.0), Some(0.0))))

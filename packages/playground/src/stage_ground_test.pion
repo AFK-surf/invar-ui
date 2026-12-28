@@ -157,9 +157,19 @@ fn stage_ground_test_lost(tree : view::Tree, hs : Array[(view::Drawn, Int, Bool)
       if p == at {
         filled.push(i)
         let size = d.w * d.h
+        let has_vis_shadow = d.shadow.0 > 0.0 || (match ui::view_tree() {
+          Some(tr) => {
+            let mut vis = false
+            for s in tr.shadows_of(d.id) {
+              if (s.color & 0xFFL) != 0L { vis = true }
+            }
+            vis
+          }
+          None => false
+        })
         if ring(i) {
           untold = untold + if near(d.ground) { 0.0 } else { size }
-        } else if near(d.ground) && d.shadow.0 > 0.0 {
+        } else if near(d.ground) && has_vis_shadow {
           held = held + if size >= stage_ground_test_large { size } else { 0.0 }
         } else if near(d.ground) && d.edge.0 == 0.0 {
           whole = whole + if size >= stage_ground_test_large { size } else { 0.0 }

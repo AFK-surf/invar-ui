@@ -248,7 +248,7 @@ test "toolbar: a design tool's suite floats it on its layered lift, its tools 32
   // (a floating bar on the layered lift)
   let bar = test_support_node(held)
   let d = test_support_drawn(t, bar)
-  debug_assert(d.ground == th.floating && bar.tree.shadows_of(bar.id()).length() == 2, "floating, a contact shadow and a ring")
+  debug_assert(d.ground == th.floating && bar.tree.shadows_of(bar.id()).length() == th.shadow_layers(desktop_tokens::ShadowStep::Lg).length() + 2, "floating, a contact shadow and a ring")
   // (turned off: the accent's fill goes, a colour, nothing laid out)
   test_support_composited(t, fn() { on.set(false) }, label="tool off")
   desktop_audit::assert_desktop_native(t, label="design tool toolbar")

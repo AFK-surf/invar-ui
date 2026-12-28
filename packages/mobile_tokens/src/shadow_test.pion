@@ -1,0 +1,27 @@
+///| The mobile 7-step multi-layer shadow ladder: exact light (#101828) and dark (#000000) layers and finish scaling.
+
+test "shadow: 7-step multi-layer ladder matches light cool slate and dark black specs" {
+  debug_assert(shadow_steps.length() == 7, "7 steps")
+  let r = (shadow_ink_light >> 24) & 0xFFL
+  let g = (shadow_ink_light >> 16) & 0xFFL
+  let b = (shadow_ink_light >> 8) & 0xFFL
+  debug_assert((r - 0x10L).abs() <= 2L && (g - 0x18L).abs() <= 2L && (b - 0x28L).abs() <= 2L, "light ink #101828")
+  debug_assert(ShadowStep::Xs.layers(false).length() == 1, "Xs layers")
+  debug_assert(ShadowStep::Sm.layers(false).length() == 2, "Sm layers")
+  debug_assert(ShadowStep::Md.layers(false).length() == 2, "Md layers")
+  debug_assert(ShadowStep::Lg.layers(false).length() == 2, "Lg layers")
+  debug_assert(ShadowStep::Xl.layers(false).length() == 2, "Xl layers")
+  debug_assert(ShadowStep::X2l.layers(false).length() == 1, "X2l layers")
+  debug_assert(ShadowStep::X3l.layers(false).length() == 1, "X3l layers")
+  debug_assert(ShadowStep::X2l.layers(true)[0].ink == 0x0000008FL, "X2l dark")
+  debug_assert(ShadowStep::X3l.layers(true)[0].ink == 0x00000085L, "X3l dark")
+  for dark in [false, true] {
+    let soft = Theme::from_preset(MobilePreset::default().with_dark(dark).with_finish(MobileFinish::Soft))
+    let flat = Theme::from_preset(MobilePreset::default().with_dark(dark).with_finish(MobileFinish::Flat))
+    let lifted = Theme::from_preset(MobilePreset::default().with_dark(dark).with_finish(MobileFinish::Lifted))
+    debug_assert(flat.shadow_layers(ShadowStep::Sm).is_empty() && flat.shadow_layers(ShadowStep::Lg).is_empty(), "flat hides low")
+    debug_assert(flat.shadow_layers(ShadowStep::Xl) == soft.shadow_layers(ShadowStep::Xl), "flat keeps overlay")
+    debug_assert(lifted.shadow_layers(ShadowStep::Lg)[0].blur == soft.shadow_layers(ShadowStep::Lg)[0].blur * lifted_reach, "lifted scales blur")
+    debug_assert(flat.shadow_knob_layers() == ShadowStep::Md.layers(dark), "knob stays independent of finish")
+  }
+}

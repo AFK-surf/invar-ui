@@ -9,7 +9,7 @@ import "view"
 fn mood_motion_test_knob(t : ui::Tester) -> (Double, Double, Double) {
   guard ui::view_tree() is Some(tree) else { return (0.0, 0.0, 0.0) }
   for d in t.drawn() {
-    if (d.w - mobile_tokens::mood_knob_idle).abs() < 0.01 && (d.h - mobile_tokens::mood_knob_idle).abs() < 0.01 && d.shadow.2 != 0L {
+    if (d.w - mobile_tokens::mood_knob_idle).abs() < 0.01 && (d.h - mobile_tokens::mood_knob_idle).abs() < 0.01 && a_surface_test_has_shadow(d) {
       let g = tree.ground_drawn_of(d.id)
       let dia = d.w + g.dw
       return (d.x + g.dx + dia * 0.5, d.y + g.dy + (d.h + g.dh) * 0.5, dia)

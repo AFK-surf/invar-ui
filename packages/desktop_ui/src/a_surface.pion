@@ -606,60 +606,59 @@ fn surface_drawn(
   }
   let up = lift.unwrap_or(surface_lift_of(kind))
   if up != Flat || liquid is Some(_) || shadow_by is Some(_) {
-    let risen = fn(c : Int64) -> Int64 {
-      match lift_shown {
-        Some(f) => desktop_tokens::with_alpha(c, f())
-        None => c
+    let fade_k = fn() -> Double {
+      match (shown, lift_shown) {
+        (Some(f), Some(g)) => f() * g()
+        (Some(f), None) => f()
+        (None, Some(g)) => g()
+        (None, None) => 1.0
       }
     }
-    let _ = lift(v, fn(th) {
-      let s = match shadow_by {
-        Some(f) => f(th)
-        None => surface_shadow(th, up)
-      }
-      let solid : desktop_tokens::Shadow = { ..s, ink: risen(faded(s.ink)) }
-      match liquid {
-        Some(look) if glassy() => liquid_shadow_of(v, look, solid)
-        _ => solid
-      }
-    })
-    // (a floating surface's and an overlay's layered lift over their one shadow, where the look says one: faded and
-    // risen with it, none on liquid glass, which casts its own)
-    match (up, shadow_by) {
-      (Float, None) | (Overlay, None) | (Step(.Lg), None) | (Step(.Xl), None) => {
-        let _ = elevate(v, fn(th) {
-          if glassy() {
-            return desktop_tokens::Elevation::none()
-          }
-          let e = if up == Float || up == Step(desktop_tokens::ShadowStep::Lg) { th.elevation_float } else { th.elevation_overlay }
-          if e.is_none() {
-            return e
-          }
-          let k = match (shown, lift_shown) {
-            (Some(f), Some(g)) => f() * g()
-            (Some(f), None) => f()
-            (None, Some(g)) => g()
-            (None, None) => 1.0
-          }
-          e.faded(k)
-        })
-      }
-      // (a crisp lift: its one tight layer, faded and risen with the surface; none on liquid glass)
-      (Crisp, None) => {
-        let _ = elevate(v, fn(th) {
-          if glassy() {
-            return desktop_tokens::Elevation::none()
-          }
-          let k = match (shown, lift_shown) {
-            (Some(f), Some(g)) => f() * g()
-            (Some(f), None) => f()
-            (None, Some(g)) => g()
-            (None, None) => 1.0
-          }
-          desktop_tokens::Elevation::crisp(th.dark).faded(k)
-        })
-      }
-      _ => ()
+    let single_only = shadow_by is Some(_) || up == SurfaceLift::Switch
+    if single_only || liquid is Some(_) {
+      let _ = lift(v, fn(th) {
+        let s = match shadow_by {
+          Some(f) => f(th)
+          None => if up == SurfaceLift::Switch { surface_shadow(th, up) } else { desktop_tokens::Shadow::none() }
+        }
+        let solid : desktop_tokens::Shadow = { ..s, ink: desktop_tokens::with_alpha(s.ink, fade_k()) }
+        match liquid {
+          Some(look) if glassy() => liquid_shadow_of(v, look, solid)
+          _ => solid
+        }
+      })
+    }
+    if !single_only {
+      let _ = elevate(v, fn(th) {
+        if glassy() {
+          return desktop_tokens::Elevation::none()
+        }
+        let k = fade_k()
+        if up == SurfaceLift::Crisp {
+          return desktop_tokens::Elevation::crisp(th.dark).faded(k)
+        }
+        let base_layers = match up {
+          Raised => th.shadow_layers(desktop_tokens::ShadowStep::Xs)
+          Float => th.shadow_layers(desktop_tokens::ShadowStep::Lg)
+          Overlay => th.shadow_layers(desktop_tokens::ShadowStep::Xl)
+          Knob => th.shadow_knob_layers()
+          Step(step) => th.shadow_layers(step)
+          _ => []
+        }
+        let extra = match up {
+          Float | Step(.Lg) => th.elevation_float
+          Overlay | Step(.Xl) | Step(.X2l) | Step(.X3l) => th.elevation_overlay
+          _ => desktop_tokens::Elevation::none()
+        }
+        let drops : Array[desktop_tokens::DropShadowLayer] = Array::with_capacity(base_layers.length() + extra.drops.length())
+        for d in base_layers {
+          drops.push(d)
+        }
+        for d in extra.drops {
+          drops.push(d)
+        }
+        desktop_tokens::Elevation::{ drops, insets: extra.insets }.faded(k)
+      })
     }
   }
   match drawn_by {

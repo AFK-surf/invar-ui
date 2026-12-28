@@ -157,7 +157,7 @@ test "fab: a 56pt accent disc, the floating shadow, 16pt in from the end and ove
       let f = fab_test_fab(t, dark~)
       debug_assert(fab_test_near(f.w, 56.0) && fab_test_near(f.h, 56.0), "56 disc: \{f.w}×\{f.h}")
       debug_assert(fab_test_near(f.x + f.w, 393.0 - 16.0, tol=0.5) && fab_test_near(f.y + f.h, 852.0 - 34.0 - 16.0, tol=0.5), "at the foot's end: \{f.x + f.w} \{f.y + f.h}")
-      debug_assert(f.shadow == (th.shadow_float.blur, th.shadow_float.dy, th.shadow_float.ink), "the floating shadow")
+      debug_assert(a_surface_test_shadows_match(f, th.shadow_layers(mobile_tokens::ShadowStep::Lg)), "the floating shadow")
       let b = t.all(view::Role::Button, label="New note")
       debug_assert(b.length() == 1 && b[0].rect.2 >= 56.0 - 0.01, "named, a finger's reach")
       fab_test_tap(t)

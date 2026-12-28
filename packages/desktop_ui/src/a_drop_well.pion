@@ -60,7 +60,7 @@ pub fn DropDisc(parent : view::View, over~ : () -> Double, children~ : (view::Vi
       let th = desktop_tokens::theme(c)
       (th.outline_w(), desktop_tokens::lerp_color(th.hair, desktop_tokens::with_alpha(th.accent, desktop_tokens::drop_disc_accent_share), over()))
     }))
-    let _ = lift(c, fn(th) { th.shadow_key })
+    let _ = lift_layers(c, fn(th) { th.shadow_layers(desktop_tokens::ShadowStep::Sm) })
     children(c)
   })
 }

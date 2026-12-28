@@ -781,8 +781,8 @@ fn pressable_row_wash(face : view::View, by : view::View, late~ : Bool = false) 
 ///| `face` goes down `lip_press` into it on `pressable_way_on`'s way, the lip as much shallower, so its foot stays where
 ///| it stood. Drawn on the compositor and as paint: nothing laid out again. `off` (followed): none while it says so (a
 ///| key drawn of glass).
-pub fn pressable_key_lip(face : view::View, by~ : view::View, ground : (mobile_tokens::Theme) -> Int64, edge_by? : (mobile_tokens::Theme) -> (Double, Int64), off? : () -> Bool) -> Unit {
-  let _ = pressable_key_down(face, by~, ground, edge_by?=edge_by, off?=off)
+pub fn pressable_key_lip(face : view::View, by~ : view::View, ground : (mobile_tokens::Theme) -> Int64, edge_by? : (mobile_tokens::Theme) -> (Double, Int64), off? : () -> Bool, fallback? : (mobile_tokens::Theme) -> Array[mobile_tokens::DropShadowLayer]) -> Unit {
+  let _ = pressable_key_down(face, by~, ground, edge_by?=edge_by, off?=off, fallback?=fallback)
 }
 
 ///| Whether a quiet or a floating key in `th` is a lined key of its own (a tactile look with a line round its cards,
@@ -833,15 +833,22 @@ pub fn key_quiet_ground(face : view::View) -> Unit {
 
 ///| `pressable_key_lip`, telling how far down the key is (`0` at rest, `1` all the way, followed on `face`): what stands
 ///| over the key and must go down with it reads it (a chosen tile's ring).
-pub fn pressable_key_down(face : view::View, by~ : view::View, ground : (mobile_tokens::Theme) -> Int64, edge_by? : (mobile_tokens::Theme) -> (Double, Int64), off? : () -> Bool) -> () -> Double {
+pub fn pressable_key_down(face : view::View, by~ : view::View, ground : (mobile_tokens::Theme) -> Int64, edge_by? : (mobile_tokens::Theme) -> (Double, Int64), off? : () -> Bool, fallback? : (mobile_tokens::Theme) -> Array[mobile_tokens::DropShadowLayer]) -> () -> Double {
   focus_ring_face(face, by=pressable_target(by), sure=focus_ring_grounded)
-  let stands = fn() { mobile_tokens::tactile(mobile_tokens::theme(face)) && !(match off { Some(f) => f(); None => false }) }
+  let muted = fn() { match off { Some(f) => f(); None => false } }
+  let stands = fn() { mobile_tokens::tactile(mobile_tokens::theme(face)) && !muted() }
   let way = pressable_way_on(face, pressable_on(by), reach=mobile_tokens::lip_press, tint=fn() { 0.0 })
   let _ = face
   .shadows(view::Live::By(fn() {
     let th = mobile_tokens::theme(face)
     if !stands() {
-      return []
+      if muted() {
+        return []
+      }
+      return match fallback {
+        Some(f) => drop_shadows_of(f(th))
+        None => []
+      }
     }
     let edge = match edge_by {
       Some(f) => f(th)

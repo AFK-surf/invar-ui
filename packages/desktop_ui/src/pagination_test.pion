@@ -111,12 +111,12 @@ test "pagination: the current page is raised off the row (the floating fill, a h
       debug_assert(on.ground != th.canvas, "the current page's face lost in the dark page")
     }
     assert_eq(on.edge, surface_rim(th, SurfaceKind::Raised))
-    debug_assert((on.shadow.2 & 0xFFL) != 0L, "no lift under the current page")
+    debug_assert(test_support_has_shadow(on), "no lift under the current page")
     assert_true(test_support_near(on.radius, th.corner(desktop_tokens::page_button_step.metrics().r)))
     let off = pagination_test_face(t, "8")
     assert_eq(off.ground & 0xFFL, 0L)
     assert_eq(off.edge.1 & 0xFFL, 0L)
-    assert_eq(off.shadow.2 & 0xFFL, 0L)
+    assert_true(!test_support_has_shadow(off))
     // (chosen again: the raised face fades over on the compositor, nothing laid out but the figures' weight)
     let laid = test_support_laid(t, fn() { current.set(8) }, frames=40)
     let after : Array[Int] = []

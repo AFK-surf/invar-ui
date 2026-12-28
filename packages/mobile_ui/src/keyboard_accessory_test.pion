@@ -46,7 +46,7 @@ test "keyboard_accessory: an r_l Floating card off the sides on the screen's foo
     let card = keyboard_accessory_test_card(t)
     debug_assert(dialog_test_near(card.x, mobile_tokens::dialog_side) && dialog_test_near(card.w, w - 2.0 * mobile_tokens::dialog_side), "off the sides at \{w}: \{card.x} \{card.w}")
     debug_assert(dialog_test_near(card.y + card.h, 852.0 - (34.0 - 6.0)), "on the screen's foot: \{card.y + card.h}")
-    debug_assert(card.shadow.0 > 0.0 || card.shadow.1 > 0.0, "lifted by its shadow")
+    debug_assert(a_surface_test_has_shadow(card), "lifted by its shadow")
     let hit = mobile_audit::min_target(android)
     let sum = t.get(view::Role::Button, label="SUM")
     debug_assert(sum.rect.3 >= hit - 0.5, "a finger's reach: \{sum.rect.3}")

@@ -164,7 +164,7 @@ pub fn SwatchKnob(parent : view::View, color~ : () -> Int64, scale~ : () -> Doub
     .radius(view::Live::Is(desktop_tokens::r_capsule(d)))
     .ground(view::Live::By(fn() { desktop_tokens::theme(k).knob }))
     .scale(view::Live::By(scale), moves_besides=false)
-    let _ = lift(k, fn(th) { th.shadow_knob })
+    let _ = lift_layers(k, fn(th) { th.shadow_knob_layers() })
     let _ = k.box(fn(dot : view::View) -> Unit {
       let _ = dot
       .fixed(inner, inner)

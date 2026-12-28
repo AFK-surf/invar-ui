@@ -252,16 +252,19 @@ A surface may wear a tone and an edge of its own: `Surface(tone=SurfaceTone::Tin
 `Surface(edge=EdgeStyle::…)` (`edge_paint`), the same on `Card` (§2.3). The fills of the table are the theme's: a
 canvas tone other than `Standard` stands each of them at its own grey (§10.3).
 
-Shadows (`Shadow { blur, dy, ink }`; `blur` is a sigma, half a CSS blur radius) are one ladder of five steps
-(`ShadowStep`, `shadow.pion`), in the default finish (`Finish::Keycap`):
+Shadows are one seven-step multi-layer ladder (`ShadowStep`, `shadow.pion`), expressed as CSS `box-shadow` layers
+(`DropShadowLayer { dx, dy, blur, spread, ink }`, `blur` a CSS blur radius, drawn via `View::shadows`; light uses cool
+slate `shadow_ink_light`, dark uses `#000000`), in the default finish (`Finish::Keycap`):
 
-| Step | The theme's name | Light | Dark | Under |
-|---|---|---|---|---|
-| `Xs` | `shadow_raised` | blur 0.75, dy 0.75, black 5% | blur 0.5, dy 1, black 30% | a segmented control's pill, a raised card |
-| `Sm` | `shadow_key` | blur 1, dy 1, black 8% | blur 1, dy 1, black 40% | an outlined button, a filled control |
-| `Md` | `shadow_knob` | blur 4, dy 1, black 15% | blur 4, dy 1, black 25% | a slider's knob (this one under every finish) |
-| `Lg` | `shadow_float` | blur 8, dy 4, black 6% | blur 4, dy 3, black 14% | a popover, a card that floats |
-| `Xl` | `shadow_overlay` | blur 18, dy 8, black 10% | blur 16, dy 4, black 19% | a menu, a select's list, a dialog, a palette, a toast |
+| Step | The theme's name | Layers (CSS `x y blur spread`, light / dark alpha) | Under |
+|---|---|---|---|
+| `Xs` | `shadow_raised` | `0 1 2 0` (5% / 32%) | a segmented control's pill, a raised card, a select face |
+| `Sm` | `shadow_key` | `0 1 2 0` (6% / 36%), `0 1 3 0` (10% / 48%) | an outlined button, a filled control, a joined group, a drop well |
+| `Md` | `shadow_knob` | `0 2 4 -2` (6% / 36%), `0 4 8 -2` (10% / 48%) | a slider's knob (this one under every finish) |
+| `Lg` | `shadow_float` | `0 4 6 -2` (3% / 24%), `0 12 16 -4` (8% / 40%) | a popover, a hover card, a floating toolbar or composer |
+| `Xl` | `shadow_overlay` | `0 8 8 -4` (3% / 24%), `0 20 24 -4` (8% / 40%) | a menu, a select's list, a toast, a tooltip, a dragged row |
+| `X2l` | `shadow_layers(X2l)` | `0 24 48 -12` (18% / 56%) | a modal (`Dialog`, `CommandDialog`, `Sheet`, `Drawer`, `SideDrawer`) |
+| `X3l` | `shadow_layers(X3l)` | `0 32 64 -12` (14% / 52%) | a hero overlay surface |
 
 A component's set role reads the theme's name (`theme(v).shadow_float`); a product's own surface says a step:
 `Surface(lift=SurfaceLift::Step(ShadowStep::Sm))`, or `theme(v).shadow(step)`. `shadow_knob` and `SurfaceLift::Knob`
@@ -270,14 +273,14 @@ switch's knob (`shadow_switch`: blur 3, dy 1.5, black 16% in both looks), a slid
 key cap's lip (`kbd_lip`), glass (`liquid_shadow`, `liquid_lens_shadow`).
 
 A filled control also takes a faint light along its top (`Theme::sheen`: white 12%, `btn_solid_sheen`) in the default
-finish alone. The other finishes (`ShadowStep::finished`), light look:
+finish alone. The other finishes (`ShadowStep::layers_finished`, `ShadowStep::finished`):
 
-| `Finish` | `Xs` | `Sm` | `Md` | `Lg` | `Xl` | Top light |
-|---|---|---|---|---|---|---|
-| `Flat` | none | none | none | none | as `Keycap` | none |
-| `Soft` (each 2 times as wide, 1.5 as low, 1.2 as deep) | blur 1.5, dy 1.125 | blur 2, dy 1.5 | blur 8, dy 1.5 | blur 16, dy 6 | blur 36, dy 12 | none |
-| `Hard` (no blur, the ink at 90%: `finish_hard_drop`, `finish_hard_ink_share`) | dy 2 | dy 2 | dy 3 | dy 3 | dy 4 | none |
-| `Tactile` (a hard lip in the look's soft line: `lip_raised`, `lip_depth`) | dy 2 | dy 3 | as `Keycap` | as `Keycap` | as `Keycap` | none |
+| `Finish` | `Xs` | `Sm` | `Md` | `Lg` | `Xl` | `X2l` | `X3l` | Top light |
+|---|---|---|---|---|---|---|---|---|
+| `Flat` | none | none | none | none | as `Keycap` | as `Keycap` | as `Keycap` | none |
+| `Soft` | blur x2, dy x1.5, ink x1.2 on every layer | same | same | same | same | same | same | none |
+| `Hard` (no blur, the ink at 90%: `finish_hard_drop`, `finish_hard_ink_share`) | dy 2 | dy 2 | dy 3 | dy 3 | dy 4 | dy 5 | dy 6 | none |
+| `Tactile` (a hard lip in the look's soft line: `lip_raised`, `lip_depth`) | dy 2 | dy 3 | as `Keycap` | as `Keycap` | as `Keycap` | as `Keycap` | as `Keycap` | none |
 
 A `Tactile` key stands on a lip `lip_depth` (3pt) deep, a solid one's its own colour a step darker (`lip_ink`), a lined
 one's its line's, and goes `lip_press` (2pt) down into it as it is pressed, its foot staying where it stood. Its `Bold`

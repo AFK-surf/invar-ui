@@ -170,7 +170,7 @@ pub fn Thumbnail(
     Laid => parent.box(fn(b : view::View) -> Unit { draw(b, b, mobile_tokens::thumb_most_px) })
   }
   if lifted {
-    let _ = mobile_tokens::lift(v, fn(th : mobile_tokens::Theme) -> mobile_tokens::Shadow { th.shadow_float })
+    let _ = lift_layers(v, fn(th : mobile_tokens::Theme) -> Array[mobile_tokens::DropShadowLayer] { th.shadow_layers(mobile_tokens::ShadowStep::Lg) })
   }
   match on_press {
     // (a target is always named: `label` is asked for, and a blank one is the Tester's UNNAMED_PRESS)

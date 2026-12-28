@@ -27,7 +27,7 @@ fn promo_stage_test_stage(p : view::View) -> Unit {
 ///| The stage's card as drawn: its corners a card's, a shadow under it.
 fn promo_stage_test_card(t : ui::Tester) -> Option[view::Drawn] {
   for d in t.drawn() {
-    if d.radius == mobile_tokens::r_l && d.shadow.0 > 0.0 {
+    if d.radius == mobile_tokens::r_l && a_surface_test_has_shadow(d) {
       return Some(d)
     }
   }

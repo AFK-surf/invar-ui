@@ -1,0 +1,196 @@
+///| The shadow ladder of a mobile screen by name: seven steps, `Xs` to `X3l`, each a multi-layer CSS box-shadow in
+///| light and dark (`ShadowStep::layers`, the one place a lift's numbers are written), drawn as the look's finish says
+///| (`ShadowStep::layers_finished`) and read through the theme (`Theme::shadow_layers`, `Theme::shadow`). Light uses a
+///| cool slate ink (`shadow_ink_light`) at low alpha; dark keeps the same geometry in pure black at higher alpha so
+///| shadows stay visible on dark surfaces.
+///|
+///| | step | light (dx dy blur spread, alpha) | dark | the theme's name / role |
+///| |------|----------------------------------|------|-------------------------|
+///| | `Xs` | `0 1 2 0` 5% | 32% | subtle contact lift |
+///| | `Sm` | `0 1 2 0` 6%, `0 1 3 0` 10% | 36%, 48% | `shadow_raised`: a raised tile, a banner over grey |
+///| | `Md` | `0 2 4 -2` 6%, `0 4 8 -2` 10% | 36%, 48% | `shadow_knob`: a slider's knob (under every finish) |
+///| | `Lg` | `0 4 6 -2` 3%, `0 12 16 -4` 8% | 24%, 40% | `shadow_float`: round buttons, tab capsule, composer, chosen chip |
+///| | `Xl` | `0 8 8 -4` 3%, `0 20 24 -4` 8% | 24%, 40% | `shadow_overlay`: a menu, a toast, a tooltip, a lifted row |
+///| | `X2l` | `0 24 48 -12` 18% | 56% | a modal dialog or heavy floating sheet |
+///| | `X3l` | `0 32 64 -12` 14% | 52% | a top-level hero overlay |
+
+///| The cool slate pigment used by light-mode shadows (`#101828` in OKLCH), combined with per-layer alpha.
+pub let shadow_ink_light : Int64 = from_oklch(0.209913, 0.034135, 263.4360)
+
+///| One shadow cast outside a box's outline: its offset, its blur radius (CSS's: a Gaussian of half its deviation, `0` a
+///| sharp edge), how far it grows the outline (`spread`) and its colour.
+#derive(Eq)
+pub struct DropShadowLayer {
+  pub dx : Double
+  pub dy : Double
+  pub blur : Double
+  pub spread : Double
+  pub ink : Int64
+}
+
+///| A step of the shadow ladder (`Xs` … `X3l`).
+#derive(Eq)
+pub enum ShadowStep {
+  Xs
+  Sm
+  Md
+  Lg
+  Xl
+  X2l
+  X3l
+}
+
+///| Every step, the closest to the page first.
+pub let shadow_steps : Array[ShadowStep] = [
+  ShadowStep::Xs,
+  ShadowStep::Sm,
+  ShadowStep::Md,
+  ShadowStep::Lg,
+  ShadowStep::Xl,
+  ShadowStep::X2l,
+  ShadowStep::X3l,
+]
+
+///|
+pub fn ShadowStep::name(self : ShadowStep) -> String {
+  match self {
+    Xs => "Xs"
+    Sm => "Sm"
+    Md => "Md"
+    Lg => "Lg"
+    Xl => "Xl"
+    X2l => "X2l"
+    X3l => "X3l"
+  }
+}
+
+///| Its place on the ladder.
+fn ShadowStep::index(self : ShadowStep) -> Int {
+  match self {
+    Xs => 0
+    Sm => 1
+    Md => 2
+    Lg => 3
+    Xl => 4
+    X2l => 5
+    X3l => 6
+  }
+}
+
+///| The multi-layer CSS box-shadow table: the step's layers in the default finish, in `dark` or light, the lowest
+///| (broadest) layer first (`View::shadows` draws first-lowest).
+pub fn ShadowStep::layers(self : ShadowStep, dark : Bool) -> Array[DropShadowLayer] {
+  match (self, dark) {
+    (Xs, false) => [DropShadowLayer::{ dx: 0.0, dy: 1.0, blur: 2.0, spread: 0.0, ink: at_alpha(shadow_ink_light, 0.05) }]
+    (Xs, true) => [DropShadowLayer::{ dx: 0.0, dy: 1.0, blur: 2.0, spread: 0.0, ink: 0x00000052L }]
+    (Sm, false) => [
+      DropShadowLayer::{ dx: 0.0, dy: 1.0, blur: 3.0, spread: 0.0, ink: at_alpha(shadow_ink_light, 0.10) },
+      DropShadowLayer::{ dx: 0.0, dy: 1.0, blur: 2.0, spread: 0.0, ink: at_alpha(shadow_ink_light, 0.06) },
+    ]
+    (Sm, true) => [
+      DropShadowLayer::{ dx: 0.0, dy: 1.0, blur: 3.0, spread: 0.0, ink: 0x0000007AL },
+      DropShadowLayer::{ dx: 0.0, dy: 1.0, blur: 2.0, spread: 0.0, ink: 0x0000005CL },
+    ]
+    (Md, false) => [
+      DropShadowLayer::{ dx: 0.0, dy: 4.0, blur: 8.0, spread: -2.0, ink: at_alpha(shadow_ink_light, 0.10) },
+      DropShadowLayer::{ dx: 0.0, dy: 2.0, blur: 4.0, spread: -2.0, ink: at_alpha(shadow_ink_light, 0.06) },
+    ]
+    (Md, true) => [
+      DropShadowLayer::{ dx: 0.0, dy: 4.0, blur: 8.0, spread: -2.0, ink: 0x0000007AL },
+      DropShadowLayer::{ dx: 0.0, dy: 2.0, blur: 4.0, spread: -2.0, ink: 0x0000005CL },
+    ]
+    (Lg, false) => [
+      DropShadowLayer::{ dx: 0.0, dy: 12.0, blur: 16.0, spread: -4.0, ink: at_alpha(shadow_ink_light, 0.08) },
+      DropShadowLayer::{ dx: 0.0, dy: 4.0, blur: 6.0, spread: -2.0, ink: at_alpha(shadow_ink_light, 0.03) },
+    ]
+    (Lg, true) => [
+      DropShadowLayer::{ dx: 0.0, dy: 12.0, blur: 16.0, spread: -4.0, ink: 0x00000066L },
+      DropShadowLayer::{ dx: 0.0, dy: 4.0, blur: 6.0, spread: -2.0, ink: 0x0000003DL },
+    ]
+    (Xl, false) => [
+      DropShadowLayer::{ dx: 0.0, dy: 20.0, blur: 24.0, spread: -4.0, ink: at_alpha(shadow_ink_light, 0.08) },
+      DropShadowLayer::{ dx: 0.0, dy: 8.0, blur: 8.0, spread: -4.0, ink: at_alpha(shadow_ink_light, 0.03) },
+    ]
+    (Xl, true) => [
+      DropShadowLayer::{ dx: 0.0, dy: 20.0, blur: 24.0, spread: -4.0, ink: 0x00000066L },
+      DropShadowLayer::{ dx: 0.0, dy: 8.0, blur: 8.0, spread: -4.0, ink: 0x0000003DL },
+    ]
+    (X2l, false) => [DropShadowLayer::{ dx: 0.0, dy: 24.0, blur: 48.0, spread: -12.0, ink: at_alpha(shadow_ink_light, 0.18) }]
+    (X2l, true) => [DropShadowLayer::{ dx: 0.0, dy: 24.0, blur: 48.0, spread: -12.0, ink: 0x0000008FL }]
+    (X3l, false) => [DropShadowLayer::{ dx: 0.0, dy: 32.0, blur: 64.0, spread: -12.0, ink: at_alpha(shadow_ink_light, 0.14) }]
+    (X3l, true) => [DropShadowLayer::{ dx: 0.0, dy: 32.0, blur: 64.0, spread: -12.0, ink: 0x00000085L }]
+  }
+}
+
+///| The step's layers as `finish` draws them, in `dark` or light.
+pub fn ShadowStep::layers_finished(self : ShadowStep, finish : MobileFinish, dark : Bool) -> Array[DropShadowLayer] {
+  let base = self.layers(dark)
+  match finish {
+    Flat =>
+    match self {
+      Xl | X2l | X3l => base
+      _ => []
+    }
+    Soft | Tactile3D => base
+    Lifted => {
+      let out : Array[DropShadowLayer] = Array::with_capacity(base.length())
+      for l in base {
+        let a = ((l.ink & 0xFFL).to_double() * lifted_ink) / 255.0
+        out.push(DropShadowLayer::{
+          dx: l.dx,
+          dy: l.dy * lifted_reach,
+          blur: l.blur * lifted_reach,
+          spread: l.spread,
+          ink: at_alpha(l.ink, if a > 1.0 { 1.0 } else { a }),
+        })
+      }
+      out
+    }
+  }
+}
+
+///| Summary single-layer `Shadow` of `layers`: its primary (lowest) layer converted to Gaussian sigma (`blur / 2.0`), or
+///| none when empty.
+fn shadow_from_layers(layers : Array[DropShadowLayer]) -> Shadow {
+  if layers.is_empty() {
+    Shadow::{ blur: 0.0, dy: 0.0, ink: 0L }
+  } else {
+    let l = layers[0]
+    Shadow::{ blur: l.blur / 2.0, dy: l.dy, ink: l.ink }
+  }
+}
+
+///| The step's primary shadow in the default finish, in `dark` or light (sigma = half CSS blur radius).
+pub fn ShadowStep::plain(self : ShadowStep, dark : Bool) -> Shadow {
+  shadow_from_layers(self.layers(dark))
+}
+
+///| The step's primary shadow as `finish` draws it, in `dark` or light.
+pub fn ShadowStep::finished(self : ShadowStep, finish : MobileFinish, dark : Bool) -> Shadow {
+  shadow_from_layers(self.layers_finished(finish, dark))
+}
+
+///| Each step's multi-layer shadow for `finish` and `dark`.
+fn shadow_layers_of(finish : MobileFinish, dark : Bool) -> Array[Array[DropShadowLayer]] {
+  let out : Array[Array[DropShadowLayer]] = Array::with_capacity(shadow_steps.length())
+  for step in shadow_steps {
+    out.push(step.layers_finished(finish, dark))
+  }
+  out
+}
+
+///| The multi-layer shadow of `step` in this look, as its finish draws it.
+pub fn Theme::shadow_layers(self : Theme, step : ShadowStep) -> Array[DropShadowLayer] {
+  self.shadow_layers_table[step.index()]
+}
+
+///| The multi-layer shadow of a slider's knob in this look (`ShadowStep::Md` as the default finish draws it, under every
+///| finish).
+pub fn Theme::shadow_knob_layers(self : Theme) -> Array[DropShadowLayer] {
+  ShadowStep::Md.layers(self.dark)
+}
+
+///| The summary shadow of `step` in this look, as its finish draws it.
+pub fn Theme::shadow(self : Theme, step : ShadowStep) -> Shadow {
+  shadow_from_layers(self.shadow_layers(step))
+}

@@ -53,7 +53,7 @@ test "card: filled on the canvas is the well's grey, inside a well a step up (ne
     surfaces_support_check(b.ground == surface_fill_on(th, SurfaceKind::Pill, SurfaceKind::Well), "a step up the fill ladder")
     let r = card_test_ground_round(t, "Raised")
     surfaces_support_check(r.ground == th.floating, "raised: the floating fill")
-    surfaces_support_check(r.shadow == (th.shadow_raised.blur, th.shadow_raised.dy, th.shadow_raised.ink), "raised: its soft shadow")
+    surfaces_support_check(test_support_shadows_match(r, th.shadow_layers(desktop_tokens::ShadowStep::Xs)), "raised: its soft shadow")
     surfaces_support_check(r.edge.0 > 0.0, "raised: a hairline")
     // (what it holds `sp_16` in)
     let (wx, _, _, _) = match surfaces_support_words_at(t, "On the canvas") { Some(r) => r; None => abort("no title") }

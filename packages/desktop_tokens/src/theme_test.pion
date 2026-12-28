@@ -60,10 +60,10 @@ fn theme_test_golden(dark : Bool) -> Theme {
       track: 0x78788052L,
       pill_on_well: 0x3C3C3CFFL,
       knob: 0xFFFFFFFFL,
-      shadow_raised: Shadow::{ blur: 0.5, dy: 1.0, ink: 0x0000004DL },
-      shadow_float: Shadow::{ blur: 4.0, dy: 3.0, ink: 0x00000024L },
-      shadow_overlay: Shadow::{ blur: 16.0, dy: 4.0, ink: 0x00000030L },
-      shadow_knob: Shadow::{ blur: 4.0, dy: 1.0, ink: 0x00000040L },
+      shadow_raised: ShadowStep::Xs.plain(true),
+      shadow_float: ShadowStep::Lg.plain(true),
+      shadow_overlay: ShadowStep::Xl.plain(true),
+      shadow_knob: ShadowStep::Md.plain(true),
       chart,
       radius_shift: 0,
       square: false,
@@ -73,11 +73,12 @@ fn theme_test_golden(dark : Bool) -> Theme {
       body_face: ui_face,
       preset: p,
       edge_w: 0.5,
-      shadow_key: Shadow::{ blur: 1.0, dy: 1.0, ink: 0x00000066L },
+      shadow_key: ShadowStep::Sm.plain(true),
       sheen: 0xFFFFFF1FL,
       metrics: SuiteMetrics::of(MetricsProfile::Standard, Density::Standard),
       controls: controls_of(Density::Standard, 0),
       shadows: shadows_of(Finish::Keycap, true, ink),
+      shadow_layers_table: shadow_layers_of(Finish::Keycap, true, ink),
       elevation_float: Elevation::none(),
       elevation_overlay: Elevation::none(),
     }
@@ -123,10 +124,10 @@ fn theme_test_golden(dark : Bool) -> Theme {
       track: 0x78788033L,
       pill_on_well: 0xE8E8E8FFL,
       knob: 0xFFFFFFFFL,
-      shadow_raised: Shadow::{ blur: 0.75, dy: 0.75, ink: 0x0000000DL },
-      shadow_float: Shadow::{ blur: 8.0, dy: 4.0, ink: 0x00000010L },
-      shadow_overlay: Shadow::{ blur: 18.0, dy: 8.0, ink: 0x0000001AL },
-      shadow_knob: Shadow::{ blur: 4.0, dy: 1.0, ink: 0x00000026L },
+      shadow_raised: ShadowStep::Xs.plain(false),
+      shadow_float: ShadowStep::Lg.plain(false),
+      shadow_overlay: ShadowStep::Xl.plain(false),
+      shadow_knob: ShadowStep::Md.plain(false),
       chart,
       radius_shift: 0,
       square: false,
@@ -136,11 +137,12 @@ fn theme_test_golden(dark : Bool) -> Theme {
       body_face: ui_face,
       preset: p,
       edge_w: 0.5,
-      shadow_key: Shadow::{ blur: 1.0, dy: 1.0, ink: 0x00000014L },
+      shadow_key: ShadowStep::Sm.plain(false),
       sheen: 0xFFFFFF1FL,
       metrics: SuiteMetrics::of(MetricsProfile::Standard, Density::Standard),
       controls: controls_of(Density::Standard, 0),
       shadows: shadows_of(Finish::Keycap, false, ink),
+      shadow_layers_table: shadow_layers_of(Finish::Keycap, false, ink),
       elevation_float: Elevation::none(),
       elevation_overlay: Elevation::none(),
     }
@@ -217,15 +219,19 @@ test "theme: an edge draws its width and its colour; a finish its lifts, key cap
   debug_assert(flat.shadow_raised.reach() == 0.0 && flat.shadow_float.reach() == 0.0 && flat.sheen == 0L, "flat")
   debug_assert(flat.shadow_overlay == Theme::light().shadow_overlay, "a dialog keeps its lift")
   let soft = at(fn(p) { p.with_finish(Finish::Soft) })
-  debug_assert(soft.shadow_float.blur == 16.0 && soft.shadow_float.dy == 6.0 && soft.sheen == 0L, "soft")
+  debug_assert(soft.shadow_float.blur == 16.0 && soft.shadow_float.dy == 18.0 && soft.sheen == 0L, "soft")
   let hard = at(fn(p) { p.with_finish(Finish::Hard) })
   debug_assert(hard.shadow_float.blur == 0.0 && hard.shadow_float.dy == 3.0 && hard.shadow_key.dy == 2.0, "hard")
-  // (every finish's floating lift, in either look, within the room a clipping box leaves: nothing laid out to switch)
+  // (every finish's floating lift, in either look, stays within the horizontal and upward room a clipping box leaves)
   for f in finishes {
     for dark in [false, true] {
       let th = at(fn(p) { p.with_finish(f).with_dark(dark) })
-      debug_assert(th.shadow_float.reach() <= shadow_float_room, "room \{f.name()} \{dark}")
-      debug_assert(th.shadow_float.reach_up() <= shadow_float_room_up, "room up \{f.name()} \{dark}")
+      for l in th.shadow_layers(ShadowStep::Lg) {
+        let side = l.blur / 2.0 + l.spread
+        let up = l.blur / 2.0 - l.dy + l.spread
+        debug_assert(side <= shadow_float_room, "room \{f.name()} \{dark}")
+        debug_assert(up <= shadow_float_room_up, "room up \{f.name()} \{dark}")
+      }
     }
   }
   // (no edge and no lift: lifted soft, the one place a preset is corrected)

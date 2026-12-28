@@ -133,7 +133,7 @@ test "m_float: a popover, a hover card and a tip of controls in a clipping well 
     float_test_is(!page.tree.holds(clip.id(), d.id), "\{words}: its card is held by the clipping well")
     float_test_is(!page.tree.holds(clip.id(), test_support_words(t, words).id), "\{words}: its words are held by the clipping well")
     float_test_is(d.y + d.h > edge.y + edge.h + 1.0 || d.y < edge.y - 1.0, "\{words}: its card does not stand past the well")
-    float_test_is(d.shadow.0 > 0.0, "\{words}: its card has no shadow")
+    float_test_is(test_support_has_shadow(d), "\{words}: its card has no shadow")
   }
   view::transition(fn() { pop.set(true) })
   desktop_audit::walk_on(t, 40)

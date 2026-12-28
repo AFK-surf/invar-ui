@@ -23,7 +23,7 @@ fn toast_test_capsule(t : ui::Tester) -> (Double, Double, Double, Double) {
   if all.length() > 0 {
     let (x, y, w, h) = all[0].rect
     for d in t.drawn() {
-      if d.shadow.0 > 0.0 && d.x <= x && d.y <= y && d.x + d.w >= x + w && d.y + d.h >= y + h {
+      if a_surface_test_has_shadow(d) && d.x <= x && d.y <= y && d.x + d.w >= x + w && d.y + d.h >= y + h {
         return (d.x, d.y, d.w, d.h)
       }
     }
@@ -84,7 +84,7 @@ test "toast: centred under the status bar, a 48 tall capsule, glyph 20 at 16, wo
       debug_assert(d.radius >= 24.0, "a capsule: " + d.radius.to_string())
       debug_assert(d.ground == 0xFFFFFFFFL, "floating ground")
       let th = mobile_tokens::Theme::light()
-      debug_assert(d.shadow == (th.shadow_overlay.blur, th.shadow_overlay.dy, th.shadow_overlay.ink), "overlay shadow")
+      debug_assert(a_surface_test_shadows_match(d, th.shadow_layers(mobile_tokens::ShadowStep::Xl)), "overlay shadow")
     }
   }
   debug_assert(found, "the toast_test_capsule is drawn")

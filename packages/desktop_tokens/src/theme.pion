@@ -159,7 +159,9 @@ pub struct Theme {
   controls : Array[ControlMetrics]
   ///| The shadow ladder as its finish draws it, a step's shadow at its place (`Theme::shadow`).
   shadows : Array[Shadow]
-  ///| The layers a floating surface and an overlay cast over their one shadow (`Elevation`: none in the default look; a
+  ///| The multi-layer shadow ladder as its finish draws it (`Theme::shadow_layers`).
+  shadow_layers_table : Array[Array[DropShadowLayer]]
+  ///| The layers a floating surface and an overlay cast over their lift (`Elevation`: none in the default look; a
   ///| layered lift where its metrics say one, under a key cap's or a soft finish).
   pub elevation_float : Elevation
   pub elevation_overlay : Elevation

@@ -233,8 +233,7 @@ test "reorder_list: the taken row lifts over the others on a card with the overl
   let lifted = reorder_list_test_row(t, "Row 0")
   let card = th.corner(desktop_tokens::r_m)
   assert_eq(lifted.corners, Some((card, card, card, card)))
-  let (blur, _, _) = lifted.shadow
-  assert_true(blur > 0.0)
+  assert_true(test_support_has_shadow(lifted))
   assert_true(lifted.w > reorder_list_test_row(t, "Row 1").w)
   t.release(x, y + 8.0)
   desktop_audit::walk_on(t, 60)
@@ -353,8 +352,7 @@ test "reorder_list: with motion reduced the taken row is never grown: it lifts o
     let lifted = reorder_list_test_row(t, "Row 0")
     debug_assert(test_support_near(lifted.w, reorder_list_test_row(t, "Row 1").w, tol=0.01), "never grown: \{lifted.w}")
   }
-  let (blur, _, _) = reorder_list_test_row(t, "Row 0").shadow
-  assert_true(blur > 0.0)
+  assert_true(test_support_has_shadow(reorder_list_test_row(t, "Row 0")))
   t.release(x, y + 8.0)
   desktop_audit::walk_on(t, 60)
   assert_eq(test_support_idle(t), 0)

@@ -74,7 +74,7 @@ fn number_pad_test_boxes(t : ui::Tester, dark : Bool) -> Array[view::Drawn] {
   let out : Array[view::Drawn] = []
   for d in t.drawn() {
     if d.ground == mobile_tokens::number_keypad_key(th) &&
-    d.shadow.0 > 0.0 &&
+    a_surface_test_has_shadow(d) &&
     number_pad_test_near(d.radius, mobile_tokens::number_key_r) &&
     number_pad_test_near(d.h, mobile_tokens::number_key_h, tol=0.5) {
       out.push(d)
