@@ -1678,6 +1678,55 @@ test "m_row: at large type a switch or grip on the first line takes no tap from 
   }
 }
 
+test "m_row: titles, subtitles and a value below follow the row's own type scale as well as Dynamic Type" {
+  let empty = "Send alerts for every new message"
+  let plain = "Play a sound when a message arrives"
+  let detail = "Only when my screen is unlocked"
+  let value = "Everyone in my shared address book"
+  for android in [false, true] {
+    let size = signals::signal(1.0)
+    let t = m_row_test_page(w=320.0, android~, dark=android, sheet=true, fn(p) {
+      mobile_tokens::provide_type_scale(p, fn() { size.get() })
+      let _ = WellGroup(p, label=fn() { "Preferences" }, children=fn(g) {
+        let _ = NavRow(g, title=fn() { "Use dark mode" }, on_push=m_row_test_nothing)
+        let _ = NavRow(g, title=fn() { "Always use dark mode" }, on_push=m_row_test_nothing)
+        let _ = NavRow(g, title=fn() { empty }, value=fn() { "" }, on_push=m_row_test_nothing)
+        let _ = NavRow(g, title=fn() { "Sounds" }, subtitle=fn() { plain }, on_push=m_row_test_nothing)
+        let _ = NavRow(g, title=fn() { "Alerts" }, subtitle=fn() { detail }, value=fn() { value }, on_push=m_row_test_nothing)
+      })
+    })
+    for step in [(1.0, 1.0, false), (1.3, 1.0, true), (2.0, 1.0, true), (1.0, 1.0, false), (1.0, 1.3, true), (0.75, 1.3, false)] {
+      let (here, system, wraps) = step
+      size.set(here)
+      t.set_font_scale(system)
+      mobile_audit::walk_on(t, 6)
+      let say = "android=\{android} here=\{here} system=\{system}"
+      let line = mobile_tokens::scaled_line_drawn(mobile_tokens::row_title_style, here)
+      let note = mobile_tokens::scaled_line_drawn(.Footnote, here)
+      for s in [empty, plain, detail, value] {
+        let d = m_row_test_words(t, s)
+        let want = (if s == empty { line } else { note }) * (if wraps { 2.0 } else { 1.0 })
+        debug_assert(m_row_test_near(d.h, want, tol=1.0), "\{say}: \{s} is \{d.h} tall, expected \{want}")
+      }
+      let sub = m_row_test_words(t, detail)
+      debug_assert(m_row_test_words(t, value).y >= sub.y + sub.h, "\{say}: value below the subtitle")
+      debug_assert(!mobile_audit::words_cut(t, "Use dark mode"), "\{say}: the title is read whole")
+      if here == 2.0 {
+        // The test face can fit "Use dark mode" on one line. The longer title needs both on either face.
+        let title = m_row_test_words(t, "Always use dark mode")
+        debug_assert(m_row_test_near(title.h, 2.0 * line, tol=1.0), "\{say}: two lines, got \{title.h}")
+        debug_assert(!mobile_audit::words_cut(t, title.words), "\{say}: the second line is read whole")
+        let (_, y, _, h) = m_row_test_rect(t, view::Role::Button, title.words)
+        let mark = m_row_test_mark(t, y, h, x=240.0)
+        debug_assert(m_row_test_near(mark.y + mark.h / 2.0, title.y + line / 2.0, tol=0.6), "\{say}: mark on the first line")
+      }
+      mobile_audit::assert_mobile_native(t, android~, label=say)
+    }
+    mobile_audit::assert_idle_quiet(t, label="row type scale")
+    t.dispose()
+  }
+}
+
 test "m_row: long words get a second line only at larger type" {
   text_test_larger(.Footnote, fn(p, name, _sub) {
     let _ = Row(p, title=fn() { "Mail" }, subtitle=fn() { name }, on_press=fn() { () })

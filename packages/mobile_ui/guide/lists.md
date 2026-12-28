@@ -12,7 +12,9 @@
 | many kinds of things, gone to by the kind | `SectionList` |
 
 **The row** shows a name, a picture if it helps, a short description and one value. A long value moves below the description.
-The marks then line up with the title. A face stays beside the first two lines. Keep extra facts on the item's page instead of joining them with dots.
+The marks then line up with the title. A face stays beside the first two lines. When the system or app makes the type larger,
+the name, description and value below them can each use a second line.
+Keep extra facts on the item's page instead of joining them with dots.
 Put urgent or overdue items first. Name each group for what its items share.
 
 ## What the starter's list does
