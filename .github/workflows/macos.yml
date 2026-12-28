@@ -24,7 +24,7 @@ concurrency:
 
 env:
   # The same as in ci.yml.
-  PION_SHA: b50e85852ecb57100de0e6ab2409bd8c8ebbb797
+  PION_SHA: 3ba90569631f4a637e81be33d6f9ae16ec159c1c
 
 jobs:
   macos-gate:

@@ -82,7 +82,7 @@ The compiler is silent, `see` finds the first six.
 | `let all = seats.get()`, `all.push(x)`, `set(all)`; `update(fn(was) { was.sort(); was })` | the same array: nothing is told | `copy()` first, then `set` |
 | `on_press=fn() { save }` | nothing | `save`, or `fn() { save() }` |
 | `if let x = found { … }`; `match day { today => … }` | always runs; matches every day | `if found is Some(x)`; `if day == today` |
-| `"\(n)"`, `"${n}"` | shown as it stands | `"\{n}"` |
+| `"${n}"` | shown as it stands | `"\{n}"` |
 | a line that begins with `- b` | a statement of its own | the `-` at the end of the line before |
 | `let mut n = 0`, changed by a press | nothing on the page follows | a signal |
 | two rows with one key | one is lost | the thing's own id |

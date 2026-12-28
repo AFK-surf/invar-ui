@@ -1,7 +1,7 @@
 //! `name.get()` is read once, as the page is built
 //! `open.get()` is read once, as the page is built
 //! `seats.get()` is read once, as the page is built
-//! this is shown as it is written: a value in a text is `"\{name}"`
+//! this is shown as it is written: a value in a text is `"\{name}"` (meant as it stands: `"$" + "{name}"`)
 //! always true, `None` too: `if found is Some(x) {`
 //! this matches everything: a small first letter makes a new name
 //! (a line that begins with `-` is one of its own)
@@ -30,7 +30,7 @@ fn seat_row(v : view::View, seats : signals::Signal[Array[Int]]) -> Unit {
   desktop_ui::Body(v, text=fn() { "\{many} seats" })
 }
 
-///| What the compiler lets pass, each once; and `if let x = found`, "\(name)" and "${name}", said in a comment.
+///| What the compiler lets pass, each once; and `if let x = found` and "${name}", said in a comment.
 pub fn app_root(root : view::View) -> Unit {
   desktop_tokens::provide_suite(root, fn() { desktop_tokens::SuitePreset::default().with_dark(ui::system_dark()) })
   let name = signals::signal("Ada")
@@ -61,7 +61,7 @@ pub fn app_root(root : view::View) -> Unit {
     let now = name.get()
     desktop_ui::Body(v, text=fn() { "Seat of " + now })
     if open.get() { desktop_ui::Body(v, text=fn() { "The doors are open" }) }
-    desktop_ui::Body(v, text=fn() { "Row \(today)" })
+    desktop_ui::Body(v, text=fn() { "Row ${today}" })
     if let seat = found { desktop_ui::Body(v, text=fn() { "Seat found" }) }
     desktop_ui::Body(v, text=fn() { match taken.get().length() { today => "Full", _ => "Places left" } })
     seat_row(v, taken)
