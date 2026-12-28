@@ -1245,6 +1245,46 @@ test "m_row: PushCustom stands the caller's slot where PushValue's value stands,
   }
 }
 
+test "m_row: large words in a group stay clear of both edges when a value drops below its title" {
+  for w in [320.0, 390.0, 430.0] {
+    for android in [false, true] {
+      let size = signals::signal(1.0)
+      let t = m_row_test_page(w~, android~, dark=android, sheet=true, fn(p) {
+        mobile_tokens::provide_type_scale(p, fn() { size.get() })
+        let _ = WellGroup(p, label=fn() { "Preferences" }, children=fn(g) {
+          let _ = NavRow(g, title=fn() { "Message alerts" }, value=fn() { "From everyone" }, on_push=m_row_test_nothing)
+          let _ = NavRow(g, title=fn() { "语言" }, subtitle=fn() { "跟随系统" }, density=RowDensity::Compact, on_push=m_row_test_nothing)
+        })
+      })
+      for scale in [1.0, 1.3, 2.0, 1.0] {
+        size.set(scale)
+        mobile_audit::walk_on(t, 6)
+        let say = "w=\{w} android=\{android} scale=\{scale}"
+        let rules = m_row_test_rules(t)
+        debug_assert(rules.length() == 1, "one rule at \{say}")
+        for pair in [("Message alerts", "From everyone"), ("语言", "跟随系统")] {
+          let (_, y, _, h) = m_row_test_rect(t, view::Role::Button, pair.0)
+          let title = m_row_test_words(t, pair.0)
+          let last = m_row_test_words(t, pair.1)
+          if scale == 2.0 {
+            debug_assert(last.y >= title.y + title.h, "\{say}: \{pair.1} below its title")
+          } else if scale == 1.0 && pair.0 == "语言" {
+            debug_assert(m_row_test_near(h, mobile_tokens::row2_compact_h, tol=1.0), "\{say}: usual height \{h}")
+          }
+          let top = title.y - y
+          let bottom = y + h - last.y - last.h
+          let least = mobile_tokens::row_title_pad_least - 1.0
+          debug_assert(top >= least && bottom >= least, "\{say}: \{pair.0} has \{top} above and \{bottom} below")
+        }
+        mobile_audit::assert_mobile_native(t, android~, label=say)
+        let line = rules[0]
+        debug_assert(m_row_test_words(t, "From everyone").y + m_row_test_words(t, "From everyone").h <= line.y && m_row_test_words(t, "语言").y >= line.y + line.h, "clear of the rule at \{say}")
+      }
+      t.dispose()
+    }
+  }
+}
+
 test "m_row: a subtree said at 0.88 sets its rows' words smaller (held at 12), its two-line leads and ends still on their lines' middles, its sibling rows untouched" {
   for android in [false, true] {
     for scale in [1.0, 1.3] {
