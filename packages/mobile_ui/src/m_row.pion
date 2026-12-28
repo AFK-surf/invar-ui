@@ -16,9 +16,8 @@
 ///| | `NoTrail`, `Value`, `Badge`, `Handle`, `Custom` | may be pressed                 | a button                |
 ///| | `Grip`                              | must not be: its grip is the target        | (the grip says itself)  |
 ///|
-///| What leads a two-line row and what ends it stand on the middle of both lines, as an iOS cell's image and accessory do.
-///| Its words wrapped to more lines of their own, they stand on the first; but a face, as tall as two lines, stays where
-///| it is beside two: its top with the words', in line with every other face of the list.
+///| Marks beside a title and subtitle are centred on both lines. If either wraps or a value moves below them,
+///| the marks line up with the first line. An avatar keeps its place beside the first two lines.
 ///|
 ///| The row says where its words start (`text_column_ctx`), so a separator laid over it with `inset=Text` lines up with
 ///| them; in a `SeparatedGroup` it lays that line over its own top itself (a cut on a grey group, a text-inset rule on
@@ -159,9 +158,8 @@ struct MRowStand {
   density : RowDensity
   /// Whether it has a second line now (followed); `None`: it was given none.
   two : Option[() -> Bool]
-  /// Whether its words have more lines than its kind says, where they may: a one-line row with a value gone to two
-  /// (`m_row_words_valued`: its title and its value no longer side by side), a two-line row's title on two of its own.
-  /// What stands beside the words then stands on the first line, a face where it stood (`m_row_place`'s `stays`).
+  /// Whether the value moved below the words or the title and subtitle took more than two lines.
+  /// Marks then stand on the first line. A face keeps its place beside two (`m_row_place`'s `stays`).
   stack : Option[signals::Signal[Bool]]
   /// Whether its title is read whole nowhere else (`m_row_whole_ctx`).
   whole_title : Bool
@@ -186,24 +184,23 @@ fn m_row_stack_say(stand : MRowStand, now : Bool) -> Unit {
   }
 }
 
-///| Whether the column stands taller than one line each for the title, any subtitle and a value below them.
-///| One more line of either moves the marks beside the first line.
-fn m_row_words_tall(col : view::View, two : Bool, below~ : Bool = false) -> Bool {
+///| Whether the title and any subtitle take more than one line each.
+fn m_row_words_tall(col : view::View, two : Bool) -> Bool {
   match col.laid_size_told() {
     Some((_, h)) => {
       let detail = mobile_tokens::style_line_of(col, .Footnote)
-      let extra = if below { detail + mobile_tokens::row_line_gap } else { 0.0 }
-      h > m_row_lines(col, two) + extra + detail / 2.0
+      h > m_row_lines(col, two) + detail / 2.0
     }
     None => false
   }
 }
 
-///| Without a subtitle, marks follow only a value moved under the title.
+///| A value below the words always puts the marks on the first line. Only a title and subtitle without
+///| that extra line need their combined height checked for wrapping.
 fn m_row_words_watch(col : view::View, stand : MRowStand, apart : () -> Bool) -> Unit {
   if stand.stack is Some(_) {
     col.reacts(fn() {
-      if m_row_two_now(stand) { m_row_words_tall(col, true, below=apart()) } else { apart() }
+      apart() || (m_row_two_now(stand) && m_row_words_tall(col, true))
     }, fn(now) { m_row_stack_say(stand, now) })
   }
 }

@@ -1844,6 +1844,40 @@ test "valued rows share the source of their title and value with the reader and 
   debug_assert(!name.watched() && !value.watched())
 }
 
+test "m_row: a value below a subtitle moves marks to the first line and back when it fits again" {
+  let long = "Everyone in my address book"
+  for android in [false, true] {
+    let choice = signals::signal("All")
+    let t = m_row_test_page(w=320.0, android~, dark=android, fn(p) {
+      let _ = NavRow(p, title=fn() { "Alerts" }, subtitle=fn() { "When unlocked" }, value=fn() { choice.get() }, icon=invar_icons::bell(), on_push=m_row_test_nothing)
+      let _ = Row(p, title=fn() { "Mail" }, subtitle=fn() { "From Lin" }, leading=Leading::Avatar(fn() { AvatarContent::Initials("L") }), trailing=Trailing::PushValue(fn() { choice.get() }), on_press=m_row_test_nothing)
+    })
+    for name in ["All", long, "All"] {
+      choice.set(name)
+      mobile_audit::walk_on(t, 6)
+      let say = "android=\{android} value=\{name}"
+      let title = m_row_test_words(t, "Alerts")
+      let sub = m_row_test_words(t, "When unlocked")
+      let value = m_row_test_words(t, name)
+      let below = name == long
+      debug_assert((value.y >= sub.y + sub.h) == below, "\{say}: value below the subtitle")
+      let mid = if below { title.y + title.h / 2.0 } else { (title.y + sub.y + sub.h) / 2.0 }
+      let (_, y, _, h) = m_row_test_rect(t, view::Role::Button, "Alerts")
+      let mark = m_row_test_mark(t, y, h, x=240.0)
+      let lead = m_row_test_lead(t, y, h)
+      debug_assert(m_row_test_near(mark.y + mark.h / 2.0, mid, tol=0.6), "\{say}: arrow at \{mark.y + mark.h / 2.0}, expected \{mid}")
+      debug_assert(m_row_test_near(lead.y + lead.h / 2.0, mid, tol=0.6), "\{say}: bell at \{lead.y + lead.h / 2.0}, expected \{mid}")
+      let face = m_row_test_disc(t, 40.0)
+      let mail = m_row_test_words(t, "Mail")
+      let from = m_row_test_words(t, "From Lin")
+      debug_assert(m_row_test_near(face.y + face.h / 2.0, (mail.y + from.y + from.h) / 2.0, tol=0.6), "\{say}: face stays beside both lines")
+      mobile_audit::assert_mobile_native(t, android~, label=say)
+    }
+    mobile_audit::assert_idle_quiet(t, label="row value")
+    t.dispose()
+  }
+}
+
 test "m_row: a two-line row's words gone to more lines, its title, value, lead and mark stand on one line: Row, NavRow, NavRow and MenuRow at 320, 390 and 430, Dynamic Type 1.0 and 1.3" {
   let long = "Where your data is kept, who may read it and for how long"
   let mut wrapped = 0

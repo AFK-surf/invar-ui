@@ -39,7 +39,7 @@ its subject. Is nothing here for it? `guide theme` makes a part of your own. (Th
 
 | Component | For | Not for |
 |---|---|---|
-| **`Row`** | A name with a face or glyph, a second line or a value. The row grows with the words. | A setting (the rows below). |
+| **`Row`** | A name with a face or glyph, a description or a value. A value that does not fit moves below the words. | A setting (the rows below). |
 | **`NavRow`** | Ends in ›: it opens a page. | What opens a sheet or a menu. |
 | **`MenuRow`** | Ends in ⌃⌄: a menu of a few choices, the chosen one shown. | Two to four short words (`Segmented`); many (`SelectField`). |
 | **`ToggleRow`** | A switch: a setting that is on or off and holds at once. | What has to be saved; one of two names (`Segmented`). |
