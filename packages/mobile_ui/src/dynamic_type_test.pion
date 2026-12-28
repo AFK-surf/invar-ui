@@ -1,0 +1,407 @@
+///| Dynamic Type tiered role caps (`Chrome <= 1.25×`, `Overlay <= 1.6×`, `Content` uncapped through AX5 `3.12×`),
+///| field & overlay geometry adaptation, and Large Content Viewer HUD tests.
+
+import "invar_icons"
+import "mobile_audit"
+import "mobile_tokens"
+import "signals"
+import "ui"
+import "view"
+
+///|
+fn dt_test_drawn(t : ui::Tester, words : String) -> Option[view::Drawn] {
+  for d in t.drawn() {
+    if d.words == words && d.alpha > 0.01 {
+      return Some(d)
+    }
+  }
+  None
+}
+
+///|
+fn dt_test_count(t : ui::Tester, words : String) -> Int {
+  let mut n = 0
+  for d in t.drawn() {
+    if d.words == words && d.alpha > 0.01 {
+      n = n + 1
+    }
+  }
+  n
+}
+
+test "dynamic_type: three tiers across 1.0x / 1.25x / 1.6x / 3.12x pass mobile_native on iOS and Android" {
+  for android in [false, true] {
+    let platform = if android { 2 } else { 1 }
+    let seg = signals::signal(0)
+    let tab = signals::signal(0)
+    let search_f = ui::Field::new(text="Quarterly")
+    let name_f = ui::Field::new(text="Ada")
+    let t = ui::Tester::tree(w=390.0, h=844.0, platform~, fn(root : view::View) {
+      mobile_tokens::provide_theme(root, fn() { false })
+      mobile_tokens::provide_platform(root, if android { mobile_tokens::MobilePlatform::Android } else { mobile_tokens::MobilePlatform::Ios })
+      mobile_tokens::provide_safe_area(root, 59.0, 34.0)
+      let _ = root.fill().ground(view::Live::By(fn() { mobile_tokens::theme(root).canvas }))
+      let _ = NavBar(root, title=fn() { "Inbox" })
+      let _ = ScrollColumn(root, children=fn(col : view::View) {
+        let _ = col.padding(view::Live::By(fn() { (mobile_tokens::page_x, mobile_tokens::safe_top(col) + mobile_tokens::bar_h + mobile_tokens::sp_12, mobile_tokens::page_x, mobile_tokens::tab_h + mobile_tokens::foot_of(col) + mobile_tokens::sp_24) })).gap(view::Live::Is(mobile_tokens::sp_12))
+        let _ = SearchField(col, field=search_f, placeholder=fn() { "Search" })
+        let _ = Segmented(col, labels=fn() { ["All", "Unread"] }, selected=fn() { seg.get() }, on_select=fn(i) { seg.set(i) }, fill=true)
+        let _ = TextField(col, field=name_f, placeholder=fn() { "Name" })
+        let _ = Button(col, label=fn() { "Continue" }, size=ButtonSize::M, on_press=fn() { () })
+        let _ = Badge(col, kind=fn() { BadgeKind::Count("12") })
+        let _ = Label(col, text=fn() { "Body copy scales freely." }, style=mobile_tokens::TextStyle::Body, wrap=true)
+      })
+      let _ = TabBar(
+        root,
+        items=fn() {
+          [
+            TabItem::new("Home", icon=invar_icons::inbox()),
+            TabItem::new("Tasks", icon=invar_icons::check_circle()),
+          ]
+        },
+        selected=fn() { tab.get() },
+        on_select=fn(i) { tab.set(i) },
+      )
+    })
+    for scale in [1.0, 1.25, 1.6, 3.12] {
+      t.set_font_scale(scale)
+      let _ = t.frames(3)
+      guard ui::view_tree() is Some(tree) else {
+        debug_assert(false, "view_tree")
+        return
+      }
+      guard (dt_test_drawn(t, "Inbox"), dt_test_drawn(t, "Continue"), dt_test_drawn(t, "All"), dt_test_drawn(t, "Body copy scales freely.")) is (Some(nav_d), Some(btn_d), Some(seg_d), Some(body_d)) else {
+        debug_assert(false, "drawn nodes missing at \{scale}")
+        return
+      }
+      let exp_chrome = scale.min(mobile_tokens::scale_cap_chrome)
+      let exp_overlay = scale.min(mobile_tokens::scale_cap_overlay)
+      debug_assert((tree.words_scale_of(nav_d.id) - exp_chrome).abs() < 0.01, "NavBar cap at \{scale}: \{tree.words_scale_of(nav_d.id)}")
+      debug_assert((tree.words_scale_of(btn_d.id) - exp_chrome).abs() < 0.01, "Button cap at \{scale}: \{tree.words_scale_of(btn_d.id)}")
+      debug_assert((tree.words_scale_of(seg_d.id) - exp_overlay).abs() < 0.01, "Segmented cap at \{scale}: \{tree.words_scale_of(seg_d.id)}")
+      debug_assert((tree.words_scale_of(body_d.id) - scale).abs() < 0.01, "Body uncapped at \{scale}: \{tree.words_scale_of(body_d.id)}")
+      mobile_audit::assert_mobile_native(t, android~, label="dynamic_type \{scale}x android=\{android}")
+    }
+    t.dispose()
+  }
+}
+
+test "dynamic_type: TextField Filled and SearchField stay exact at 1.0x and grow without clipping at 3.12x" {
+  let f_text = ui::Field::new(text="Ada Lovelace")
+  let f_search = ui::Field::new(text="Quarterly notes")
+  let tf_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let sf_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let t = ui::Tester::tree(w=390.0, h=844.0, platform=1, fn(root : view::View) {
+    mobile_tokens::provide_theme(root, fn() { false })
+    mobile_tokens::provide_platform(root, mobile_tokens::MobilePlatform::Ios)
+    mobile_tokens::provide_safe_area(root, 59.0, 34.0)
+    let _ = root.fill().ground(view::Live::By(fn() { mobile_tokens::theme(root).canvas }))
+    let _ = root.box(fn(col : view::View) {
+      let _ = col.padding(view::Live::Is((20.0, 80.0, 20.0, 20.0))).gap(view::Live::Is(12.0))
+      tf_ref.v = Some(TextField(col, field=f_text, placeholder=fn() { "Name" }))
+      sf_ref.v = Some(SearchField(col, field=f_search, placeholder=fn() { "Search" }))
+    })
+  })
+  guard (tf_ref.v, sf_ref.v) is (Some(tf_v), Some(sf_v)) else {
+    debug_assert(false, "fields mounted")
+    return
+  }
+  t.set_font_scale(1.0)
+  let _ = t.frames(2)
+  let tf_h_1 = tf_v.rect().3
+  let sf_h_1 = sf_v.rect().3
+  debug_assert((tf_h_1 - mobile_tokens::field_h).abs() < 0.01, "TextField 1.0x height \{tf_h_1}")
+  debug_assert((sf_h_1 - mobile_tokens::search_h).abs() < 0.01, "SearchField 1.0x height \{sf_h_1}")
+  t.set_font_scale(3.12)
+  let _ = t.frames(2)
+  let tf_h_ax5 = tf_v.rect().3
+  let sf_h_ax5 = sf_v.rect().3
+  let line_16 = mobile_tokens::TextStyle::Body.line() * (ui::sp_at(mobile_tokens::scale_cap_overlay, mobile_tokens::TextStyle::Body.size()) / mobile_tokens::TextStyle::Body.size())
+  let exp_tf = mobile_tokens::field_h.max((line_16 + mobile_tokens::sp_12).ceil())
+  let exp_sf = mobile_tokens::search_h.max((line_16 + mobile_tokens::sp_12).ceil())
+  debug_assert((tf_h_ax5 - exp_tf).abs() < 0.01 && tf_h_ax5 >= line_16 + mobile_tokens::sp_12 - 0.01, "TextField AX5 height \{tf_h_ax5} vs \{exp_tf}")
+  debug_assert((sf_h_ax5 - exp_sf).abs() < 0.01 && sf_h_ax5 >= line_16 + mobile_tokens::sp_12 - 0.01, "SearchField AX5 height \{sf_h_ax5} vs \{exp_sf}")
+  mobile_audit::assert_mobile_native(t, label="fields AX5")
+  t.dispose()
+}
+
+test "dynamic_type: Popover and ContextMenu widen and scroll cleanly at 3.12x; Sheet head capped while body uncapped" {
+  let pop = PopoverHost::new()
+  let menu = MenuHost::new()
+  let sheet = SheetHost::new()
+  let t = ui::Tester::tree(w=390.0, h=844.0, platform=1, fn(root : view::View) {
+    mobile_tokens::provide_theme(root, fn() { false })
+    mobile_tokens::provide_platform(root, mobile_tokens::MobilePlatform::Ios)
+    mobile_tokens::provide_safe_area(root, 59.0, 34.0)
+    let _ = root.fill().ground(view::Live::By(fn() { mobile_tokens::theme(root).canvas }))
+    let _ = NavBar(root, title=fn() { "Demo" }, trailing=fn(tr : view::View) {
+      let _ = IconButton(tr, icon=invar_icons::info(), label=fn() { "OpenPop" }, on_press=fn() {
+        pop.show(from=tr, label=fn() { "Pop" }, content=fn(c : view::View) {
+          let _ = Label(c, text=fn() { "Popover body copy at overlay cap." }, style=mobile_tokens::TextStyle::Body, wrap=true)
+        })
+      })
+      let _ = IconButton(tr, icon=invar_icons::more_horizontal(), label=fn() { "OpenMenu" }, on_press=fn() {
+        menu.show(tr, fn() {
+          [
+            MenuItem::new("Rename item", on_press=fn() { () }),
+            MenuItem::new("Duplicate item", on_press=fn() { () }),
+            MenuItem::new("Archive item", on_press=fn() { () }),
+          ]
+        })
+      })
+    })
+    let _ = Popover(root, host=pop)
+    let _ = ContextMenu(root, host=menu)
+    let _ = Sheet(
+      root,
+      host=sheet,
+      head=fn(h : view::View) { let _ = SheetHead(h, title=fn() { "Sheet Title" }, on_close=fn() { sheet.close() }) },
+      content=fn(body : view::View) {
+        let _ = Label(body, text=fn() { "Sheet body uncapped" }, style=mobile_tokens::TextStyle::Body, wrap=true)
+      },
+    )
+  })
+  t.set_font_scale(3.12)
+  let _ = t.frames(3)
+  let pop_btn = t.all(view::Role::Button, label="OpenPop")[0].rect
+  t.tap(pop_btn.0 + pop_btn.2 / 2.0, pop_btn.1 + pop_btn.3 / 2.0)
+  mobile_audit::walk_on(t, 40)
+  guard ui::view_tree() is Some(tree) else {
+    debug_assert(false, "view_tree")
+    return
+  }
+  guard dt_test_drawn(t, "Popover body copy at overlay cap.") is Some(pop_d) else {
+    debug_assert(false, "popover drawn")
+    return
+  }
+  debug_assert((tree.words_scale_of(pop_d.id) - mobile_tokens::scale_cap_overlay).abs() < 0.01, "Popover overlay cap")
+  debug_assert(t.scroll_faults().length() == 0, "Popover scroll faults")
+  pop.close()
+  mobile_audit::walk_on(t, 40)
+
+  let menu_btn = t.all(view::Role::Button, label="OpenMenu")[0].rect
+  t.tap(menu_btn.0 + menu_btn.2 / 2.0, menu_btn.1 + menu_btn.3 / 2.0)
+  mobile_audit::walk_on(t, 40)
+  guard dt_test_drawn(t, "Rename item") is Some(menu_d) else {
+    debug_assert(false, "menu drawn")
+    return
+  }
+  debug_assert((tree.words_scale_of(menu_d.id) - mobile_tokens::scale_cap_overlay).abs() < 0.01, "Menu overlay cap")
+  debug_assert(t.scroll_faults().length() == 0, "Menu scroll faults")
+  menu.close()
+  mobile_audit::walk_on(t, 40)
+
+  sheet.open()
+  mobile_audit::walk_on(t, 40)
+  guard (dt_test_drawn(t, "Sheet Title"), dt_test_drawn(t, "Sheet body uncapped")) is (Some(sh_head), Some(sh_body)) else {
+    debug_assert(false, "sheet drawn")
+    return
+  }
+  debug_assert((tree.words_scale_of(sh_head.id) - mobile_tokens::scale_cap_chrome).abs() < 0.01, "SheetHead chrome cap")
+  debug_assert((tree.words_scale_of(sh_body.id) - 3.12).abs() < 0.01, "Sheet body uncapped")
+  t.dispose()
+}
+
+test "dynamic_type: Large Content Viewer shows at >= 1.6x touch with zero layout shift, dark subtree inheritance, TabBar slide refresh and cancel" {
+  let tab = signals::signal(0)
+  let clicks = signals::ref_new(0)
+  let page_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let t = ui::Tester::tree(w=390.0, h=844.0, platform=1, fn(root : view::View) {
+    mobile_tokens::provide_theme(root, fn() { false })
+    mobile_tokens::provide_platform(root, mobile_tokens::MobilePlatform::Ios)
+    mobile_tokens::provide_safe_area(root, 59.0, 34.0)
+    let _ = root.fill().ground(view::Live::By(fn() { mobile_tokens::theme(root).canvas }))
+    let _ = root.box(fn(page : view::View) {
+      page_ref.v = Some(page)
+      let _ = page.padding(view::Live::Is((20.0, 100.0, 20.0, 20.0))).gap(view::Live::Is(16.0))
+      let _ = page.box(fn(dark_sub : view::View) {
+        mobile_tokens::provide_look(dark_sub, fn(p) { p.with_dark(true) })
+        let _ = IconButton(dark_sub, icon=invar_icons::star(), label=fn() { "Starred" }, on_press=fn() { clicks.v = clicks.v + 1 })
+      })
+    })
+    let _ = TabBar(
+      root,
+      items=fn() {
+        [
+          TabItem::new("Inbox", icon=invar_icons::inbox()),
+          TabItem::new("Projects", icon=invar_icons::layers()),
+        ]
+      },
+      selected=fn() { tab.get() },
+      on_select=fn(i) { tab.set(i) },
+    )
+  })
+  // 1) At 1.0x, holding does NOT open Large Content Viewer.
+  t.set_font_scale(1.0)
+  let _ = t.frames(2)
+  let star = t.all(view::Role::Button, label="Starred")[0].rect
+  let (sx, sy) = (star.0 + star.2 / 2.0, star.1 + star.3 / 2.0)
+  t.press_at(sx, sy)
+  mobile_audit::walk_on(t, 45)
+  debug_assert(dt_test_count(t, "Starred") == 0, "LCV must not open at 1.0x")
+  t.release(sx, sy)
+  let _ = t.frames(2)
+
+  // 2) At 3.12x, holding IconButton in dark subtree opens LCV with zero layout shift & dark theme.
+  t.set_font_scale(3.12)
+  let _ = t.frames(2)
+  guard page_ref.v is Some(page_v) else {
+    debug_assert(false, "page mounted")
+    return
+  }
+  let before_rect = page_v.rect()
+  t.press_at(sx, sy)
+  mobile_audit::walk_on(t, 45)
+  debug_assert(dt_test_count(t, "Starred") == 1, "LCV opens at 3.12x on long press")
+  let after_rect = page_v.rect()
+  debug_assert(before_rect == after_rect, "LCV must cause zero layout shift")
+  // Verify dark theme inherited from dark_sub (primary ink in dark theme is light).
+  guard dt_test_drawn(t, "Starred") is Some(lcv_word) else {
+    debug_assert(false, "lcv word drawn")
+    return
+  }
+  debug_assert(lcv_word.ink == mobile_tokens::Theme::dark().ink, "LCV inherits dark subtree look")
+  // Slide outside cancels LCV and does not trigger click.
+  let clicks_before = clicks.v
+  t.hold_move(sx + 200.0, sy + 200.0)
+  let _ = t.frames(2)
+  debug_assert(dt_test_count(t, "Starred") == 0, "LCV hides immediately on slide off")
+  t.release(sx + 200.0, sy + 200.0)
+  let _ = t.frames(2)
+  debug_assert(clicks.v == clicks_before, "Slide off cancels click")
+
+  // 3) TabBar: hold on Tab 0, drag to Tab 1 refreshes HUD, drag outside cancels HUD and does NOT switch tab.
+  let t0 = t.all(view::Role::Tab, label="Inbox")[0].rect
+  let t1 = t.all(view::Role::Tab, label="Projects")[0].rect
+  let (x0, y0) = (t0.0 + t0.2 / 2.0, t0.1 + t0.3 / 2.0)
+  let (x1, y1) = (t1.0 + t1.2 / 2.0, t1.1 + t1.3 / 2.0)
+  t.press_at(x0, y0)
+  mobile_audit::walk_on(t, 45)
+  debug_assert(dt_test_count(t, "Inbox") == 1, "LCV opens on TabBar hold")
+  t.hold_move(x1, y1)
+  let _ = t.frames(2)
+  debug_assert(dt_test_count(t, "Projects") == 1, "LCV refreshes when sliding to Tab 1")
+  // Slide outside TabBar cancels HUD and prevents tab switch on release.
+  t.hold_move(x1, y1 - 150.0)
+  let _ = t.frames(2)
+  debug_assert(dt_test_count(t, "Projects") == 0, "LCV hides when sliding outside TabBar")
+  t.release(x1, y1 - 150.0)
+  let _ = t.frames(4)
+  debug_assert(tab.get() == 0, "Releasing outside TabBar after LCV cancel must not switch tab")
+  t.dispose()
+}
+
+///| Helper returning the actual drawn font size in points for `d` using its per-node effective scale.
+fn dt_test_drawn_px(d : view::Drawn) -> Double {
+  let scale = match ui::view_tree() {
+    Some(tree) => tree.words_scale_of(d.id)
+    None => mobile_tokens::type_scale()
+  }
+  ui::sp_at(scale, d.words_look.size)
+}
+
+///|
+test "dynamic_type: avatar initials in capped containers stay >= 12pt and >= 1.0x" {
+  let make = fn(scale : Double, body : (view::View) -> Unit) -> ui::Tester {
+    let t = ui::Tester::tree(w=390.0, h=844.0, platform=1, fn(root : view::View) {
+      mobile_tokens::provide_theme(root, fn() { false })
+      mobile_tokens::provide_platform(root, mobile_tokens::MobilePlatform::Ios)
+      mobile_tokens::provide_safe_area(root, 59.0, 34.0)
+      let _ = root.fill().ground(view::Live::By(fn() { mobile_tokens::theme(root).canvas }))
+      body(root)
+    })
+    t.set_font_scale(scale)
+    let _ = t.frames(3)
+    t
+  }
+  let base_m = {
+    let t = make(1.0, fn(p) {
+      let _ = Avatar(p, content=fn() { AvatarContent::Initials("AL") }, size=AvatarSize::M)
+    })
+    let sz = match dt_test_drawn(t, "AL") { Some(d) => dt_test_drawn_px(d); None => 0.0 }
+    t.dispose()
+    sz
+  }
+  let base_s = {
+    let t = make(1.0, fn(p) {
+      let _ = Avatar(p, content=fn() { AvatarContent::Initials("ZK") }, size=AvatarSize::S)
+    })
+    let sz = match dt_test_drawn(t, "Z") { Some(d) => dt_test_drawn_px(d); None => 0.0 }
+    t.dispose()
+    sz
+  }
+  debug_assert(base_m >= 12.0 && base_s >= 12.0, "1.0x avatar initials baseline >= 12pt")
+
+  // At 3.12x, place Avatar inside NavBar (Chrome 1.25x) and Popover (Overlay 1.6x).
+  let pop = PopoverHost::new()
+  let t = make(3.12, fn(p) {
+    let _ = NavBar(p, title=fn() { "Team" }, trailing=fn(tr) {
+      let _ = Avatar(tr, content=fn() { AvatarContent::Initials("AL") }, size=AvatarSize::M)
+      let _ = IconButton(tr, icon=invar_icons::info(), label=fn() { "Info" }, on_press=fn() {
+        pop.show(from=tr, label=fn() { "Member" }, content=fn(c) {
+          let _ = Avatar(c, content=fn() { AvatarContent::Initials("ZK") }, size=AvatarSize::S)
+        })
+      })
+    })
+    let _ = Popover(p, host=pop)
+  })
+  let info_rect = t.all(view::Role::Button, label="Info")[0].rect
+  let (ix, iy) = (info_rect.0 + info_rect.2 / 2.0, info_rect.1 + info_rect.3 / 2.0)
+  t.press_at(ix, iy)
+  t.release(ix, iy)
+  mobile_audit::walk_on(t, 40)
+  let nav_sz = match dt_test_drawn(t, "AL") { Some(d) => dt_test_drawn_px(d); None => match dt_test_drawn(t, "A") { Some(d) => dt_test_drawn_px(d); None => 0.0 } }
+  let pop_sz = match dt_test_drawn(t, "Z") { Some(d) => dt_test_drawn_px(d); None => 0.0 }
+  debug_assert(nav_sz >= 12.0 && nav_sz >= base_m - 0.5, "NavBar (1.25x) avatar initials must stay >= 12pt and >= 1.0x (got \{nav_sz}, base \{base_m})")
+  debug_assert(pop_sz >= 12.0 && pop_sz >= base_s - 0.5, "Popover (1.6x) avatar initials must stay >= 12pt and >= 1.0x (got \{pop_sz}, base \{base_s})")
+  t.dispose()
+}
+
+///|
+test "dynamic_type: sheet at 3.12x keeps head and button capped and body uncapped on short and regular screens" {
+  for h in [667.0, 844.0] {
+    let sh = SheetHost::new()
+    let t = ui::Tester::tree(w=390.0, h~, platform=1, fn(root : view::View) {
+      mobile_tokens::provide_theme(root, fn() { false })
+      mobile_tokens::provide_platform(root, mobile_tokens::MobilePlatform::Ios)
+      mobile_tokens::provide_safe_area(root, 59.0, 34.0)
+      let _ = root.fill().ground(view::Live::By(fn() { mobile_tokens::theme(root).canvas }))
+      let _ = Sheet(
+        root,
+        host=sh,
+        head=fn(hd) { let _ = SheetHead(hd, title=fn() { "Details" }, on_close=fn() { sh.close() }) },
+        foot=fn(ft) { let _ = Button(ft, label=fn() { "Done" }, on_press=fn() { sh.close() }, fill=true) },
+        content=fn(body) {
+          let _ = Label(body, text=fn() { "Sheet body copy scales freely at AX5." }, style=mobile_tokens::TextStyle::Body, wrap=true)
+        },
+      )
+    })
+    t.set_font_scale(3.12)
+    sh.open()
+    mobile_audit::walk_on(t, 40)
+    guard dt_test_drawn(t, "Details") is Some(hd_w) else {
+      debug_assert(false, "sheet head title drawn")
+      t.dispose()
+      return
+    }
+    guard dt_test_drawn(t, "Done") is Some(btn_w) else {
+      debug_assert(false, "sheet foot button drawn")
+      t.dispose()
+      return
+    }
+    guard dt_test_drawn(t, "Sheet body copy scales freely at AX5.") is Some(body_w) else {
+      debug_assert(false, "sheet body drawn")
+      t.dispose()
+      return
+    }
+    debug_assert((dt_test_drawn_px(hd_w) - ui::sp_at(1.25, 17.0)).abs() < 0.5, "SheetHead title capped at 1.25x")
+    debug_assert((dt_test_drawn_px(btn_w) - ui::sp_at(1.25, 17.0)).abs() < 0.5, "Sheet foot button capped at 1.25x")
+    debug_assert(dt_test_drawn_px(body_w) > ui::sp_at(2.5, 17.0), "Sheet body remains uncapped at 3.12x")
+    let dlg = t.all(view::Role::Dialog)[0].rect
+    let head_line = chrome_line_at(mobile_tokens::TextStyle::Headline, 1.0, mobile_tokens::scale_cap_chrome)
+    let min_h = mobile_tokens::sheet_head_pad + head_line.max(44.0) + mobile_tokens::sp_8 + mobile_tokens::btn_l.max(head_line)
+    debug_assert(dlg.3 >= min_h && dlg.3 <= h - 59.0 + 0.5, "Sheet height stays within chrome-capped minimum and safe top at h=\{h}: \{dlg.3} (min \{min_h})")
+    mobile_audit::assert_mobile_native(t, android=false, label="sheet 3.12x h=\{h}")
+    t.dispose()
+  }
+}

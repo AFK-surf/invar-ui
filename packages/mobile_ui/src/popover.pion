@@ -276,10 +276,13 @@ fn popover_most_w(room : (Double, Double, Double, Double)) -> Double {
 
 ///| The popover of `host` built in `m`, kept in its layer's room (`laid`, followed).
 fn popover_up(m : view::View, host : PopoverHost, current : () -> Bool, laid : () -> (Double, Double, Double, Double)) -> Unit {
+  mobile_tokens::provide_dynamic_type_role(m, mobile_tokens::DynamicTypeRole::Overlay)
   let wide = host.width.v
   let card_w = fn() {
+    let eff = m.words_scale()
+    let want = if eff > 1.0001 { wide * eff } else { wide }
     let most = popover_most_w(laid())
-    if most > 0.0 && most < wide { most } else { wide }
+    if most > 0.0 && most < want { most } else { want }
   }
   let body = host.body.v
   let close = popover_layer(m, signals::untracked(card_w), host.keep, current, host.from.v, fn() { host.keep.closed(host.open, host.closing) }, morph_radius=mobile_tokens::popover_r, yield_trigger=false, fn(fade : PopoverFade) {

@@ -271,7 +271,7 @@ fn date_sheet_presets_row(
   }
   let _ = parent.by_room(fn(inner : view::View, room : view::Room) -> Unit {
     let mode = inner.memo(fn() {
-      date_sheet_presets_mode(room.width(), edge_line_x(inner, mobile_tokens::sheet_x), labels(), mobile_tokens::type_scale(), hit_of(inner), v=inner)
+      date_sheet_presets_mode(room.width(), edge_line_x(inner, mobile_tokens::sheet_x), labels(), chrome_scale_of(inner), hit_of(inner), v=inner)
     })
     inner.show(fn() { mode() != 2 }, fn(box : view::View) {
       let _ = box
@@ -297,7 +297,7 @@ fn date_sheet_presets_row(
           on_press=fn() { pick(i, r) },
           pad_x=mobile_tokens::date_preset_pad_x,
           fill=true,
-          basis=fn() { if mode() == 0 { 0.0 } else { date_sheet_preset_natural((words().preset)(p), mobile_tokens::type_scale(), reach, v=box) } },
+          basis=fn() { if mode() == 0 { 0.0 } else { date_sheet_preset_natural((words().preset)(p), chrome_scale_of(box), reach, v=box) } },
         )
       }
     }, at_once=true)

@@ -1,0 +1,61 @@
+///| Dynamic Type role caps and view-aware metrics (`words_scale_max` / `provide_dynamic_type_role` /
+///| `provide_dynamic_type_tighten`).
+
+import "signals"
+import "ui"
+import "view"
+
+///|
+fn dt_near(a : Double, b : Double, tol~ : Double = 0.01) -> Bool {
+  (a - b).abs() <= tol
+}
+
+test "dynamic_type: role caps and tighten obey Chrome <= 1.25, Overlay <= 1.6, Content uncapped" {
+  debug_assert(DynamicTypeRole::Chrome.cap() == Some(scale_cap_chrome), "Chrome cap")
+  debug_assert(DynamicTypeRole::Overlay.cap() == Some(scale_cap_overlay), "Overlay cap")
+  debug_assert(DynamicTypeRole::Content.cap() == None, "Content cap")
+  let chrome_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let tightened_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let overlay_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let content_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let t = ui::Tester::tree(w=390.0, h=844.0, fn(root : view::View) {
+    let _ = root.box(fn(c : view::View) {
+      provide_dynamic_type_role(c, DynamicTypeRole::Chrome)
+      chrome_ref.v = Some(c)
+      let _ = c.box(fn(inner : view::View) {
+        // Must not relax parent's 1.25x Chrome cap back to 1.6x.
+        provide_dynamic_type_tighten(inner, scale_cap_overlay)
+        tightened_ref.v = Some(inner)
+      })
+    })
+    let _ = root.box(fn(o : view::View) {
+      provide_dynamic_type_role(o, DynamicTypeRole::Overlay)
+      overlay_ref.v = Some(o)
+    })
+    let _ = root.box(fn(body : view::View) {
+      provide_dynamic_type_role(body, DynamicTypeRole::Content)
+      content_ref.v = Some(body)
+    })
+  })
+  guard (chrome_ref.v, tightened_ref.v, overlay_ref.v, content_ref.v) is (Some(chrome), Some(tightened), Some(overlay), Some(content)) else {
+    debug_assert(false, "views mounted")
+    t.dispose()
+    return
+  }
+  for scale in [1.0, 1.25, 1.6, 3.12] {
+    t.set_font_scale(scale)
+    let _ = t.frames(2)
+    let exp_c = scale.min(scale_cap_chrome)
+    let exp_o = scale.min(scale_cap_overlay)
+    debug_assert(dt_near(type_scale_of(chrome), exp_c), "chrome type_scale_of")
+    debug_assert(dt_near(type_scale_of(tightened), exp_c), "tightened type_scale_of")
+    debug_assert(dt_near(type_scale_of(overlay), exp_o), "overlay type_scale_of")
+    debug_assert(dt_near(type_scale_of(content), scale), "content type_scale_of")
+    debug_assert(dt_near(style_size_of(chrome, TextStyle::Body), ui::sp_at(exp_c, TextStyle::Body.size())), "chrome style_size_of")
+    debug_assert(dt_near(style_size_of(overlay, TextStyle::Body), ui::sp_at(exp_o, TextStyle::Body.size())), "overlay style_size_of")
+    debug_assert(dt_near(style_size_of(content, TextStyle::Body), ui::sp_at(scale, TextStyle::Body.size())), "content style_size_of")
+    debug_assert(dt_near(style_line_of(chrome, TextStyle::Body), TextStyle::Body.line() * (ui::sp_at(exp_c, TextStyle::Body.size()) / TextStyle::Body.size())), "chrome style_line_of")
+    debug_assert(dt_near(scaled_font_size_of(chrome, TextStyle::Body), TextStyle::Body.size()), "chrome scaled_font_size_of")
+  }
+  t.dispose()
+}

@@ -11,9 +11,9 @@ import "signals"
 import "ui"
 import "view"
 
-///| How wide Cancel's button is: its words (in `s`, the field's), never less than a finger's reach.
+///| How wide Cancel's button is: its words (in `s`, the field's, capped to `Chrome`), never less than a finger's reach.
 fn cancel_width(v : view::View, label : String, hit : Double, s : mobile_tokens::TextStyle) -> Double {
-  let w = words_width(v, label, s, weight=s.weight()).ceil()
+  let w = words_width(v, label, s, weight=s.weight(), size=chrome_size_of(v, s)).ceil()
   if w > hit { w } else { hit }
 }
 
@@ -39,6 +39,7 @@ fn search_cancel(
     }
     cancel()
   }, feel=PressFeel::None, children=fn(b : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_role(b, mobile_tokens::DynamicTypeRole::Chrome)
     let _ = b.center()
     let lbl = Label(b, text=label, style~, ink=Ink::Accent, trim=true)
     pressable_sink_of(lbl, by=b)
@@ -92,7 +93,11 @@ pub fn SearchField(
     (mobile_tokens::search_h, mobile_tokens::search_pad_x, mobile_tokens::search_icon, mobile_tokens::search_icon_gap, mobile_tokens::TextStyle::Body)
   }
   parent.box(fn(s : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_tighten(s, mobile_tokens::scale_cap_overlay)
     let hit = hit_of(s)
+    let tall = fn() -> Double {
+      h.max((mobile_tokens::style_line_of(s, words) + mobile_tokens::sp_12).ceil())
+    }
     let off = pressable_off_in(s, disabled)
     let cancel = fn() -> Unit {
       field.set("")
@@ -129,20 +134,22 @@ pub fn SearchField(
     let _ = s
     .row(view::Live::Is(true))
     .shrink(view::Live::Is(0.0))
-    .height(view::Live::Is(Some(hit)))
+    .height(view::Live::By(fn() { Some(if floating { hit + (tall() - h).max(0.0) } else { hit.max(tall()) }) }))
     .lines_up(view::Live::Is(Some(view::Along::Middle)))
     .group_alpha(view::Live::By(fn() { if disabled() { mobile_tokens::press_off_alpha } else { 1.0 } }))
     if compact {
       // (its reach a finger's, past the field above and below: it takes only the field's height)
-      let y = -((hit - h).max(0.0) / 2.0)
-      let _ = s.margin(view::Live::Is((0.0, y, 0.0, y)))
+      let _ = s.margin(view::Live::By(fn() {
+        let y = -((hit - tall()).max(0.0) / 2.0)
+        (0.0, y, 0.0, y)
+      }))
     }
     // (the capsule)
     let _ = s.box(fn(c : view::View) -> Unit {
       // (floating at a foot it is the composer's 48 capsule, as the reference measures; in a page, 44; compact, 36)
       let _ = gives_way(c)
       .row(view::Live::Is(true))
-      .height(view::Live::Is(Some(h)))
+      .height(view::Live::By(fn() { Some(tall()) }))
       .padding(view::Live::Is((pad_x, 0.0, 0.0, 0.0)))
       .lines_up(view::Live::Is(Some(view::Along::Middle)))
       // (a surface, so the clear disc's cross is cut in its fill)
@@ -153,13 +160,13 @@ pub fn SearchField(
       }
       // (floating, a capsule as the composer is; in a page, a field's corners)
       let r = if floating { mobile_tokens::r_capsule(h) } else { mobile_tokens::field_r }
-      let _ = surface(c, if floating { SurfaceKind::Floating } else { SurfaceKind::Well }, radius=if floating { SurfaceRadius::Half(h) } else { SurfaceRadius::R(r) }, drawn_by=drawn, liquid?=if floating { Some(LiquidLook::sheet()) } else { None })
+      let _ = surface(c, if floating { SurfaceKind::Floating } else { SurfaceKind::Well }, radius=if floating { SurfaceRadius::Half(h) } else { SurfaceRadius::R(r) }, radius_by?=if floating { Some(fn() { tall() / 2.0 }) } else { None }, drawn_by=drawn, liquid?=if floating { Some(LiquidLook::sheet()) } else { None })
       m_field_ground(c, field, disabled)
       let _ = Glyph(c, name=invar_icons::search(), size=icon, ink=if floating { Ink::Primary } else { Ink::Secondary })
       let _ = c.box(fn(slot : view::View) -> Unit {
         let body = words
         let _ = gives_way(slot)
-        .height(view::Live::Is(Some(h)))
+        .height(view::Live::By(fn() { Some(tall()) }))
         .margin(view::Live::Is((icon_gap, 0.0, 0.0, 0.0)))
         .lines_up(view::Live::Is(Some(view::Along::Middle)))
         .center()
@@ -209,7 +216,7 @@ pub fn SearchField(
       .group_alpha(view::Live::By(fn() { fade.shown(x) }))
       let _ = mobile_tokens::moved_by_way(x, slide, fn(_w : Double, _h : Double, t : Double) -> (Double, Double) { (signals::untracked(room) * (1.0 - slide.value_at(t)), 0.0) })
       let b = search_cancel(x, field, fn() { words_here(x).common.cancel }, cancel, disabled, style=words)
-      let _ = b.width(view::Live::By(fn() { Some(room() - mobile_tokens::search_cancel_gap) })).height(view::Live::Is(Some(hit)))
+      let _ = b.width(view::Live::By(fn() { Some(room() - mobile_tokens::search_cancel_gap) })).height(view::Live::By(fn() { Some(if floating { hit + (tall() - h).max(0.0) } else { hit.max(tall()) }) }))
     }, at_once=true)
   })
 }

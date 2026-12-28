@@ -16,7 +16,7 @@ import "view"
 ///| How tall a mini bar stands in `v` (followed): the tab bar's height, or its two lines and the room round them where words
 ///| are set larger.
 fn mini_bar_tall(v : view::View) -> Double {
-  let lines = mobile_tokens::style_line_of(v, mobile_tokens::TextStyle::Subheadline) + mobile_tokens::style_line_of(v, mobile_tokens::TextStyle::Caption1)
+  let lines = chrome_line_of(v, mobile_tokens::TextStyle::Subheadline) + chrome_line_of(v, mobile_tokens::TextStyle::Caption1)
   let tall = lines + 2.0 * mobile_tokens::mini_bar_y
   if tall > mobile_tokens::mini_bar_h { tall } else { mobile_tokens::mini_bar_h }
 }
@@ -53,6 +53,7 @@ fn mini_bar_place(
         (side, 0.0, side, under())
       }))
       let _ = lane.box(fn(bar : view::View) -> Unit {
+        mobile_tokens::provide_dynamic_type_role(bar, mobile_tokens::DynamicTypeRole::Chrome)
         let _ = bar
         .height(view::Live::By(fn() { Some(mini_bar_tall(bar)) }))
         .group_alpha(view::Live::By(fn() { way.shown(bar) * (match sunk { Some(s) => 1.0 - s.shown(bar); None => 1.0 }) }))
@@ -89,6 +90,7 @@ pub fn MiniBar(
     }
   }
   Surface(parent, kind=SurfaceKind::Floating, radius=SurfaceRadius::Capsule, children=fn(card : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_role(card, mobile_tokens::DynamicTypeRole::Chrome)
     let _ = card.height(view::Live::By(fn() { Some(mini_bar_tall(card)) })).shrink(view::Live::Is(0.0))
     let _ = Pressable(card, label=said, on_press~, feel=PressFeel::RowWash, capsule=true, holds=true, children=fn(row : view::View) -> Unit {
       let _ = row

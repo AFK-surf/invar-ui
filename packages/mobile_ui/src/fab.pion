@@ -212,6 +212,7 @@ pub fn FAB(
   let close = fn() { dial.close() }
   let off = pressable_off_in(parent, disabled)
   parent.box(fn(layer : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_role(layer, mobile_tokens::DynamicTypeRole::Chrome)
     mobile_tokens::provide_cover(layer)
     // (its disc stays, now what closes it: the focus on it too)
     let _ = base_overlay_up(layer.over(view::Live::Is(true)).points(view::Live::Is(false)), open, focus=OverlayFocus::Keeps, on_dismiss=close)

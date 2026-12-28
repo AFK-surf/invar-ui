@@ -521,6 +521,7 @@ fn dialog_present(
     })
   }
   let _ = s.box(fn(col : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_role(col, mobile_tokens::DynamicTypeRole::Overlay)
     // (as wide as its layer's room, its sides alike off the room's (`dialog_side_in`): never a width centred by the
     // column's middle line-up, which rounds an odd room to one side's point)
     let _ = col

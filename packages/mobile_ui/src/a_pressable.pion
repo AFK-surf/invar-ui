@@ -963,6 +963,7 @@ fn pressable_hold_enabled(v : view::View) -> Bool {
 ///| is called, is then one stop called that, `f` told by Return, Space and a screen reader's press; else a screen reader
 ///| finds a button beside its stop ("Show actions" and the name), the keys have the menu key.
 pub fn pressable_hold(v : view::View, f : (view::View) -> Unit, label? : () -> String) -> Unit {
+  lcv_suppress(v)
   // (off with the keys on it, it still takes a finger: told of none)
   let f = fn(v : view::View) -> Unit {
     if pressable_hold_enabled(v) { f(v) }

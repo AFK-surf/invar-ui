@@ -180,7 +180,7 @@ fn action_strip_item(strip : view::View, a : () -> StripAction, lead : Bool, sta
         let _ = b
         .lines_up(view::Live::Is(Some(view::Along::Middle)))
         .gap(view::Live::Is(mobile_tokens::action_glyph_gap))
-        .min_height(view::Live::By(fn() { Some(mobile_tokens::action_tile_h(1, mobile_tokens::type_scale())) }))
+        .min_height(view::Live::By(fn() { Some(mobile_tokens::action_tile_h(1, b.words_scale())) }))
         .padding(view::Live::Is((mobile_tokens::action_pad_x, mobile_tokens::action_pad_y, mobile_tokens::action_pad_x, mobile_tokens::action_pad_y)))
         action_strip_glyph(b, icon, ink, fn() { 0.0 })
         let words = Label(b, text=fn() { a().label }, style=mobile_tokens::action_words, weight=mobile_tokens::action_words_weight, ink~, lines=Lines::Max(mobile_tokens::action_lines_most), centered=true)
@@ -236,6 +236,7 @@ pub fn ActionStrip(
     }
   }
   let held = parent.by_room(fn(inner : view::View, room : view::Room) -> Unit {
+    mobile_tokens::provide_dynamic_type_role(inner, mobile_tokens::DynamicTypeRole::Overlay)
     said_group(inner, label)
     // (the layout, measured once a width, a type size and what its tiles say)
     let layout = inner.memo(fn() -> StripLayout {
@@ -243,7 +244,7 @@ pub fn ActionStrip(
       for a in all() {
         labels.push(a.0.label)
       }
-      action_strip_layout_in(labels, room.width(), mobile_tokens::type_scale(), Some(inner))
+      action_strip_layout_in(labels, room.width(), inner.words_scale(), Some(inner))
     })
     let tiles = fn(v : view::View, stacked : Bool) {
       follow(v, all, fn(i : Int, a : (StripAction, Bool)) -> String { "\{i} \{a.0.icon.name}" }, same=fn(a, b) { physical_equal(a.0, b.0) && a.1 == b.1 }, fn(slot, tile, at) {

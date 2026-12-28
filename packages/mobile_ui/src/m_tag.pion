@@ -44,6 +44,7 @@ let tag_mark_side : Double = mobile_tokens::capsule_sides(mobile_tokens::tag_pad
 ///| `c` made a tag's capsule: the pill grey (a step darker on a grey group: `pill_on_well`), `24pt`, round, what it
 ///| begins with `lead` in. It gives way in a row: its words are cut before it pushes anything.
 fn tag_capsule(c : view::View, lead : Double) -> Unit {
+  mobile_tokens::provide_dynamic_type_role(c, mobile_tokens::DynamicTypeRole::Chrome)
   let _ = surface(c, SurfaceKind::Pill, radius=SurfaceRadius::Capsule)
   let _ = c
   .row(view::Live::Is(true))

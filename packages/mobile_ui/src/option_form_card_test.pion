@@ -190,7 +190,7 @@ test "option_form_card: at 320 and Dynamic Type 1.3 its title is whole, on two l
   t.dispose()
 }
 
-test "option_form_card: at 320 and Dynamic Type 1.6 its two answers stand one under another, each whole and as wide as the card, as a dialog's do; Add still off while empty; back at the type's own size, side by side" {
+test "option_form_card: at 320 and Dynamic Type 1.6 its two capped Chrome answers fit whole side by side; Add still off while empty; back at 1.0x, side by side" {
   let host = OptionFormHost::new()
   let log : Array[(String, Int64)] = []
   let t = option_form_card_test_phone(host, w=320.0)
@@ -198,10 +198,9 @@ test "option_form_card: at 320 and Dynamic Type 1.6 its two answers stand one un
   option_form_card_test_open(t, host, log)
   let cancel = t.get(view::Role::Button, label="Cancel").rect
   let add = t.get(view::Role::Button, label="Add").rect
-  let inside = dialog_inside(320.0)
-  debug_assert(dialog_test_near(cancel.2, inside) && dialog_test_near(add.2, inside), "each as wide as the card: \{cancel.2} \{add.2} of \{inside}")
-  debug_assert(dialog_test_near(add.1, cancel.1 + cancel.3 + mobile_tokens::dialog_answer_gap), "Add under Cancel: \{cancel.1} \{add.1}")
+  debug_assert(dialog_test_near(cancel.1, add.1) && dialog_test_near(cancel.2, add.2), "capped Chrome answers fit side by side: \{cancel.2} \{add.2}")
   debug_assert(cancel.2 >= button_room(ButtonSize::L, ["Cancel"], glyph=false), "its words whole")
+  debug_assert(!mobile_audit::words_cut(t, "Cancel") && !mobile_audit::words_cut(t, "Add"), "neither answer cut")
   debug_assert(t.get(view::Role::Button, label="Add").disabled, "Add takes no press while empty")
   mobile_audit::assert_mobile_native(t, label="option form 320 large type")
   t.set_font_scale(1.0)

@@ -1,5 +1,9 @@
 ///| The two steps between the eight (`between_text_styles`) and a `Label`'s own tight leading.
 
+import "signals"
+import "ui"
+import "view"
+
 test "type: Subheadline 15/20 and Title22 22/28 stand between the eight, each at its own tracking" {
   assert_eq((TextStyle::Subheadline.size(), TextStyle::Subheadline.line(), TextStyle::Subheadline.tracking()), (15.0, 20.0, -0.012))
   assert_eq((TextStyle::Title22.size(), TextStyle::Title22.line(), TextStyle::Title22.tracking()), (22.0, 28.0, -0.023))
@@ -91,4 +95,38 @@ test "type: a title and centred words are broken into even lines, running words 
     assert_true(balances(s, centered=true))
   }
   assert_true(!balances(TextStyle::Body, centered=false) && balances(TextStyle::Headline, centered=false))
+}
+
+test "type: view-aware metrics honor View::words_scale_max without changing 1.0x" {
+  let capped_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let free_ref : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let t = ui::Tester::tree(w=640.0, h=480.0, fn(root : view::View) {
+    let _ = root.box(fn(c : view::View) {
+      let _ = c.words_scale_max(view::Live::Is(Some(1.25)))
+      capped_ref.v = Some(c)
+    })
+    let _ = root.box(fn(f : view::View) {
+      free_ref.v = Some(f)
+    })
+  })
+  guard (capped_ref.v, free_ref.v) is (Some(capped), Some(free)) else {
+    assert_true(false)
+    t.dispose()
+    return
+  }
+  t.set_font_scale(1.0)
+  let _ = t.frames(2)
+  assert_true((style_size_of(capped, TextStyle::Body) - TextStyle::Body.size()).abs() < 0.01)
+  assert_true((style_line_of(capped, TextStyle::Body) - TextStyle::Body.line()).abs() < 0.01)
+  assert_true((field_line_of(capped, TextStyle::Body) - TextStyle::Body.line()).abs() < 0.01)
+  t.set_font_scale(2.0)
+  let _ = t.frames(2)
+  assert_true((type_scale_of(capped) - 1.25).abs() < 0.01)
+  assert_true((type_scale_of(free) - 2.0).abs() < 0.01)
+  assert_true((style_size_of(capped, TextStyle::Body) - ui::sp_at(1.25, TextStyle::Body.size())).abs() < 0.01)
+  assert_true((style_line_of(capped, TextStyle::Body) - TextStyle::Body.line() * 1.25).abs() < 0.01)
+  assert_true((style_line_of_for(capped, TextStyle::Micro10, TextRole::Badge) - TextStyle::Micro10.line() * 1.25).abs() < 0.01)
+  assert_true((running_line_of(capped, TextStyle::Body) - TextStyle::Body.line() * 1.25).abs() < 0.01)
+  assert_true((field_line_of(capped, TextStyle::Body) - type_told(TextStyle::Body.line() * 1.25, 1.25, size=TextStyle::Body.size())).abs() < 0.01)
+  t.dispose()
 }

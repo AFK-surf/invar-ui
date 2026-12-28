@@ -433,10 +433,10 @@ pub fn type_scale_here(v : view::View) -> Double {
   if k > 0.0 { k } else { 1.0 }
 }
 
-///| The scale `v`'s words are drawn at now (tracked): Dynamic Type times its subtree's (`type_scale_here`); with no
-///| `provide_type_scale` above it, exactly `type_scale()`.
+///| The scale `v`'s words are drawn at now (tracked): `v`'s effective Dynamic Type scale (`View::words_scale`, honoring
+///| any `words_scale_max` ceiling) times its subtree's (`type_scale_here`).
 pub fn type_scale_of(v : view::View) -> Double {
-  type_scale() * type_scale_here(v)
+  v.words_scale() * type_scale_here(v)
 }
 
 ///| `style`'s size in a subtree set at `scale` (Dynamic Type aside), never under `t_min`: at `1`, its own size exactly.
@@ -463,9 +463,9 @@ pub fn scaled_line_height_for(style : TextStyle, role : TextRole, scale : Double
 }
 
 ///| The line box `style`'s words of `role` take in `v` now (tracked; as `scaled_line_drawn` says, its size held at
-///| `t_min_for(role)`): a tag's, a badge's height grown with Dynamic Type.
+///| `t_min_for(role)`): a tag's, a badge's height grown with `v`'s effective Dynamic Type scale.
 pub fn style_line_of_for(v : view::View, style : TextStyle, role : TextRole) -> Double {
-  scaled_line_height_for(style, role, type_scale_here(v)) * type_scale()
+  scaled_line_height_for(style, role, type_scale_here(v)) * v.words_scale()
 }
 
 ///| `style`'s line box in a subtree set at `scale` (Dynamic Type aside): grown or shrunk as its size is
@@ -493,23 +493,22 @@ pub fn type_told(px : Double, scale : Double, size? : Double) -> Double {
   }
 }
 
-///| The size `style`'s words are drawn at in `v` now (tracked): its size in `v`'s subtree under Dynamic Type, larger words
-///| grown less, as the host draws it (`ui::sp_at`).
+///| The size `style`'s words are drawn at in `v` now (tracked): its size in `v`'s subtree under `v`'s effective Dynamic
+///| Type scale (`View::words_scale`), larger words grown less, as the host draws it (`ui::sp_at`).
 pub fn style_size_of(v : view::View, style : TextStyle) -> Double {
-  ui::sp_at(type_scale(), scaled_font_size(style, type_scale_here(v)))
+  ui::sp_at(v.words_scale(), scaled_font_size(style, type_scale_here(v)))
 }
 
-///| The line box `style`'s words take in `v` now (tracked; `scaled_line_drawn` at `v`'s subtree's scale): with no
-///| `provide_type_scale` above `v`, exactly `style.line() * type_scale()`.
+///| The line box `style`'s words take in `v` now (tracked; at `v`'s effective Dynamic Type scale and subtree scale).
 pub fn style_line_of(v : view::View, style : TextStyle) -> Double {
-  scaled_line_drawn(style, type_scale_here(v))
+  scaled_line_height(style, type_scale_here(v)) * v.words_scale()
 }
 
 ///| The line box one line of `style`'s running words (a `Label`'s that wraps) takes in `v` now (tracked): as far from the
 ///| next as the suite's leading sets it (`SuitePreset::leading`), `style_line_of` where that is `Standard`.
 pub fn running_line_of(v : view::View, style : TextStyle) -> Double {
   let here = type_scale_here(v)
-  theme(v).preset.leading.line_of(scaled_line_height(style, here), scaled_font_size(style, here)) * type_scale()
+  theme(v).preset.leading.line_of(scaled_line_height(style, here), scaled_font_size(style, here)) * v.words_scale()
 }
 
 ///| The size a text field in `v` is told (`ui::field`'s `size_by`) so its words are drawn as large as a `Label` of `style`
@@ -522,7 +521,7 @@ pub fn field_size_of(v : view::View, style : TextStyle) -> Double {
 ///| The line box a text field in `v` is told (`ui::field`'s `line_by`) so its lines are as tall as a `Label`'s of `style`
 ///| beside it (`style_line_of`, `type_told`).
 pub fn field_line_of(v : view::View, style : TextStyle) -> Double {
-  type_told(style_line_of(v, style), type_scale(), size=field_size_of(v, style))
+  type_told(style_line_of(v, style), v.words_scale(), size=field_size_of(v, style))
 }
 
 ///| How heavy a text field in `v` sets its words (`ui::field`'s `weight_by`): the suite's running words' weight, as a

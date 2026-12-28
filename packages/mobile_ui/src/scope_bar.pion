@@ -50,6 +50,7 @@ pub fn ScopeBar(
     }
   })
   parent.box(fn(bar : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_role(bar, mobile_tokens::DynamicTypeRole::Chrome)
     bar_of.v = Some(bar)
     // (its room, and with it all else in its column: what stands over it too, a field in a column centred or held at a
     // foot)

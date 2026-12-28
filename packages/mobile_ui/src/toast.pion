@@ -235,6 +235,7 @@ fn toast_mark_of(kind : ToastKind) -> (MarkKind, Ink) {
 ///| words `12pt` in from the target's ends, sinking under the finger.
 fn toast_action(parent : view::View, host : ToastHost, label : () -> String, act : () -> Unit, live : Bool) -> Unit {
   let _ = parent.box(fn(b : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_role(b, mobile_tokens::DynamicTypeRole::Chrome)
     let hit = hit_of(b)
     let _ = pressable(b, label=label, feel=PressFeel::None, capsule=true, on_press=fn() {
       if live {
@@ -407,7 +408,9 @@ pub fn ToastOverlay(
     let refresh = fn() { frame.set(signals::untracked(fn() { toast_frame(round) })) }
     toast_follows(over, round, refresh)
     over.reacts(fn() { host.gen.get() }, fn(_g) { refresh() }, at_start=false)
-    let layer = over.box(fn(_v : view::View) -> Unit { () })
+    let layer = over.box(fn(v : view::View) -> Unit {
+      mobile_tokens::provide_dynamic_type_role(v, mobile_tokens::DynamicTypeRole::Overlay)
+    })
     let _ = layer
     .points(view::Live::Is(false))
     .grow(view::Live::By(fn() { if frame.get() is None { 1.0 } else { 0.0 } }))

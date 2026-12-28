@@ -270,6 +270,7 @@ pub fn TabBar(
     tabbar_lens_shape(pw, ph, w, h)
   }
   parent.box(fn(lane : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_role(lane, mobile_tokens::DynamicTypeRole::Chrome)
     mobile_tokens::provide_cover(lane)
     let _ = lane
     .over(view::Live::Is(true))
@@ -508,6 +509,30 @@ pub fn TabBar(
             dragging.v = false
             hold_lift()
           }
+          let lcv_timer : signals::Ref[() -> Unit] = signals::ref_new(fn() { () })
+          let lcv_clear = fn() {
+            (lcv_timer.v)()
+            lcv_timer.v = fn() { () }
+          }
+          let lcv_drag_shown = signals::ref_new(false)
+          let lcv_drag_outside = signals::ref_new(false)
+          let lcv_show_idx = fn(idx : Int) {
+            let list = signals::untracked(items)
+            if idx >= 0 && idx < list.length() {
+              lcv_show(row, list[idx].label, Some(list[idx].icon), from=row, haptic=false)
+            }
+          }
+          let lcv_start_timer = fn(t_at : Double) -> Unit {
+            lcv_clear()
+            lcv_timer.v = row.at_moment(t_at + ui::long_press_ms, fn() {
+              lcv_timer.v = fn() { () }
+              if dragging.v && !lcv_drag_outside.v && lcv_active_now() {
+                lcv_drag_shown.v = true
+                let cur = slide.at.value_at(row.cause_at())
+                lcv_show_idx(tabbar_clamp((cur + 0.5).floor(), 0.0, last()).to_int())
+              }
+            })
+          }
           let _ = row
           .claims(fn(dx : Double, dy : Double) -> Bool { dx.abs() > mobile_tokens::tabbar_slop && dx.abs() > dy.abs() }, from=fn(x : Double, _y : Double) -> Bool {
             let pos = slide.at.value_at(row.cause_at())
@@ -535,9 +560,16 @@ pub fn TabBar(
                 held.v = (d.wx, pos, tab_w())
                 dragging.v = true
                 hold_lift()
+                lcv_clear()
+                lcv_drag_shown.v = false
+                lcv_drag_outside.v = false
+                if lcv_active_now() {
+                  lcv_start_timer(at)
+                }
               }
               view::DragIs::Moved => {
-                slide.hold(tabbar_band(held.v.1 + (d.wx - held.v.0) / big() / held.v.2, last(), held.v.2))
+                let pos = tabbar_band(held.v.1 + (d.wx - held.v.0) / big() / held.v.2, last(), held.v.2)
+                slide.hold(pos)
                 if !signals::untracked(ui::reduced_motion) {
                   // (the finger's speed, tabs a second, smoothed with the last: stretches the pill, easing off as it stops)
                   let at = row.cause_at()
@@ -545,29 +577,63 @@ pub fn TabBar(
                   jelly.put((jelly.value_at(at).abs() + now) / 2.0)
                   mobile_tokens::go_way(jelly, row, 0.0, mobile_tokens::m_tabbar_jelly, reach=jelly_reach(), tint=0.0)
                 }
+                if lcv_active_now() {
+                  let (rx, ry, rw, rh) = row.rect()
+                  let inside = d.wx >= rx && d.wx <= rx + rw && d.wy >= ry && d.wy <= ry + rh
+                  if !inside {
+                    lcv_drag_outside.v = true
+                    lcv_clear()
+                    lcv_hide(row)
+                  } else {
+                    let was_outside = lcv_drag_outside.v
+                    lcv_drag_outside.v = false
+                    if lcv_drag_shown.v || lcv_is_shown(row) {
+                      lcv_drag_shown.v = true
+                      lcv_show_idx(tabbar_clamp((pos + 0.5).floor(), 0.0, last()).to_int())
+                    } else if was_outside && dragging.v {
+                      lcv_start_timer(row.cause_at())
+                    }
+                  }
+                }
               }
               view::DragIs::Up => {
-                let pos = tabbar_band(held.v.1 + (d.wx - held.v.0) / big() / held.v.2, last(), held.v.2)
-                // (the finger's speed, points a ms, in tabs a second; the tab nearest where it would carry the pill)
-                let speed = d.vx() * 1000.0 / big() / held.v.2
-                let to = chips_landing(pos, speed, last())
-                fly(to, Some(speed))
-                let_go()
-                choose(to.to_int())
-                // (a choice the app turned down: the pill on its way back to the tab on screen from where it is drawn,
-                // so pill and filled glyph never part)
-                let on = signals::untracked(selected).to_double()
-                if on != to {
-                  fly(on, None)
+                lcv_clear()
+                let cancelled = lcv_drag_shown.v && lcv_drag_outside.v
+                lcv_drag_shown.v = false
+                lcv_drag_outside.v = false
+                lcv_hide(row)
+                if cancelled {
+                  fly(signals::untracked(selected).to_double(), None)
+                  let_go()
+                } else {
+                  let pos = tabbar_band(held.v.1 + (d.wx - held.v.0) / big() / held.v.2, last(), held.v.2)
+                  // (the finger's speed, points a ms, in tabs a second; the tab nearest where it would carry the pill)
+                  let speed = d.vx() * 1000.0 / big() / held.v.2
+                  let to = chips_landing(pos, speed, last())
+                  fly(to, Some(speed))
+                  let_go()
+                  choose(to.to_int())
+                  // (a choice the app turned down: the pill on its way back to the tab on screen from where it is drawn,
+                  // so pill and filled glyph never part)
+                  let on = signals::untracked(selected).to_double()
+                  if on != to {
+                    fly(on, None)
+                  }
                 }
               }
               view::DragIs::Off => {
+                lcv_clear()
+                lcv_drag_shown.v = false
+                lcv_drag_outside.v = false
+                lcv_hide(row)
                 fly(signals::untracked(selected).to_double(), None)
                 let_go()
               }
             }
           })
           let _ = row.owns(fn() {
+            lcv_clear()
+            lcv_hide(row)
             press.stop()
             takeoff.stop()
             land.stop()
@@ -578,6 +644,7 @@ pub fn TabBar(
             let idx = signals::untracked(at)
             let t = rg.item(slot, fn() { idx }, fn() { item().label }, fn(t : view::View, _it : headless::RadioItem) -> Unit {
               let _ = t.says_over(fn(s : view::Said) -> view::Said { view::Said::{ ..s, value: badge_said(t, (item().badge)()) } })
+              attach_large_content_viewer(t, title=fn() { item().label }, icon=signals::untracked(item).icon, haptic=false)
               let glyph_size = if words { mobile_tokens::tabbar_labeled_glyph } else { mobile_tokens::tabbar_glyph }
               if words {
                 let _ = gives_way(t)
@@ -827,6 +894,7 @@ fn tabbar_docked(
     )
   })
   parent.box(fn(lane : view::View) -> Unit {
+    mobile_tokens::provide_dynamic_type_role(lane, mobile_tokens::DynamicTypeRole::Chrome)
     mobile_tokens::provide_cover(lane)
     let _ = lane.over(view::Live::Is(true)).points(view::Live::Is(false)).lies_along(view::Live::Is(view::Lies::End))
     let all_room = base_overlay_size(parent)
@@ -881,6 +949,7 @@ fn tabbar_docked(
           let idx = signals::untracked(at)
           let t = rg.item(slot, fn() { idx }, fn() { item().label }, fn(t : view::View, _it : headless::RadioItem) -> Unit {
             let _ = t.says_over(fn(s : view::Said) -> view::Said { view::Said::{ ..s, value: badge_said(t, (item().badge)()) } })
+            attach_large_content_viewer(t, title=fn() { item().label }, icon=signals::untracked(item).icon, haptic=false)
             // (as tall as the bar, or as its glyph and its name at a large type size: a finger's whole reach from the
             // bar's top, what it shows standing `tabbar_docked_inset` under it, clear of its rule)
             let _ = gives_way(t).min_height(view::Live::Is(Some(mobile_tokens::tabbar_docked_h))).padding(view::Live::Is((0.0, inset, 0.0, 0.0))).center()

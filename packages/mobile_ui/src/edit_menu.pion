@@ -131,6 +131,7 @@ pub fn EditMenu(parent : view::View, host~ : EditMenuHost) -> view::View {
 ///| The edit menu of `host` built in `m`, kept in its layer's room, not the window's, followed: its pages made anew where
 ///| that is made narrower.
 fn edit_menu_up(m : view::View, host : EditMenuHost, current : () -> Bool, room : () -> (Double, Double, Double, Double)) -> Unit {
+  mobile_tokens::provide_dynamic_type_role(m, mobile_tokens::DynamicTypeRole::Overlay)
   // (as they stood from the moment it closes: an action done changes nothing on the way out)
   let closing = signals::signal(false)
   let actions = follow_until(host.actions.v, fn() { closing.get() })

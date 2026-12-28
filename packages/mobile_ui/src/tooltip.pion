@@ -301,6 +301,7 @@ fn tooltip_card(
   set_out : signals::Signal[Int],
 ) -> Unit {
   let faded = signals::untracked(ui::reduced_motion)
+  mobile_tokens::provide_dynamic_type_role(b, mobile_tokens::DynamicTypeRole::Overlay)
   let _ = b.over(view::Live::Is(true)).points(view::Live::Is(false))
   let room = signals::signal(signals::untracked(fn() { tooltip_room(trigger) }))
   let refresh = fn() {
@@ -323,7 +324,9 @@ fn tooltip_card(
   let gap = mobile_tokens::tooltip_gap
   let wide = fn() {
     let r = room.get()
-    let most = ((r.right - r.left - 2.0 * edge).max(0.0) / r.scale).min(mobile_tokens::tooltip_max_w)
+    let eff = b.words_scale()
+    let max_w = if eff > 1.0001 { mobile_tokens::tooltip_max_w * eff } else { mobile_tokens::tooltip_max_w }
+    let most = ((r.right - r.left - 2.0 * edge).max(0.0) / r.scale).min(max_w)
     // (as wide as the longest line its words come to in that)
     let (w, _) = words_wrapped(b, words(), mobile_tokens::tooltip_style, mobile_tokens::tooltip_weight, (most - 2.0 * mobile_tokens::tooltip_pad_x).max(0.0), centered=true)
     Some((w.ceil() + 2.0 * mobile_tokens::tooltip_pad_x).min(most))

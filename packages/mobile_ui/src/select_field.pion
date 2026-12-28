@@ -206,6 +206,7 @@ pub fn SelectField(
   match style {
     Filled =>
     parent.box(fn(col : view::View) -> Unit {
+      mobile_tokens::provide_dynamic_type_tighten(col, mobile_tokens::scale_cap_overlay)
       let _ = col.shrink(view::Live::Is(0.0)).gap(view::Live::Is(mobile_tokens::sp_8))
       let title_lbl = Label(
         col,
@@ -274,6 +275,7 @@ pub fn SelectField(
     })
     InRow =>
     parent.box(fn(wrap : view::View) -> Unit {
+      mobile_tokens::provide_dynamic_type_tighten(wrap, mobile_tokens::scale_cap_overlay)
       let _ = wrap.shrink(view::Live::Is(0.0))
       separated_over(wrap, tone=SeparatorTone::Cut)
       let row = Pressable(
