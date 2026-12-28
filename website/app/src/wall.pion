@@ -50,6 +50,8 @@ pub fn wall(site : Site, h : view::View) -> Unit {
     let turn = Turn::new(site.look.untracked(), cards.length())
     outer.owns(fn() { turn.done() })
     dressed(site, outer, turn.ground_preset())
+    // (shown, not read: a drag over the page's words takes none of the cards' with them)
+    desktop_ui::words_pressed(outer)
     desktop_ui::Surface(outer, kind=desktop_ui::SurfaceKind::Sidebar, radius=desktop_ui::SurfaceRadius::Step(desktop_tokens::Radius::None), clips=true, children=fn(ground : view::View) {
       ground.grow(1.0).shrink(0.0)
       ground.pick(fn() { wall_columns(root.window_w(), alone~) }, fn(grid : view::View, n : Int) {

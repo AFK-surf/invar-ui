@@ -1,6 +1,7 @@
 // What stands under the first screen: a section's name in the first column, what it says in the second.
 
 import "desktop_ui"
+import "headless"
 import "motion"
 import "paint"
 import "signals"
@@ -49,34 +50,50 @@ fn what(site : Site, slot : view::View) -> Unit {
 // ── Shipped apps ───────────────────────────────────────────────────────────────────────────────────────────────
 
 ///|
-/// A shipped app: its name, page, what it is, where it runs, its picture in each language.
+/// A shipped app: its name in each language, page, what it is, where it runs, and its picture's name (see `picture_of`).
 pub struct Shipped {
   pub name : String
+  pub zh_name : String
   pub href : String
   pub en : String
   pub zh : String
   pub on_en : String
   pub on_zh : String
-  pub shot_en : String
-  pub shot_zh : String
-  /// Which part of the picture a phone shows, across: 0 its left end, 1 its right one.
-  pub focus : Double
+  pub shot : String
+  /// Whether there is a picture of it in Chinese.
+  pub zh_shot : Bool
 }
 
 ///|
+/// The file of its picture: the wide one, or the tall one a phone shows, drawn closer (`e2e/draw_apps.mjs`).
+pub fn Shipped::picture_of(self : Shipped, zh~ : Bool, tall~ : Bool) -> String {
+  self.shot + (if tall { "-tall" } else { "" }) + (if zh && self.zh_shot { "-zh" } else { "" }) + ".webp"
+}
+
+///|
+fn Shipped::called(self : Shipped, zh : Bool) -> String {
+  if zh { self.zh_name } else { self.name }
+}
+
+///|
+/// The same apps, in the same order and words, as pion.run shows.
 pub fn shipped() -> Array[Shipped] {
-  let it = fn(name : String, href : String, en : String, zh : String, on_en : String, on_zh : String, shot_en : String, shot_zh : String, focus : Double) -> Shipped {
-    Shipped::{ name, href, en, zh, on_en, on_zh, shot_en, shot_zh, focus }
+  let it = fn(name : String, href : String, en : String, zh : String, on_en : String, on_zh : String, shot : String, zh_name : String, zh_shot : Bool) -> Shipped {
+    Shipped::{ name, zh_name, href, en, zh, on_en, on_zh, shot, zh_shot }
   }
   [
-    it("PinShot", "https://pin-shot.pages.dev", "Screenshots, markup, offline OCR and recording.", "截图、标注、离线 OCR 与录屏。", "Windows, macOS", "Windows、macOS", "pinshot-markup-en.webp", "pinshot-markup-en.webp", 0.5),
-    it("ScreenReplay", "https://screenreplay.pages.dev", "Always-on screen replay: rewind, clip, share.", "常驻录屏回放：倒回、剪辑、分享。", "Windows, macOS", "Windows、macOS", "screenreplay-clips-en.webp", "screenreplay-clips-zh.webp", 0.0),
-    it("Mujica Studio", "https://mujica.studio", "Multitrack music, with a piano roll.", "多轨编曲，带钢琴卷帘。", "Windows, macOS, Linux, web", "Windows、macOS、Linux、网页", "mujica-daw.webp", "mujica-daw.webp", 0.0),
-    it("Kitebar", "https://github.com/AFK-surf/kitebar", "A keyboard launcher with a calculator and clipboard history.", "键盘启动器，带计算器和剪贴板历史。", "macOS, Windows", "macOS、Windows", "kitebar-poster.webp", "kitebar-poster.webp", 0.0),
-    it("Kozo", "https://github.com/AFK-surf/Kozo", "A quiet Markdown writing app.", "安静的 Markdown 写作应用。", "Web, Android, iOS", "网页、Android、iOS", "kozo-editor.webp", "kozo-editor.webp", 0.5),
-    it("PrismVR", "https://prismvr.pages.dev", "A cinema for 8K VR180, 3D and 2D film.", "8K VR180、3D 与 2D 影院播放器。", "Meta Quest 3", "Meta Quest 3", "prismvr-en.webp", "prismvr-zh.webp", 0.0),
-    it("Droppass", "https://github.com/AFK-surf/droppass", "A password vault that agents can use safely.", "agent 也能安全使用的密码库。", "Linux, Windows", "Linux、Windows", "droppass-agents.webp", "droppass-agents.webp", 1.0),
-    it("Glance", "https://github.com/pengx17/glance", "Select text and read its translation beside it.", "划词即译，译文就在旁边。", "Windows", "Windows", "glance-popup.webp", "glance-popup.webp", 0.37),
+    it("Monoid", "https://monoid.build", "Coding agents working inside your team’s chats.", "在团队对话里干活的编码 agent。", "Android / iOS / macOS / Windows / Linux / Web", "安卓 / iOS / macOS / Windows / Linux / Web", "app-monoid", "Monoid", false),
+    it("Zan", "https://zan.bz", "A browser to open first thing and leave open all day.", "早上打开，一整天都不用关的浏览器。", "macOS / Windows", "macOS / Windows", "app-zan", "Zan", false),
+    it("Hanmo", "https://hanmo.oooo.so/en/", "A calligraphy desk: lay the paper, load the brush, write.", "一张拟真的书桌：铺纸、蘸墨、写毛笔字。", "iOS / Android / macOS", "iOS / 安卓 / macOS", "app-hanmo", "翰墨", false),
+    it("PinShot", "https://pin-shot.pages.dev", "Screenshots, markup, offline OCR and 120 fps recording.", "截图、标注、离线 OCR 与 120 fps 录屏。", "Windows / macOS", "Windows / macOS", "app-pinshot", "PinShot", false),
+    it("ScreenReplay", "https://screenreplay.pages.dev", "Always-on screen replay: rewind, clip, share.", "常驻录屏回放：倒回、剪辑、分享。", "Windows 11 / macOS", "Windows 11 / macOS", "app-screenreplay", "ScreenReplay", true),
+    it("Kitebar", "https://github.com/AFK-surf/kitebar", "Keyboard-first local launcher, calculator and clipboard history.", "键盘优先的本地启动器、内联计算与剪贴板历史。", "macOS / Windows", "macOS / Windows", "app-kitebar", "Kitebar", false),
+    it("Mujica Studio", "https://mujica.studio", "Native GPU DAW, Piano Roll MIDI editor and live Web studio.", "原生 GPU 数字音频工作站、钢琴卷帘与在线 Web 编曲台。", "Windows / macOS / Linux / Web", "Windows / macOS / Linux / Web", "app-mujica", "Mujica Studio", false),
+    it("Kozo", "https://github.com/AFK-surf/Kozo", "A quiet Markdown writing app for humans and agents.", "为人与 agent 设计的安静 Markdown 写作应用。", "Web / Android / iOS / Self-hosted", "Web / 安卓 / iOS / 自托管", "app-kozo", "Kozo", false),
+    it("PrismVR", "https://prismvr.pages.dev", "Native 8K VR180, 3D and 2D spatial cinema player.", "Meta Quest 3 原生 8K VR180、3D 与 2D 空间影院播放器。", "Meta Quest 3", "Meta Quest 3", "app-prismvr", "PrismVR", false),
+    it("Shelf", "https://shelf.monoid.build", "Native app store and sandboxed WebAssembly mini-app runner.", "原生桌面软件市场与沙箱 WebAssembly 轻应用运行器。", "macOS / Windows / Linux", "macOS / Windows / Linux", "app-shelf", "Shelf", false),
+    it("Droppass", "https://github.com/AFK-surf/droppass", "Local-first encrypted credential vault built for AI agents.", "面向 AI agent 的本地优先加密密钥库。", "Linux / Windows / CLI", "Linux / Windows / CLI", "app-droppass", "Droppass", false),
+    it("Glance", "https://github.com/pengx17/glance", "Instant selected-text translation card next to your pointer (~5 MB).", "划词即译：光标旁弹出流式翻译卡片（约 5 MB 单文件）。", "Windows", "Windows", "app-glance", "Glance", false),
   ]
 }
 
@@ -100,39 +117,39 @@ fn apps(site : Site, slot : view::View) -> Unit {
       })
       l.pick(fn() { site.roomy.get() }, fn(at : view::View, wide : Bool) {
         if wide {
-          at.padding((0.0, 14.0, 24.0, 0.0))
-          let items : Array[desktop_ui::ChoiceListItem] = []
-          for a in all {
-            items.push(desktop_ui::ChoiceListItem::new(fn() { a.name }))
-          }
-          desktop_ui::ChoiceList(at, label=label, items=fn() { items }, selected=chosen, on_select=choose, on_row=fn(i : Int, b : view::View) {
-            site.anchor("app:\{i}", b)
-            // (pointed at, its picture is asked for: there as it is pressed)
-            b.reacts(fn() { b.pointed_in() }, fn(over : Bool) { if over { site.ask(b, all[i]) } }, at_start=false)
-          }) |> ignore
+          at.padding((0.0, 24.0, 24.0, 0.0))
+          app_list(site, at, all, label, chosen, choose)
         } else {
           // (it runs out of the page's right edge, and is panned by the finger)
           at.min_width(Some(0.0)).margin((0.0, 0.0, -20.0, 0.0))
-          let names : Array[String] = []
-          for a in all {
-            names.push(a.name)
+          let names = fn() {
+            let said : Array[String] = []
+            for a in all {
+              said.push(a.called(site.zh.get()))
+            }
+            said
           }
-          desktop_ui::Tabs(at, labels=fn() { names }, selected=chosen, on_select=choose, look=desktop_ui::TabsLook::Pill, label=label) |> ignore
+          desktop_ui::Tabs(at, labels=names, selected=chosen, on_select=choose, look=desktop_ui::TabsLook::Pill, label=label) |> ignore
         }
       }, at_once=true)
     })
     s.box(fn(b : view::View) {
       b.min_width(Some(0.0)).grow(fn() { if site.roomy.get() { 1.0 } else { 0.0 } }).basis(fn() { if site.roomy.get() { Some(0.0) } else { None } })
       stage(site, b, all)
+      // (on a line only where the window is wide: a narrow one's is too short for the platforms and the way to the app)
       b.box(fn(cap : view::View) {
-        cap.width_share(1.0).row(fn() { site.roomy.get() }).gap(fn() { if site.roomy.get() { 32.0 } else { 2.0 } }).padding((0.0, 14.0, 0.0, 0.0)).lines_up(fn() { if site.roomy.get() { Some(view::Along::Middle) } else { Some(view::Along::Start) } })
+        cap.width_share(1.0).row(fn() { site.split.get() }).gap(fn() { if site.split.get() { 32.0 } else { 2.0 } }).padding((0.0, 14.0, 0.0, 0.0)).lines_up(fn() { if site.split.get() { Some(view::Along::Middle) } else { Some(view::Along::Start) } })
         let now = fn() { all[site.app.get()] }
         words(site, cap, Type::Row, fn() { if site.zh.get() { now().zh } else { now().en } }).shrink(1.0)
         cap.box(fn(on : view::View) {
           on.grow(1.0).shrink(1.0).min_width(Some(0.0))
           words(site, on, Type::Row, fn() { if site.zh.get() { now().on_zh } else { now().on_en } }, color=fn() { ink_2 }) |> ignore
         })
-        link(site, cap, "app:open", fn() { if site.zh.get() { "打开 " + now().name } else { "Open " + now().name } }, fn() { site.open(all[site.app.untracked()].href) }) |> ignore
+        link(site, cap, "app:open", fn() {
+          let name = now().called(site.zh.get())
+          // (a space only between Chinese and Latin)
+          if !site.zh.get() { "Open " + name } else if now().zh_name == now().name { "打开 " + name } else { "打开" + name }
+        }, fn() { site.open(all[site.app.untracked()].href) }) |> ignore
       })
     })
   })
@@ -141,15 +158,38 @@ fn apps(site : Site, slot : view::View) -> Unit {
 ///|
 /// Asks for `app`'s picture ahead of showing it.
 fn Site::ask(self : Site, v : view::View, app : Shipped) -> Unit {
-  v.image_ask(self.media(if self.zh.untracked() { app.shot_zh } else { app.shot_en }), 4096.0)
+  v.image_ask(self.media(app.picture_of(zh=self.zh.untracked(), tall=!self.roomy.untracked())), 4096.0)
+}
+
+///|
+/// The apps by name, one under another: the one shown in ink, the rest gray till the pointer comes over them.
+fn app_list(site : Site, at : view::View, all : Array[Shipped], label : () -> String, chosen : () -> Int, choose : (Int) -> Unit) -> Unit {
+  at.box(fn(list : view::View) {
+    list.lines_up(Some(view::Along::Start))
+    desktop_ui::one_of(list, label~, selected=chosen, on_select=choose, axis=headless::GroupAxis::Vertical, children=fn(group) {
+      for i in 0..<all.length() {
+        let a = all[i]
+        let name = fn() { a.called(site.zh.get()) }
+        let row = desktop_ui::Pressable(list, label=name, on_press=desktop_ui::one_of_press, feel=desktop_ui::PressFeel::None, children=fn(b : view::View) {
+          b.row(true).lines_up(Some(view::Along::Middle)).shrink(0.0).height(fn() { Some(if ui::pointing() is ui::Pointing::Mouse { 30.0 } else { 44.0 }) })
+          let lit = motion::hover_fade(b, fn() { b.pointed_in() || chosen() == i }, duration_ms=160.0)
+          words(site, b, Type::Row, name, one_line=true, color=fn() { mix(ink_2, ink, lit()) }) |> ignore
+        })
+        desktop_ui::one_of_item(group, row, i, label=name)
+        site.anchor("app:\{i}", row)
+        // (pointed at, its picture is asked for: there as it is pressed)
+        row.reacts(fn() { row.pointed_in() }, fn(over : Bool) { if over { site.ask(row, a) } }, at_start=false)
+      }
+    })
+  })
 }
 
 ///|
 /// The picture shown: the new one wiped across the one before it, from the side its name lies on.
 fn stage(site : Site, parent : view::View, all : Array[Shipped]) -> Unit {
   parent.box(fn(st : view::View) {
-    // (square on a phone, filled by the part of the picture that says most: at its whole width nothing in it could be read)
-    st.width_share(1.0).aspect(fn() { if site.roomy.get() { 1.6 } else { 1.0 } }).radius(6.0).ground(well).clips(true).points(false)
+    // (upright on a phone, with a picture drawn closer: at the wide one's whole width nothing in it could be read)
+    st.width_share(1.0).aspect(fn() { if site.roomy.get() { 1.6 } else { 0.8 } }).radius(6.0).ground(well).clips(true).points(false)
     site.anchor("stage", st)
     let near = near_once(st)
     let before = signals::signal(site.app.untracked())
@@ -170,8 +210,7 @@ fn stage(site : Site, parent : view::View, all : Array[Shipped]) -> Unit {
         k.go(st, 1.0, 760.0, ease=ease_page)
       }
     }, at_start=false)
-    let shot = fn(which : signals::Signal[Int]) -> () -> String { fn() { if site.zh.get() { all[which.get()].shot_zh } else { all[which.get()].shot_en } } }
-    let part = fn(which : signals::Signal[Int]) -> () -> Option[(Double, Double)] { fn() { Some((all[which.get()].focus, 0.5)) } }
+    let shot = fn(which : signals::Signal[Int]) -> () -> String { fn() { all[which.get()].picture_of(zh=site.zh.get(), tall=!site.roomy.get()) } }
     let layer = fn(which : signals::Signal[Int], over : Bool) {
       st.box(fn(cut : view::View) {
         cut.over(true, edges=(Some(0.0), Some(0.0), Some(0.0), Some(0.0))).clips(true)
@@ -192,7 +231,7 @@ fn stage(site : Site, parent : view::View, all : Array[Shipped]) -> Unit {
             let way = if down() { 1.0 } else { -1.0 }
             if over { (way * 48.0 * (1.0 - t), 0.0) } else { (0.0 - way * 48.0 * t, 0.0) }
           })
-          picture(site, p, shot(which), 1.6, fn() { near.get() }, ground=well, fill=true).image_covers_at(part(which)) |> ignore
+          picture(site, p, shot(which), 1.6, fn() { near.get() }, ground=well, fill=true) |> ignore
         })
       })
     }
