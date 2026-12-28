@@ -16,7 +16,7 @@ import "paint"
 import "view"
 
 ///| `face` washed as the menu row `by` is lit (`lit`, followed) or held (its press shown), its corners concentric with
-///| its card's (`card_r`, `menu_r` by default), which it stands `inset` in from. Nothing while `off` (a row that takes no press). Gives how lit
+///| its card's (`card_r`, `menu_r` by default), which it stands `inset` in from (as far as the suite's menus' rows do, followed, where not said). Nothing while `off` (a row that takes no press). Gives how lit
 ///| it is drawn now (`0` or `1`, followed), for what stands in it to follow (`menu_ink`). `bold`: a menu's own row
 ///| (`m_menu_panel`), lit on the accent's solid fill where the suite says a bold menu accent (`MenuAccent::Bold`), every
 ///| ink in it then said `bold` too; anything else lit this way (a trigger, a picker's row) keeps the quiet wash.
@@ -27,12 +27,16 @@ pub fn menu_lit(
   by~ : view::View,
   lit~ : () -> Bool,
   off~ : () -> Bool = fn() { false },
-  inset~ : Double = desktop_tokens::menu_pad,
+  inset? : Double,
   card_r~ : Double = desktop_tokens::menu_r,
   bold~ : Bool = false,
   stays~ : () -> Bool = fn() { false },
 ) -> () -> Double {
-  surface_corners(face, SurfaceKind::Canvas, SurfaceRadius::Concentric(card_r, inset))
+  let _ = face.radius(view::Live::By(fn() {
+    let th = desktop_tokens::theme(face)
+    let from = match inset { Some(d) => d; None => th.metrics.menu.pad }
+    surface_corner_now(th, SurfaceKind::Canvas, SurfaceRadius::Concentric(card_r, from))
+  }))
   let tint = fn() {
     let th = desktop_tokens::theme(face)
     if bold && menu_bold(th) {

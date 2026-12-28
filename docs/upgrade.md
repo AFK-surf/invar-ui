@@ -831,3 +831,4 @@ A change to a public name adds its row here, in the pull request that makes it.
 | Phone: the links of a `MarkdownView` were pressed by a finger alone, and a screen reader was told their words as part of the text | each is a stop of a keyboard's Tab in the order they are read, followed by Return, and told as a link: a test that tabs through a page with Markdown in it counts them |
 | Desktop: the focus's ring of a link in a `MarkdownView` was in Invar's grey | in the look's accent, as every other control's |
 | Desktop `TreeNode::{ … }` written out field by field | it has `badge : String` too (`""` for none): use `TreeNode::new(…)` |
+| Desktop: `desktop_tokens::MenuMetrics::pad_y`, how far in from its card's top and foot a menu's rows stand | `pad`, from every side: under `MetricsProfile::Workspace` a menu's rows stand 6 in from its sides too (they stood 4), and a lit row's corners are 4 (they were 6) |

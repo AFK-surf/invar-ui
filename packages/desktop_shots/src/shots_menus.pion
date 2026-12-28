@@ -1,5 +1,6 @@
 ///| 3× pictures of the desktop menus (`DropdownMenu`, `ContextMenu`, `Menubar`, `EditMenu`, `ProfileMenu`), each
-///| opened by a script as a person would, solid and of liquid glass, light and dark, and under the `Lyra` style.
+///| opened by a script as a person would, solid and of liquid glass, light and dark, under the `Lyra` style and at a workspace's
+///| metrics.
 
 import "desktop_tokens"
 import "desktop_ui"
@@ -64,6 +65,17 @@ fn shots_menus_lyra(body : (view::View) -> Unit) -> (view::View) -> Unit {
       let dark = signals::untracked(fn() { desktop_tokens::theme(p).dark })
       desktop_tokens::provide_theme_by(q, fn() { desktop_tokens::SuitePreset::{ ..desktop_tokens::SuitePreset::default(), style: desktop_tokens::DesktopStyle::Lyra }.with_dark(dark) })
       let _ = q.fill().ground(view::Live::By(fn() { desktop_tokens::theme(q).canvas }))
+      body(q)
+    })
+  }
+}
+
+///| A workspace's metrics over `body`.
+fn shots_menus_workspace(body : (view::View) -> Unit) -> (view::View) -> Unit {
+  fn(p : view::View) -> Unit {
+    let _ = p.box(fn(q : view::View) -> Unit {
+      desktop_tokens::provide_look(q, fn(look) { look.with_metrics(desktop_tokens::MetricsProfile::Workspace) })
+      let _ = q.fill()
       body(q)
     })
   }
@@ -169,6 +181,7 @@ pub fn shots_menus(dir : String) -> Int {
   failed = failed + desktop_material_shots(dir, "menus-edit", shots_menus_scene(shots_menus_edit), w~, h~, script="tap Edit Text\nwait 500\nhover Copy\nwait 300")
   failed = failed + desktop_material_shots(dir, "menus-profile", shots_menus_scene(shots_menus_profile), w~, h~, script="tap Ada Lin\nwait 500")
   failed = failed + desktop_shots(dir, "menus-dropdown-lyra", shots_menus_lyra(shots_menus_scene(shots_menus_dropdown)), w~, h~, script="tap Options\nwait 500\nhover Share\nwait 700")
+  failed = failed + desktop_shots(dir, "menus-dropdown-workspace", shots_menus_workspace(shots_menus_scene(shots_menus_dropdown)), w~, h=560.0, script="tap Options\nwait 500\nhover Share\nwait 700")
   failed = failed + desktop_shots(dir, "menus-filter", shots_menus_filter, w=520.0, h=320.0, script="tap Status\nwait 500")
   failed
 }

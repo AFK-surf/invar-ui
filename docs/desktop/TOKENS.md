@@ -631,11 +631,14 @@ value. A component reads them through its theme, never as a number passed to it.
 
 | Profile | Toolbar (`ToolbarMetrics`) | Menu rows (`MenuMetrics`) | Tree (`TreeMetrics`) | Table (`TableMetrics`) | Segmented | Layered lift |
 |---|---|---|---|---|---|---|
-| `Standard` | items `ControlStep::S` 28, `sp_4` in, `sp_2` apart, rules `Inset(g_16)`, raised | `menu_row_h` 28, `menu_pad` 4 | `Standard` 28 / 16 | `Standard` 36 / 32 | regular | no |
+| `Standard` | items `ControlStep::S` 28, `sp_4` in, `sp_2` apart, rules `Inset(g_16)`, raised | `menu_row_h` 28, `menu_pad` 4 in on every side | `Standard` 28 / 16 | `Standard` 36 / 32 | regular | no |
 | `DesignTool` | floating, items `ControlStep::M` 32, `sp_8` in, `sp_4` apart, rules `Full`, groups on wells, a tool on in the accent | as `Standard` | `Spacious` 32 / 24, chosen row `Flush` | as `Standard` | compact | yes |
-| `Workspace` | as `Standard` | `row_m` 32, `sp_6`, a lit row's words lifted (`lit_lifts_ink`) | as `Standard` | `Spacious` 50 / 32 | regular | yes |
+| `Workspace` | as `Standard` | `row_m` 32, `sp_6` in on every side, a lit row's words lifted (`lit_lifts_ink`) | as `Standard` | `Spacious` 50 / 32 | regular | yes |
 | `Media` | as `Standard` | as `Standard` | as `Standard` | `Media` 56 / 32, head `Upper(table_upper_tracking)` | regular | no |
-| `Dense` | as `Standard` | `row_xs` 24, `sp_4` | `Compact` 24 / 12 | `Compact` 32 / 28 | compact | no |
+| `Dense` | as `Standard` | `row_xs` 24, `sp_4` in on every side | `Compact` 24 / 12 | `Compact` 32 / 28 | compact | no |
+
+A menu keeps one measure round its rows (`MenuMetrics::pad`): over the first, beside each, under the last, and in the
+corners of a lit row, concentric with the card's.
 
 A toolbar's items' height, padding and gaps, a menu row's height and its card's padding, and the tone a tool that is on
 takes follow a switch of the profile (laid out once, then at rest; a colour alone redrawn, `tree_laid == 0`). Whether a

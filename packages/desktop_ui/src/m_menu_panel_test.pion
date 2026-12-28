@@ -437,7 +437,7 @@ test "m_menu_panel: a row's glyph, shortcut and arrow rest quiet and come up a s
   assert_eq(test_support_idle(t), 0)
 }
 
-test "m_menu_panel: a workspace's suite stands its rows 32pt, sp_6 in from the card, a lit row lifting its words from the secondary ink with its glyph, nothing laid out" {
+test "m_menu_panel: a workspace's suite stands its rows 32pt, sp_6 in from every side of the card, a submenu's level with theirs, a lit row lifting its words from the secondary ink with its glyph, nothing laid out" {
   let held : signals::Ref[Option[view::View]] = signals::ref_new(None)
   let log = dropdown_test_log()
   let preset = signals::signal(desktop_tokens::SuitePreset::default().with_metrics(desktop_tokens::MetricsProfile::Workspace))
@@ -450,12 +450,34 @@ test "m_menu_panel: a workspace's suite stands its rows 32pt, sp_6 in from the c
   debug_assert(test_support_near(nh, desktop_tokens::ControlStep::M.metrics().h, tol=0.5), "32pt rows: \{nh}")
   let (_, my, _, _) = t.get(view::Role::Menu, label="Options").rect
   debug_assert(ny - my >= desktop_tokens::sp_6 - 0.5, "sp_6 in from the card's top")
+  // (one measure on every side: over the first row and under the last as beside each, the highlight concentric)
+  let card = match menu_card_test_card(t, th) { Some(d) => d; None => abort("no card") }
+  let (hx, _, hw, _) = t.get(view::Role::MenuItem, label="New Tab").rect
+  let (_, ly, _, lh) = t.get(view::Role::MenuItem, label="Delete").rect
+  let head = t.get(view::Role::Heading, label="File").rect
+  for side in [("start", hx - card.x), ("end", card.x + card.w - hx - hw), ("top", head.1 - card.y), ("foot", card.y + card.h - ly - lh)] {
+    debug_assert(test_support_near(side.1, desktop_tokens::sp_6, tol=0.5), "\{side.0}: \{side.1}")
+  }
   // (at rest in the secondary ink; lit, the primary, with its glyph)
   let (px, py, pw, ph) = t.get(view::Role::MenuItem, label="Copy Link").rect
   debug_assert(test_support_words(t, "Copy Link").ink == th.ink2, "at rest, the secondary ink")
   test_support_at_once(t, fn() { t.move_to(px + pw / 2.0, py + ph / 2.0) }, label="lit")
   debug_assert(test_support_words(t, "Copy Link").ink == th.ink, "lit, the primary")
   debug_assert(test_support_words(t, "Delete").ink == th.danger, "the danger row's words kept")
+  let mut lit = false
+  for d in t.drawn() {
+    if d.ground != 0L && d.words == "" && test_support_near(d.y, py, tol=0.5) && test_support_near(d.h, ph, tol=0.5) && test_support_near(d.x, px, tol=0.5) {
+      lit = true
+      debug_assert(test_support_near(d.radius, desktop_tokens::concentric(th.corner(desktop_tokens::menu_r), desktop_tokens::sp_6), tol=0.01), "concentric: \{d.radius}")
+    }
+  }
+  debug_assert(lit, "a highlight")
+  // (a submenu's first row level with the row it opens from)
+  let (sx, sy, sw, sh) = t.get(view::Role::MenuItem, label="Share").rect
+  t.move_to(sx + sw / 2.0, sy + sh / 2.0)
+  desktop_audit::walk_on(t, 60)
+  let (_, qy, _, _) = t.get(view::Role::MenuItem, label="Mail").rect
+  debug_assert(test_support_near(qy, sy, tol=0.5), "level with its row: \{qy - sy}")
 }
 
 test "m_menu_panel: a submenu opened by the pointer grows; gone on to its sibling, the one before is gone and the next is there, each at once" {

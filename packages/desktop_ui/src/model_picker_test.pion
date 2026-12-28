@@ -614,7 +614,7 @@ fn model_picker_test_opening(t : ui::Tester, trig : (Double, Double, Double, Dou
 
 test "model_picker: its menu opens and closes as every menu does: grown out of the side it stands by, under the trigger or over it at the window's foot, its start lined up with the trigger's; nothing laid out after; gone at once as a key closes it" {
   // (its rows stand as far in from its card's top and foot as every menu's)
-  let pad = desktop_tokens::Theme::light().metrics.menu.pad_y
+  let pad = desktop_tokens::Theme::light().metrics.menu.pad
   for at_foot in [false, true] {
     let t = model_picker_test_lone(at_foot)
     let trig = t.all(view::Role::Button, label="Model")[0].rect

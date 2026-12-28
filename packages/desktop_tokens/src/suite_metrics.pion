@@ -114,14 +114,14 @@ pub fn ToolbarMetrics::bar_h(self : ToolbarMetrics) -> Double {
   self.item_h + 2.0 * self.pad_y
 }
 
-///| A menu's measures: its rows' least height, how far in from the card's top and foot they stand (`pad_y`), and
-///| whether a lit row lifts its words from the secondary ink to the primary with its glyph (`lit_lifts_ink`; otherwise
-///| a row's words stand in the primary ink lit or not). Its card's corner and its rows' concentric highlights stay the
-///| menu's own (`menu_r`, `menu_row_r`).
+///| A menu's measures: its rows' least height, how far in from every side of the card they stand (`pad`: one measure, so
+///| the room above the first row, beside each and under the last is the same, and a lit row's corners concentric), and whether a lit row lifts its words from the secondary ink to the primary with its glyph (`lit_lifts_ink`; otherwise
+///| a row's words stand in the primary ink lit or not). Its card's corner stays the menu's own
+///| (`menu_r`).
 #derive(Eq)
 pub struct MenuMetrics {
   pub row_h : Double
-  pub pad_y : Double
+  pub pad : Double
   pub lit_lifts_ink : Bool
 }
 
@@ -169,7 +169,7 @@ let suite_metrics_toolbar : ToolbarMetrics = ToolbarMetrics::{
 }
 
 ///| The default's menu rows.
-let suite_metrics_menu : MenuMetrics = MenuMetrics::{ row_h: menu_row_h, pad_y: menu_pad, lit_lifts_ink: false }
+let suite_metrics_menu : MenuMetrics = MenuMetrics::{ row_h: menu_row_h, pad: menu_pad, lit_lifts_ink: false }
 
 ///| The measures `profile` says at `density`: what the profile says, then its toolbar's items and its menu's rows a step
 ///| along the ladder. (A tree's, a table's and a segmented control's heights are their own component's rows and steps,
@@ -215,7 +215,7 @@ fn suite_metrics_said(profile : MetricsProfile) -> SuiteMetrics {
     Workspace =>
     SuiteMetrics::{
       ..standard,
-      menu: MenuMetrics::{ row_h: row_m, pad_y: sp_6, lit_lifts_ink: true },
+      menu: MenuMetrics::{ row_h: row_m, pad: sp_6, lit_lifts_ink: true },
       table: TableMetrics::{ density: TableDensity::Spacious, head_case: TableHeadCase::Normal },
       layered_lift: true,
     }
@@ -223,7 +223,7 @@ fn suite_metrics_said(profile : MetricsProfile) -> SuiteMetrics {
     Dense =>
     SuiteMetrics::{
       ..standard,
-      menu: MenuMetrics::{ row_h: row_xs, pad_y: sp_4, lit_lifts_ink: false },
+      menu: MenuMetrics::{ row_h: row_xs, pad: sp_4, lit_lifts_ink: false },
       tree: TreeMetrics::{ density: TreeDensity::Compact, select: TreeSelectStyle::Inset },
       table: TableMetrics::{ density: TableDensity::Compact, head_case: TableHeadCase::Normal },
       segmented_compact: true,
