@@ -39,7 +39,7 @@ fn morph_tray_test_page() -> TrayStep {
 let morph_tray_test_host : signals::Ref[Option[TrayHost]] = signals::ref_new(None)
 
 ///| A phone `w` by `h` (in a window `ww` wide, `frame_x` in: a phone's frame in a wide window), its tray `host`'s.
-fn morph_tray_test_phone(host : TrayHost, w~ : Double = 393.0, h~ : Double = 852.0, ww? : Double, hz~ : Double = 120.0) -> ui::Tester {
+fn morph_tray_test_phone(host : TrayHost, w~ : Double = 393.0, h~ : Double = 852.0, ww? : Double, hz~ : Double = 120.0, android~ : Bool = false) -> ui::Tester {
   morph_tray_test_host.v = Some(host)
   let win = ww.unwrap_or(w)
   let side = (win - w) / 2.0
@@ -48,7 +48,7 @@ fn morph_tray_test_phone(host : TrayHost, w~ : Double = 393.0, h~ : Double = 852
       let _ = p.fill().padding(view::Live::Is((side, 0.0, side, 0.0))).ground(view::Live::Is(0x202020FFL))
       let _ = p.box(fn(frame : view::View) -> Unit {
         mobile_tokens::provide_theme(frame, fn() { false })
-        mobile_tokens::provide_platform(frame, mobile_tokens::MobilePlatform::Ios)
+        mobile_tokens::provide_platform(frame, if android { mobile_tokens::MobilePlatform::Android } else { mobile_tokens::MobilePlatform::Ios })
         mobile_tokens::provide_safe_area(frame, 59.0, 34.0)
         let _ = frame.fill().clip().ground(view::Live::By(fn() { mobile_tokens::theme(frame).canvas }))
         let _ = frame.box(fn(page : view::View) -> Unit {
@@ -58,7 +58,7 @@ fn morph_tray_test_phone(host : TrayHost, w~ : Double = 393.0, h~ : Double = 852
         let _ = MorphTray(frame, host~)
       })
     })
-  }, w=win, h~, platform=1)
+  }, w=win, h~, platform=if android { 2 } else { 1 })
   t.set_frame_period(1000.0 / hz)
   let _ = t.frames(3, ms=16.0)
   t
@@ -901,4 +901,149 @@ test "morph_tray: a step's answers whose words do not fit side by side stand one
     debug_assert(book.2 >= button_room(ButtonSize::M, [second], glyph=false), "w=\{w}: its words whole")
     t.dispose()
   }
+}
+
+test "morph_tray: tapping the card's title or blank area does not dismiss through the scrim; tapping the scrim still closes it and buttons inside still fire" {
+  let host = TrayHost::new()
+  let log : Array[String] = []
+  let t = morph_tray_test_phone(host)
+  host.open(morph_tray_test_menu(log))
+  mobile_audit::walk_on(t, 120)
+  let (cx, cy, cw, ch) = match morph_tray_test_card(t) {
+    Some(r) => r
+    None => abort("no card")
+  }
+  let heading = morph_tray_test_words(t, "New item")
+  // Tap on the title text inside the card.
+  t.tap(heading.x + heading.w / 2.0, heading.y + heading.h / 2.0)
+  mobile_audit::walk_on(t, 120)
+  debug_assert(host.is_open() && host.step() == Some("menu"), "tapping card title must not dismiss tray")
+  // Tap on blank area to the right of the title and near the bottom padding of the card.
+  t.tap(cx + cw - 12.0, heading.y + heading.h / 2.0)
+  mobile_audit::walk_on(t, 120)
+  debug_assert(host.is_open() && host.step() == Some("menu"), "tapping blank area beside title must not dismiss tray")
+  t.tap(cx + cw / 2.0, cy + ch - 8.0)
+  mobile_audit::walk_on(t, 120)
+  debug_assert(host.is_open() && host.step() == Some("menu"), "tapping bottom blank padding must not dismiss tray")
+  // Buttons inside the card still work normally.
+  t.click(view::Role::Button, label="Start fresh")
+  mobile_audit::walk_on(t, 30)
+  debug_assert(log == ["fresh"] && host.is_open() && host.step() == Some("menu"), "button inside card fires without closing")
+  // After stepping to a shorter step, tapping its title or blank area still does not dismiss.
+  t.click(view::Role::Button, label="Follow one")
+  mobile_audit::walk_on(t, 120)
+  debug_assert(host.is_open() && host.step() == Some("short"), "stepped to short")
+  let short_card = match morph_tray_test_card(t) {
+    Some(r) => r
+    None => abort("no short card")
+  }
+  let short_title = morph_tray_test_words(t, "Follow one")
+  t.tap(short_title.x + short_title.w / 2.0, short_title.y + short_title.h / 2.0)
+  t.tap(short_card.0 + short_card.2 - 12.0, short_title.y + short_title.h / 2.0)
+  mobile_audit::walk_on(t, 120)
+  debug_assert(host.is_open() && host.step() == Some("short"), "tapping second step blank area must not dismiss tray")
+  t.click(view::Role::Button, label="Back")
+  mobile_audit::walk_on(t, 120)
+  debug_assert(host.is_open() && host.step() == Some("menu"), "Back button inside second step returns to menu")
+  mobile_audit::assert_idle_quiet(t, label="morph_tray card taps")
+  // Tapping the scrim outside the card still closes the tray.
+  t.tap(196.0, 120.0)
+  mobile_audit::walk_on(t, 120)
+  debug_assert(!host.is_open(), "tapping scrim outside card still dismisses tray")
+  mobile_audit::assert_idle_quiet(t, label="morph_tray scrim close")
+  t.dispose()
+}
+
+test "morph_tray: rapid push/back at 120Hz and 240Hz stays composited (laid == 0), steady (sizes_steady), and absorbs card taps" {
+  for hz in [120.0, 240.0] {
+    let host = TrayHost::new()
+    let log : Array[String] = []
+    let t = morph_tray_test_phone(host, hz~)
+    host.open(morph_tray_test_menu(log))
+    mobile_audit::walk_on(t, 260)
+    let n = (hz / 30.0).to_int()
+    for back in [false, true, false, true] {
+      if back { host.back() } else { host.push(morph_tray_test_short()) }
+      for i in 0..<n {
+        let _ = t.frame(ms=1000.0 / hz)
+        let p = t.frame_perf()
+        if i >= 2 {
+          debug_assert(p.laid == 0 && p.tree_laid == 0, "hz \{hz} i \{i}: laid=\{p.laid} tree_laid=\{p.tree_laid}")
+        }
+      }
+    }
+    let c = host.seen.v
+    t.tap(196.0, c.1 + 12.0)
+    mobile_audit::walk_on(t, 260)
+    debug_assert(host.step() == Some("menu") && t.sizes_steady_stats().0 > 0, "hz \{hz}: stayed on menu and steady")
+    mobile_audit::assert_idle_quiet(t, label="morph_tray rapid \{hz}")
+    t.dispose()
+  }
+}
+
+test "morph_tray: mid-morph shrinking card absorbs head and foot blank taps while scrim 12pt outside still dismisses across iOS/Android and 120/240Hz" {
+  let out : Array[String] = []
+  let mut miss = 0
+  for android in [false, true] {
+    for hz in [120.0, 240.0] {
+      for mode in ["push", "back", "rapid"] {
+        for part in ["foot", "head", "outside"] {
+          for k in [1, 2, 3, 8] {
+            let host = TrayHost::new()
+            let log : Array[String] = []
+            let t = morph_tray_test_phone(host, hz~, android~)
+            host.open(morph_tray_test_menu(log))
+            mobile_audit::walk_on(t, 260)
+            let n = (hz / 30.0).to_int()
+            if mode == "back" {
+              host.push(morph_tray_test_page())
+              mobile_audit::walk_on(t, 260)
+              host.back()
+            } else {
+              if mode == "rapid" {
+                host.push(morph_tray_test_short())
+                let _ = t.frames(n, ms=1000.0 / hz)
+                host.back()
+                let _ = t.frames(n, ms=1000.0 / hz)
+              }
+              let r = morph_tray_test_rect(t, view::Role::Button, "Follow one")
+              if mode == "push" {
+                t.tap(r.0 + r.2 / 2.0, r.1 + r.3 / 2.0)
+              } else {
+                host.push(morph_tray_test_short())
+              }
+            }
+            let _ = t.frames(n * k, ms=1000.0 / hz)
+            let c = host.seen.v
+            let expected = if mode == "back" { "menu" } else { "short" }
+            let prior = host.step() == Some(expected) && !host.leaves.v
+            if part == "outside" {
+              // 12pt above the shrinking card's current top edge: must hit Scrim and dismiss.
+              if c.1 >= 24.0 {
+                let y = c.1 - 12.0
+                t.tap(196.0, y)
+                let leaves = host.leaves.v
+                mobile_audit::walk_on(t, 260)
+                if !prior || !leaves || host.is_open() {
+                  miss = miss + 1
+                  out.push("android=\{android} hz=\{hz} \{mode} outside f=\{n * k} t=\{c.1} h=\{c.3} y=\{y} prior=\{prior} leaves=\{leaves} open=\{host.is_open()}")
+                }
+              }
+            } else {
+              let y = if part == "head" { c.1 + 12.0 } else { c.1 + c.3 - 12.0 }
+              t.tap(196.0, y)
+              let leaves = host.leaves.v
+              mobile_audit::walk_on(t, 260)
+              if !prior || host.step() != Some(expected) || leaves {
+                miss = miss + 1
+                out.push("android=\{android} hz=\{hz} \{mode} \{part} f=\{n * k} t=\{c.1} h=\{c.3} y=\{y} prior=\{prior} leaves=\{leaves} open=\{host.is_open()}")
+              }
+            }
+            t.dispose()
+          }
+        }
+      }
+    }
+  }
+  debug_assert(miss == 0, "miss=\{miss}/144\n\{out.join("\n")}")
 }

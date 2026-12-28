@@ -419,6 +419,7 @@ fn morph_tray_up(s : view::View, host : TrayHost, mine : Int, laid : () -> (Doub
     .over(view::Live::Is(true))
     .points(view::Live::Is(false))
     .clips(view::Live::Is(true))
+    .bounds_input(view::Live::Is(true))
     .ground_drawn(view::Live::By(fn() { shape(card) }))
     .group_alpha(view::Live::By(fn() { if faded { shown.shown(card) } else { 1.0 } }))
     if faded {
@@ -426,6 +427,16 @@ fn morph_tray_up(s : view::View, host : TrayHost, mine : Int, laid : () -> (Doub
         (swap.value_at(t), 0.0, 0.0, if swap.goes_at(t) { -1.0 } else { 1.0e300 })
       })
     }
+    // (a press on the visible card's drawn shape — including the shrinking lower region mid-morph — is not the
+    // scrim's; `card`'s `bounds_input` + `clips` + `ground_drawn` clip hits to the card's current drawn bounds so
+    // presses outside the card still reach `Scrim`)
+    let _ = card.box(fn(catcher : view::View) -> Unit {
+      let _ = catcher
+      .over(view::Live::Is(true))
+      .presses(view::Live::By(fn() { !closing.get() }))
+      .on_press(fn() { () })
+      .as_ground()
+    })
     // (what each step holds: the one up now crossing over the ones it leaves (`step_crossfade`); each step known by
     // its key, the ones gone from the stack too, so the one left is still made as it fades out)
     card.reacts(fn() { host.keys.get() }, fn(_keys : Array[String]) {
