@@ -316,27 +316,35 @@ surface, or glass. `edge_crisp` is `(0, 0)` in every other look. There is no oth
 
 ### Shadows (solid only; the default look's, `MobileFinish::Soft`)
 
-| Shadow | Blur (sigma) | Down | Ink, light / dark | Under |
-|---|---|---|---|---|
-| `shadow_raised` | 6 | 1 | black 5% / 25% | a raised tile, a banner over grey |
-| `shadow_float` | 16 | 4 | black 8% / 40% | round buttons, the tab capsule, the composer, a chosen chip |
-| `shadow_overlay` | 24 | 8 | black 12% / 50% | a menu, a toast, a lifted row |
-| `shadow_knob` | 8 | 3 | black 15% | a slider's knob (held: 14 / 6, black 20% / 25%) |
-| `shadow_switch` | 3 | 1.5 | black 16% | a switch's knob |
+Shadows are one seven-step multi-layer ladder (`ShadowStep`, `shadow.pion`), expressed as CSS `box-shadow` layers
+(`DropShadowLayer { dx, dy, blur, spread, ink }`, `blur` a CSS blur radius, drawn via `View::shadows`; light uses cool
+slate `shadow_ink_light`, dark uses `#000000`):
+
+| Step | The theme's name | Layers (CSS `x y blur spread`, light / dark alpha) | Under |
+|---|---|---|---|
+| `Xs` | `shadow_layers(Xs)` | `0 1 2 0` (5% / 32%) | subtle card or control elevation |
+| `Sm` | `shadow_raised` | `0 1 2 0` (6% / 36%), `0 1 3 0` (10% / 48%) | a raised tile, a banner over grey, a slide action |
+| `Md` | `shadow_knob` | `0 2 4 -2` (6% / 36%), `0 4 8 -2` (10% / 48%) | a slider's knob (never changes with finish; held: 14 / 6, black 20% / 25%) |
+| `Lg` | `shadow_float` | `0 4 6 -2` (3% / 24%), `0 12 16 -4` (8% / 40%) | round buttons, the tab capsule, the composer, a chosen chip, a lifted thumbnail |
+| `Xl` | `shadow_overlay` | `0 8 8 -4` (3% / 24%), `0 20 24 -4` (8% / 40%) | a menu, a toast, a tooltip, a lifted row, pull-to-refresh |
+| `X2l` | `shadow_layers(X2l)` | `0 24 48 -12` (18% / 56%) | a modal card (`SurfaceLift::Step(ShadowStep::X2l)`) |
+| `X3l` | `shadow_layers(X3l)` | `0 32 64 -12` (14% / 52%) | a hero overlay (`SurfaceLift::Step(ShadowStep::X3l)`) |
+
+A switch's knob keeps its own single-layer token off the ladder (`shadow_switch`: blur 3, dy 1.5, black 16%).
 
 A raised thing in a row that scrolls across needs room above and below for its shadow. A row of chips keeps the
 deepest finish's room in every look (`chip_row_shade_up` 18, `chip_row_shade_down` 30: the soft shadow's 12 and 20
 times `lifted_reach`), so a look switched lays nothing out and never cuts it.
 
-| `MobileFinish` | `shadow_raised` | `shadow_float` | `shadow_overlay` | Floating surfaces |
+| `MobileFinish` | `Xs` / `Sm` (`shadow_raised`) | `Lg` (`shadow_float`) | `Xl`..`X3l` (`shadow_overlay`+) | Floating surfaces |
 |---|---|---|---|---|
 | `Flat` | none | none | as `Soft` (what pops over still stands apart) | in light, the well's grey, so they still show; in dark as they are |
-| `Soft` | 6 / 1, black 5% (25% dark) | 16 / 4, black 8% (40%) | 24 / 8, black 12% (50%) | the table above |
-| `Lifted` | 9 / 1.5, black 8% (38%) | 24 / 6, black 12% (60%) | 36 / 12, black 18% (75%) | the table above |
+| `Soft` | table above | table above | table above | the table above |
+| `Lifted` | blur, dy, spread x1.5, ink x1.5 | blur, dy, spread x1.5, ink x1.5 | blur, dy, spread x1.5, ink x1.5 | the table above |
 | `Tactile3D` | as `Soft` | as `Soft` | as `Soft` | the table above; and every `Button` with a ground stands on a lip |
 
-`Lifted` is each shadow's blur and drop x1.5 (`lifted_reach`) and its ink x1.5 (`lifted_ink`). `shadow_knob` and
-`shadow_switch` never change.
+`Lifted` scales each layer's blur, drop and spread by `lifted_reach` (1.5) and its ink by `lifted_ink` (1.5).
+`shadow_knob` / `shadow_knob_layers()` and `shadow_switch` never change.
 
 **A tactile key's lip** (`Tactile3D`; `tactile(th)`, `lip_ink`, `lip_at`): a hard shadow with no blur straight under
 a button, `lip_depth` 4 deep at rest, in the key's own ground a step darker (OKLCH lightness -0.084 `lip_darker`,

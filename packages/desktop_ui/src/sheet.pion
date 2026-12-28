@@ -180,7 +180,7 @@ fn sheet_up(
   let _ = base_overlay_modal(s.over(view::Live::Is(true)), fn() { life.active() }, on_dismiss=cancel, first_takes=dialog_takes_first(s, [close_label], actions))
   dialog_scrim(s, fn(t) { shown.value_at(t) }, fn(t) { shown.goes_at(t) }, Some(overlay_beside(s, cancel)), scrim?=scrim)
   let _ = s.box(fn(panel : view::View) -> Unit {
-    let _ = surface(panel, SurfaceKind::Sheet, lift=SurfaceLift::Overlay, liquid=LiquidLook::sheet(overlay=true))
+    let _ = surface(panel, SurfaceKind::Sheet, lift=SurfaceLift::Step(desktop_tokens::ShadowStep::X2l), liquid=LiquidLook::sheet(overlay=true))
     field_form_over(panel, sends=dialog_main(actions) >= 0)
     let _ = panel
     .over(view::Live::Is(true))

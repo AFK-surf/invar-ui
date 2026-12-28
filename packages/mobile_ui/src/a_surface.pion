@@ -101,6 +101,8 @@ pub enum SurfaceLift {
   Knob
   ///| A switch's knob: the small close shadow it stands on its track by (`shadow_switch`).
   Switch
+  ///| A step of the shadow ladder (`Xs` … `X3l`).
+  Step(mobile_tokens::ShadowStep)
 }
 
 ///| Whether a surface stands on a tactile look's hard lip (`MobileFinish::Tactile3D`; none in any other finish):
@@ -227,6 +229,7 @@ pub fn surface_shadow(th : mobile_tokens::Theme, lift : SurfaceLift) -> mobile_t
     Overlay => th.shadow_overlay
     Knob => th.shadow_knob
     Switch => mobile_tokens::shadow_switch
+    Step(step) => th.shadow(step)
   }
 }
 
@@ -478,34 +481,51 @@ fn surface_drawn(
     }
     _ => ()
   }
-  // (a tactile look's lip under a raised surface: its line's colour where it keeps one, a step down of its fill else;
-  // paint alone, on the compositor)
-  if lip == SurfaceLip::RaisedLip {
+  let up = lift.unwrap_or(surface_lift_of(kind))
+  let fade_k = fn() -> Double {
+    match (shown, lift_shown) {
+      (Some(f), Some(g)) => f() * g()
+      (Some(f), None) => f()
+      (None, Some(g)) => g()
+      (None, None) => 1.0
+    }
+  }
+  let single_only = shadow_by is Some(_) || up == SurfaceLift::Switch
+  // (a tactile look's lip under a raised surface, and any multi-layer shadow step: shared in one `.shadows(...)`
+  // binding so neither overwrites the other; none on liquid glass, which casts its own)
+  if lip == SurfaceLip::RaisedLip || (!single_only && up != SurfaceLift::Flat) {
     let _ = v.shadows(view::Live::By(fn() {
       let th = mobile_tokens::theme(v)
-      if !mobile_tokens::tactile(th) || glassy() {
+      if glassy() {
         return []
       }
-      let edge = if lined { mobile_tokens::edge_crisp(th) } else { (0.0, 0L) }
-      [paint::drop_shadow(color=mobile_tokens::lip_for_surface(th, solid_fill(), edge), dy=mobile_tokens::lip_depth)]
+      if lip == SurfaceLip::RaisedLip && mobile_tokens::tactile(th) {
+        let edge = if lined { mobile_tokens::edge_crisp(th) } else { (0.0, 0L) }
+        return [paint::drop_shadow(color=mobile_tokens::lip_for_surface(th, solid_fill(), edge), dy=mobile_tokens::lip_depth)]
+      }
+      if single_only || up == SurfaceLift::Flat {
+        return []
+      }
+      let layers = match up {
+        Raised => th.shadow_layers(mobile_tokens::ShadowStep::Sm)
+        Float => th.shadow_layers(mobile_tokens::ShadowStep::Lg)
+        Overlay => th.shadow_layers(mobile_tokens::ShadowStep::Xl)
+        Knob => th.shadow_knob_layers()
+        Step(step) => th.shadow_layers(step)
+        _ => []
+      }
+      drop_shadows_of(layers, fade=fade_k())
     }))
   }
-  let up = lift.unwrap_or(surface_lift_of(kind))
-  if up != Flat || liquid is Some(_) || shadow_by is Some(_) {
-    let risen = fn(c : Int64) -> Int64 {
-      match lift_shown {
-        Some(f) => mobile_tokens::with_alpha(c, f())
-        None => c
-      }
-    }
+  if single_only || liquid is Some(_) {
     let _ = mobile_tokens::lift(v, fn(th) {
       let s = match shadow_by {
         Some(f) => f(th)
-        None => surface_shadow(th, up)
+        None => if up == SurfaceLift::Switch { surface_shadow(th, up) } else { surface_shadow(th, SurfaceLift::Flat) }
       }
       // (standing on a tactile look's hard lip, no soft shadow under it as well: one lip, never two shadows)
       let s = if lip == SurfaceLip::RaisedLip && mobile_tokens::tactile(th) { surface_shadow(th, SurfaceLift::Flat) } else { s }
-      let solid : mobile_tokens::Shadow = { ..s, ink: risen(faded(s.ink)) }
+      let solid : mobile_tokens::Shadow = { ..s, ink: mobile_tokens::with_alpha(s.ink, fade_k()) }
       match liquid {
         Some(look) if glassy() => liquid_shadow_of(v, look, solid)
         _ => solid

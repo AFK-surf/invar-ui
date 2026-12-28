@@ -7,7 +7,7 @@ import "view"
 
 ///| Whether `d` is the MoodPad's knob: a white surface laid out at rest's size, its shadow `shadow_knob`'s.
 fn mood_pad_test_is_knob(d : view::Drawn) -> Bool {
-  (d.w - mobile_tokens::mood_knob_idle).abs() < 0.01 && (d.h - mobile_tokens::mood_knob_idle).abs() < 0.01 && d.shadow.2 != 0L
+  (d.w - mobile_tokens::mood_knob_idle).abs() < 0.01 && (d.h - mobile_tokens::mood_knob_idle).abs() < 0.01 && a_surface_test_has_shadow(d)
 }
 
 ///|
@@ -94,7 +94,7 @@ test "mood_pad: continuous coordinates, 4-quadrant color field (light & dark), a
       // (a slider's knob: white, round, `shadow_knob` drawn by the renderer, its hairline edge in light; no outlines)
       let th = mobile_tokens::Theme::light()
       debug_assert(d.shapes.length() == 0, "the knob is a surface, not outlines")
-      debug_assert(d.shadow.0 == th.shadow_knob.blur && d.shadow.1 == th.shadow_knob.dy && d.shadow.2 == th.shadow_knob.ink, "knob shadow")
+      debug_assert(a_surface_test_shadows_match(d, th.shadow_knob_layers()), "knob shadow")
       debug_assert(d.edge.0 == mobile_tokens::mood_knob_edge_w && d.edge.1 == th.rule, "knob edge")
     }
   }

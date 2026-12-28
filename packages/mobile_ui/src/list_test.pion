@@ -422,8 +422,9 @@ fn list_test_lifted(t : ui::Tester) -> (Double, Int64) {
   match ui::view_tree() {
     Some(tree) => {
       for d in t.drawn() {
-        if d.shadow.0 == 24.0 && (d.shadow.2 & 0xFFL) != 0L {
-          return (tree.drawn_scale(d.id), d.shadow.2)
+        let shs = tree.shadows_of(d.id)
+        if shs.length() > 0 && shs[0].blur == 24.0 && (shs[0].color & 0xFFL) != 0L {
+          return (tree.drawn_scale(d.id), shs[0].color)
         }
       }
     }
@@ -630,7 +631,8 @@ fn list_test_lifted_box(t : ui::Tester) -> ((Double, Double, Double, Double), In
   match ui::view_tree() {
     Some(tree) => {
       for i, d in t.drawn() {
-        if d.shadow.0 == 24.0 && (d.shadow.2 & 0xFFL) != 0L {
+        let shs = tree.shadows_of(d.id)
+        if shs.length() > 0 && shs[0].blur == 24.0 && (shs[0].color & 0xFFL) != 0L {
           let s = tree.drawn_scale(d.id)
           let (gw, gh) = (d.w * (s - 1.0) / 2.0, d.h * (s - 1.0) / 2.0)
           return ((d.x - gw, d.y - gh, d.w + 2.0 * gw, d.h + 2.0 * gh), i)
@@ -648,7 +650,8 @@ fn list_test_lifted_raised(t : ui::Tester) -> Bool {
   match ui::view_tree() {
     Some(tree) => {
       for d in t.drawn() {
-        if d.shadow.0 == 24.0 && (d.shadow.2 & 0xFFL) != 0L {
+        let shs = tree.shadows_of(d.id)
+        if shs.length() > 0 && shs[0].blur == 24.0 && (shs[0].color & 0xFFL) != 0L {
           for r in tree.raised_blocks() {
             if r.1 == d.id || tree.holds_in_order(r.1, d.id) {
               return true

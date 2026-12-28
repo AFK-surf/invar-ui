@@ -547,7 +547,11 @@ test "create dock menus: the library's menu beside the dock, dark as the dock is
       }
       let (mx, my, mw, _) = menus[0].rect
       for d in t.drawn() {
-        if d.ground == fill && d.edge.0 > 0.0 && d.shadow.0 > 0.0 && d.x > dx + dw && (d.x - mx).abs() < 2.0 && d.y <= my && my - d.y < 12.0 && (d.w - mw).abs() < 2.0 {
+        let has_shadow = d.shadow.0 > 0.0 || (match ui::view_tree() {
+          Some(tree) => tree.shadows_of(d.id).length() > 0
+          None => false
+        })
+        if d.ground == fill && d.edge.0 > 0.0 && has_shadow && d.x > dx + dw && (d.x - mx).abs() < 2.0 && d.y <= my && my - d.y < 12.0 && (d.w - mw).abs() < 2.0 {
           return Some(d)
         }
       }

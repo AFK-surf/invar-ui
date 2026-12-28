@@ -145,7 +145,7 @@ fn rich_composer_test_drawn(host : RichComposerHost) -> (Double, Double, Double,
   match (rich_composer_test_t.v, ui::view_tree()) {
     (Some(t), Some(tree)) => {
       for d in t.drawn() {
-        if (d.w - cw).abs() < 0.5 && d.radius == mobile_tokens::r_l && d.shadow.0 > 0.0 {
+        if (d.w - cw).abs() < 0.5 && d.radius == mobile_tokens::r_l && a_surface_test_has_shadow(d) {
           let g = tree.ground_drawn_of(d.id)
           return (d.x + g.dx, d.y + g.dy, d.w + g.dw, d.h + g.dh)
         }

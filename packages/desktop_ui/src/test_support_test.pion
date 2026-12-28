@@ -876,3 +876,39 @@ fn test_support_rooms() -> Array[desktop_tokens::SuitePreset] {
     { ..as_is, density: desktop_tokens::Density::Comfortable, style: desktop_tokens::DesktopStyle::Maia },
   ]
 }
+
+///| Multi-layer drop shadows currently bound on `d`.
+fn test_support_shadows(d : view::Drawn) -> Array[paint::DropShadow] {
+  match ui::view_tree() {
+    Some(tree) => tree.shadows_of(d.id)
+    None => []
+  }
+}
+
+///| Whether `d` casts any visible shadow (either single-layer `View::shadow` or multi-layer `View::shadows`).
+fn test_support_has_shadow(d : view::Drawn) -> Bool {
+  if (d.shadow.2 & 0xFFL) != 0L {
+    return true
+  }
+  for s in test_support_shadows(d) {
+    if (s.color & 0xFFL) != 0L {
+      return true
+    }
+  }
+  false
+}
+
+///| Whether `d`'s multi-layer shadows equal `layers` (exact order, geometry and colour).
+fn test_support_shadows_match(d : view::Drawn, layers : Array[desktop_tokens::DropShadowLayer]) -> Bool {
+  let got = test_support_shadows(d)
+  if got.length() != layers.length() {
+    return false
+  }
+  for i, l in layers {
+    let g = got[i]
+    if g.color != l.ink || g.dx != l.dx || g.dy != l.dy || g.blur != l.blur || g.spread != l.spread {
+      return false
+    }
+  }
+  true
+}

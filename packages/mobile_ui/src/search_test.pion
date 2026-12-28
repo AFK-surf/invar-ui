@@ -282,7 +282,7 @@ test "search: floating at a foot, 48 r24, the floating ground and its shadow" {
     for d in t.drawn() {
       if d.ground == th.floating && (d.h - 48.0).abs() < 0.01 {
         debug_assert((d.radius - 24.0).abs() < 0.01, "floating r24")
-        debug_assert(d.shadow == (th.shadow_float.blur, th.shadow_float.dy, th.shadow_float.ink), "float shadow")
+        debug_assert(a_surface_test_shadows_match(d, th.shadow_layers(mobile_tokens::ShadowStep::Lg)), "float shadow")
       }
     }
     mobile_audit::assert_mobile_native(t, label="floating")

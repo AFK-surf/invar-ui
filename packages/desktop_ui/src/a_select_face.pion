@@ -155,7 +155,7 @@ pub fn select_trigger_paint(
     if e > 0.0 { (w, desktop_tokens::lerp_color(ink, th.danger_mark, e)) } else { (w, ink) }
   }))
   if variant == SelectTriggerVariant::Classic {
-    let _ = lift(face, fn(th) { th.shadow_raised })
+    let _ = lift_layers(face, fn(th) { th.shadow_layers(desktop_tokens::ShadowStep::Xs) })
     // (a hairline of light along its top inside its edge, cut by a box one hairline in whose corners follow the face's:
     // its corners a look, so the suite's style or a capsule moves them with nothing laid out)
     let _ = face.box(fn(inner : view::View) -> Unit {

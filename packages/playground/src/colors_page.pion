@@ -764,7 +764,7 @@ fn colors_lifted(all : view::View, st : St, grid : signals::Signal[ColorsGrid], 
     layer(fit.out + gap + line, fn(v) {
       let _ = v.ground(view::Live::By(ink))
       if lifted {
-        let _ = v.shadow(view::Live::By(fn() { let sh = desktop_tokens::theme(v).shadow_float; (sh.blur, sh.dy, sh.ink) }))
+        let _ = desktop_ui::lift_layers(v, fn(th) { th.shadow_layers(desktop_tokens::ShadowStep::Lg) })
       }
     })
     layer(fit.out + gap, fn(v) { let _ = v.ground(view::Live::By(fn() { st.p().panel })) })

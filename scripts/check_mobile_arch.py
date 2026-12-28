@@ -90,6 +90,7 @@ FOUNDATION_FILES = ("text.pion", "base.pion")
 
 CORE_TOKEN_FILES = {
     "theme.pion",
+    "shadow.pion",
     "type.pion",
     "motion.pion",
     "platform.pion",

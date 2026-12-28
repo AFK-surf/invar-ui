@@ -288,10 +288,11 @@ test "a_surface: a Hard finish casts a sharp shadow, and several hard ones are r
     })
   })
   // (a floating surface's lift under `Hard`: no blur, dropped `finish_hard_drop`, in the look's ink)
-  let (blur, dy, ink) = test_support_drawn(t, test_support_node(card)).shadow
-  assert_eq(blur, 0.0)
-  assert_eq(dy, desktop_tokens::finish_hard_drop(desktop_tokens::ShadowStep::Lg))
-  assert_true((ink & 0xFFL) != 0L)
+  let card_shs = test_support_shadows(test_support_drawn(t, test_support_node(card)))
+  assert_eq(card_shs.length(), 1)
+  assert_eq(card_shs[0].blur, 0.0)
+  assert_eq(card_shs[0].dy, desktop_tokens::finish_hard_drop(desktop_tokens::ShadowStep::Lg))
+  assert_true((card_shs[0].color & 0xFFL) != 0L)
   let b = test_support_node(ringed)
   let cast = b.tree.shadows_of(b.id())
   assert_eq(cast.length(), 2)
@@ -311,17 +312,17 @@ test "a_surface: a floating surface and a menu stand on the suite's layered lift
   })
   let f = test_support_node(held)
   let r = test_support_node(card)
-  debug_assert(f.tree.shadows_of(f.id()).is_empty(), "none by default")
-  let one = test_support_drawn(t, f).shadow
+  let base_n = desktop_tokens::Theme::from_preset(preset.get()).shadow_layers(desktop_tokens::ShadowStep::Lg).length()
+  debug_assert(f.tree.shadows_of(f.id()).length() == base_n, "base float layers by default")
   test_support_composited(t, fn() { preset.set(preset.get().with_metrics(desktop_tokens::MetricsProfile::DesignTool)) }, label="layered")
   let layers = f.tree.shadows_of(f.id())
-  debug_assert(layers.length() == 2, "a contact shadow and a ring")
-  debug_assert(test_support_drawn(t, f).shadow == one, "over its one shadow, kept")
-  debug_assert(r.tree.shadows_of(r.id()).is_empty(), "a raised card on its own low lift")
+  debug_assert(layers.length() == base_n + 2, "a contact shadow and a ring over the float layers")
+  debug_assert(r.tree.shadows_of(r.id()).length() == desktop_tokens::Theme::from_preset(preset.get()).shadow_layers(desktop_tokens::ShadowStep::Xs).length(), "a raised card on its own low lift")
   test_support_composited(t, fn() { preset.set(preset.get().with_finish(desktop_tokens::Finish::Hard)) }, label="hard")
-  debug_assert(f.tree.shadows_of(f.id()).is_empty(), "a hard finish's one drop")
+  debug_assert(f.tree.shadows_of(f.id()).length() == 1, "a hard finish's one drop")
   test_support_composited(t, fn() { preset.set(preset.get().with_finish(desktop_tokens::Finish::Keycap).with_dark(true)) }, label="dark")
-  debug_assert(f.tree.shadows_of(f.id())[1].color == desktop_tokens::elevation_ring_dark.ink, "the dark ring")
+  let dark_layers = f.tree.shadows_of(f.id())
+  debug_assert(dark_layers[dark_layers.length() - 1].color == desktop_tokens::elevation_ring_dark.ink, "the dark ring")
 }
 
 ///| Whether `v`, or a node in it (a field's words are its own node's, inside it), sets words in `face`.
@@ -384,18 +385,22 @@ test "surface: a product's own surface says a step of the shadow ladder, drawn a
       test_support_composited(t, fn() { preset.set(preset.get().with_dark(dark).with_finish(finish)) }, label="\{finish.name()} \{dark}")
       let th = desktop_tokens::Theme::from_preset(preset.get())
       for i, step in desktop_tokens::shadow_steps {
-        let s = th.shadow(step)
-        debug_assert(test_support_drawn(t, cards[i]).shadow == (s.blur, s.dy, s.ink), "\{step.name()} \{finish.name()} \{dark}")
+        let ls = th.shadow_layers(step)
+        debug_assert(test_support_shadows_match(test_support_drawn(t, cards[i]), ls), "\{step.name()} \{finish.name()} \{dark}")
       }
     }
   }
   assert_eq(test_support_idle(t), 0)
-  // (under metrics that say a layered lift, `Lg` and `Xl` cast its layers as a floating surface and an overlay do)
+  // (under metrics that say a layered lift, `Lg`..`X3l` cast its extra layers as a floating surface and an overlay do)
   preset.set(desktop_tokens::SuitePreset::{ ..desktop_tokens::SuitePreset::default(), metrics: desktop_tokens::MetricsProfile::DesignTool })
   let _ = t.frames(4, ms=16.0)
+  let dth = desktop_tokens::Theme::from_preset(preset.get())
   for i, step in desktop_tokens::shadow_steps {
-    let layered = step == desktop_tokens::ShadowStep::Lg || step == desktop_tokens::ShadowStep::Xl
-    debug_assert((cards[i].tree.shadows_of(cards[i].id()).length() > 0) == layered, "layers \{step.name()}")
+    let extra = match step {
+      desktop_tokens::ShadowStep::Lg | desktop_tokens::ShadowStep::Xl | desktop_tokens::ShadowStep::X2l | desktop_tokens::ShadowStep::X3l => 2
+      _ => 0
+    }
+    debug_assert(cards[i].tree.shadows_of(cards[i].id()).length() == dth.shadow_layers(step).length() + extra, "layers \{step.name()}")
   }
 }
 

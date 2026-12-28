@@ -723,7 +723,7 @@ test "select: four trigger looks by two highlights: drawn as Radix's, opening an
           }
           (SelectTriggerVariant::Classic, Some(f)) => {
             assert_eq(f.ground, th.floating)
-            assert_true(f.shadow.0 > 0.0)
+            assert_true(test_support_has_shadow(f))
           }
           (SelectTriggerVariant::Soft, Some(f)) => assert_eq(f.ground, desktop_tokens::tinted(th, th.canvas, th.accent))
           (SelectTriggerVariant::Ghost, None) => ()

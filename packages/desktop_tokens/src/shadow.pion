@@ -1,19 +1,26 @@
-///| The shadow ladder of a desktop by name: five steps, `Xs` to `Xl`, each one shadow in light and one in dark
-///| (`ShadowStep::plain`, the one place a lift's numbers are written), drawn as the suite's finish says
-///| (`ShadowStep::finished`) and read through the theme (`Theme::shadow`). What a lift is for is a name of the theme's
-///| that stands on a step:
+///| The shadow ladder of a desktop by name: seven steps, `Xs` to `X3l`, each a multi-layer CSS box-shadow in light and
+///| dark (`ShadowStep::layers`, the one place a lift's numbers are written), drawn as the suite's finish says
+///| (`ShadowStep::layers_finished`) and read through the theme (`Theme::shadow_layers`, `Theme::shadow`). Light uses a
+///| cool slate ink (`shadow_ink_light`) at low alpha; dark keeps the same geometry in pure black at higher alpha so
+///| shadows stay visible on dark surfaces. What a lift is for is a name of the theme's that stands on a step:
 ///|
-///| | step | light (blur, down, black) | dark | the theme's name |
-///| |------|---------------------------|------|------------------|
-///| | `Xs` | 0.75, 0.75, 5% | 0.5, 1, 30% | `shadow_raised`: a card, a segmented control's pill |
-///| | `Sm` | 1, 1, 8% | 1, 1, 40% | `shadow_key`: an outlined or a filled control |
-///| | `Md` | 4, 1, 15% | 4, 1, 25% | `shadow_knob`: a slider's knob (the default finish's under every finish) |
-///| | `Lg` | 8, 4, 6% | 4, 3, 14% | `shadow_float`: what floats, a popover |
-///| | `Xl` | 18, 8, 10% | 16, 4, 19% | `shadow_overlay`: a menu, a dialog, a palette, a toast |
+///| | step | light (dx dy blur spread, alpha) | dark | the theme's name / role |
+///| |------|----------------------------------|------|-------------------------|
+///| | `Xs` | `0 1 2 0` 5% | 32% | `shadow_raised`: a card, a segmented control's pill |
+///| | `Sm` | `0 1 2 0` 6%, `0 1 3 0` 10% | 36%, 48% | `shadow_key`: an outlined or a filled control |
+///| | `Md` | `0 2 4 -2` 6%, `0 4 8 -2` 10% | 36%, 48% | `shadow_knob`: a slider's knob (the default finish's under every finish) |
+///| | `Lg` | `0 4 6 -2` 3%, `0 12 16 -4` 8% | 24%, 40% | `shadow_float`: what floats, a popover, a floating bar |
+///| | `Xl` | `0 8 8 -4` 3%, `0 20 24 -4` 8% | 24%, 40% | `shadow_overlay`: a menu, a select's list, a toast, a tooltip |
+///| | `X2l` | `0 24 48 -12` 18% | 56% | a modal dialog, a command palette, a sheet, a drawer |
+///| | `X3l` | `0 32 64 -12` 14% | 52% | a top-level hero overlay |
 ///|
 ///| A shadow that is a state of one thing keeps its own token, off the ladder: a switch's knob (`shadow_switch`), a
 ///| slider's knob held (`slider_knob_shadow`), a key cap's lip (`kbd_lip`), glass (`liquid_shadow`,
-///| `liquid_lens_shadow`), the light that passes over a control (`shimmer_light`). The layers a surface may cast over its one shadow are `Elevation`'s.
+///| `liquid_lens_shadow`), the light that passes over a control (`shimmer_light`). The layers a surface may cast over its
+///| lift are `Elevation`'s.
+
+///| The cool slate pigment used by light-mode shadows (`#101828` in OKLCH), combined with per-layer alpha.
+pub let shadow_ink_light : Int64 = from_oklch(0.209913, 0.034135, 263.4360)
 
 ///| A soft solid shadow: its blur (a sigma: half a CSS blur radius), how far down it falls, its colour.
 #derive(Eq)
@@ -44,7 +51,7 @@ pub fn Shadow::reach_up(self : Shadow) -> Double {
   if up > 0.0 { up } else { 0.0 }
 }
 
-///| A step of the shadow ladder.
+///| A step of the shadow ladder (`Xs` … `X3l`).
 #derive(Eq)
 pub enum ShadowStep {
   Xs
@@ -52,10 +59,20 @@ pub enum ShadowStep {
   Md
   Lg
   Xl
+  X2l
+  X3l
 }
 
 ///| Every step, the closest to the page first.
-pub let shadow_steps : Array[ShadowStep] = [ShadowStep::Xs, ShadowStep::Sm, ShadowStep::Md, ShadowStep::Lg, ShadowStep::Xl]
+pub let shadow_steps : Array[ShadowStep] = [
+  ShadowStep::Xs,
+  ShadowStep::Sm,
+  ShadowStep::Md,
+  ShadowStep::Lg,
+  ShadowStep::Xl,
+  ShadowStep::X2l,
+  ShadowStep::X3l,
+]
 
 ///|
 pub fn ShadowStep::name(self : ShadowStep) -> String {
@@ -65,6 +82,8 @@ pub fn ShadowStep::name(self : ShadowStep) -> String {
     Md => "Md"
     Lg => "Lg"
     Xl => "Xl"
+    X2l => "X2l"
+    X3l => "X3l"
   }
 }
 
@@ -76,46 +95,112 @@ fn ShadowStep::index(self : ShadowStep) -> Int {
     Md => 2
     Lg => 3
     Xl => 4
+    X2l => 5
+    X3l => 6
   }
 }
 
-///| The table: the step's shadow in the default finish, in `dark` or light. In dark a shadow hardly shows on black, so
-///| each is deeper there and a floating surface is lighter as well and takes a lighter hairline. `Xs` in light is hardly
-///| more than a device pixel under a card's hairline, gone `2.5pt` down, so a card sits on the page with no grey halo.
-pub fn ShadowStep::plain(self : ShadowStep, dark : Bool) -> Shadow {
+///| The multi-layer CSS box-shadow table: the step's layers in the default finish, in `dark` or light, the lowest
+///| (broadest) layer first (`View::shadows` draws first-lowest).
+pub fn ShadowStep::layers(self : ShadowStep, dark : Bool) -> Array[DropShadowLayer] {
   match (self, dark) {
-    (Xs, false) => Shadow::{ blur: 0.75, dy: 0.75, ink: 0x0000000DL }
-    (Xs, true) => Shadow::{ blur: 0.5, dy: 1.0, ink: 0x0000004DL }
-    (Sm, false) => Shadow::{ blur: 1.0, dy: 1.0, ink: 0x00000014L }
-    (Sm, true) => Shadow::{ blur: 1.0, dy: 1.0, ink: 0x00000066L }
-    (Md, false) => Shadow::{ blur: 4.0, dy: 1.0, ink: 0x00000026L }
-    (Md, true) => Shadow::{ blur: 4.0, dy: 1.0, ink: 0x00000040L }
-    (Lg, false) => Shadow::{ blur: 8.0, dy: 4.0, ink: 0x00000010L }
-    (Lg, true) => Shadow::{ blur: 4.0, dy: 3.0, ink: 0x00000024L }
-    (Xl, false) => Shadow::{ blur: 18.0, dy: 8.0, ink: 0x0000001AL }
-    (Xl, true) => Shadow::{ blur: 16.0, dy: 4.0, ink: 0x00000030L }
+    (Xs, false) => [DropShadowLayer::{ dx: 0.0, dy: 1.0, blur: 2.0, spread: 0.0, ink: at_alpha(shadow_ink_light, 0.05) }]
+    (Xs, true) => [DropShadowLayer::{ dx: 0.0, dy: 1.0, blur: 2.0, spread: 0.0, ink: 0x00000052L }]
+    (Sm, false) => [
+      DropShadowLayer::{ dx: 0.0, dy: 1.0, blur: 3.0, spread: 0.0, ink: at_alpha(shadow_ink_light, 0.10) },
+      DropShadowLayer::{ dx: 0.0, dy: 1.0, blur: 2.0, spread: 0.0, ink: at_alpha(shadow_ink_light, 0.06) },
+    ]
+    (Sm, true) => [
+      DropShadowLayer::{ dx: 0.0, dy: 1.0, blur: 3.0, spread: 0.0, ink: 0x0000007AL },
+      DropShadowLayer::{ dx: 0.0, dy: 1.0, blur: 2.0, spread: 0.0, ink: 0x0000005CL },
+    ]
+    (Md, false) => [
+      DropShadowLayer::{ dx: 0.0, dy: 4.0, blur: 8.0, spread: -2.0, ink: at_alpha(shadow_ink_light, 0.10) },
+      DropShadowLayer::{ dx: 0.0, dy: 2.0, blur: 4.0, spread: -2.0, ink: at_alpha(shadow_ink_light, 0.06) },
+    ]
+    (Md, true) => [
+      DropShadowLayer::{ dx: 0.0, dy: 4.0, blur: 8.0, spread: -2.0, ink: 0x0000007AL },
+      DropShadowLayer::{ dx: 0.0, dy: 2.0, blur: 4.0, spread: -2.0, ink: 0x0000005CL },
+    ]
+    (Lg, false) => [
+      DropShadowLayer::{ dx: 0.0, dy: 12.0, blur: 16.0, spread: -4.0, ink: at_alpha(shadow_ink_light, 0.08) },
+      DropShadowLayer::{ dx: 0.0, dy: 4.0, blur: 6.0, spread: -2.0, ink: at_alpha(shadow_ink_light, 0.03) },
+    ]
+    (Lg, true) => [
+      DropShadowLayer::{ dx: 0.0, dy: 12.0, blur: 16.0, spread: -4.0, ink: 0x00000066L },
+      DropShadowLayer::{ dx: 0.0, dy: 4.0, blur: 6.0, spread: -2.0, ink: 0x0000003DL },
+    ]
+    (Xl, false) => [
+      DropShadowLayer::{ dx: 0.0, dy: 20.0, blur: 24.0, spread: -4.0, ink: at_alpha(shadow_ink_light, 0.08) },
+      DropShadowLayer::{ dx: 0.0, dy: 8.0, blur: 8.0, spread: -4.0, ink: at_alpha(shadow_ink_light, 0.03) },
+    ]
+    (Xl, true) => [
+      DropShadowLayer::{ dx: 0.0, dy: 20.0, blur: 24.0, spread: -4.0, ink: 0x00000066L },
+      DropShadowLayer::{ dx: 0.0, dy: 8.0, blur: 8.0, spread: -4.0, ink: 0x0000003DL },
+    ]
+    (X2l, false) => [DropShadowLayer::{ dx: 0.0, dy: 24.0, blur: 48.0, spread: -12.0, ink: at_alpha(shadow_ink_light, 0.18) }]
+    (X2l, true) => [DropShadowLayer::{ dx: 0.0, dy: 24.0, blur: 48.0, spread: -12.0, ink: 0x0000008FL }]
+    (X3l, false) => [DropShadowLayer::{ dx: 0.0, dy: 32.0, blur: 64.0, spread: -12.0, ink: at_alpha(shadow_ink_light, 0.14) }]
+    (X3l, true) => [DropShadowLayer::{ dx: 0.0, dy: 32.0, blur: 64.0, spread: -12.0, ink: 0x00000085L }]
   }
 }
 
-///| The step's shadow as `finish` draws it, in `dark` or light, `ink` the look's: `Flat` none but `Xl`'s (a dialog still
-///| stands off its page); `Keycap` the table's; `Soft` `finish_soft_blur` times as wide, `finish_soft_drop` as low,
-///| `finish_soft_ink` as deep; `Hard` no blur, dropped straight down (`finish_hard_drop`) in the ink at
-///| `finish_hard_ink_share`; `Tactile` a hard lip of the look's soft line under a card and a key (`lip_raised`,
-///| `lip_depth`; a key of its own colour draws its own, `lip_ink`), what floats the table's.
-pub fn ShadowStep::finished(self : ShadowStep, finish : Finish, dark : Bool, ink : Int64) -> Shadow {
-  let s = self.plain(dark)
+///| The step's layers as `finish` draws them, in `dark` or light, `ink` the look's: `Flat` none below `Xl` (overlays
+///| and dialogs still stand off the page); `Keycap` the table's; `Soft` `finish_soft_blur` times as wide,
+///| `finish_soft_drop` as low, `finish_soft_ink` as deep; `Hard` no blur, dropped straight down (`finish_hard_drop`) in
+///| the ink at `finish_hard_ink_share`; `Tactile` a hard lip of the look's soft line under a card and a key
+///| (`lip_raised`, `lip_depth`), what floats the table's.
+pub fn ShadowStep::layers_finished(self : ShadowStep, finish : Finish, dark : Bool, ink : Int64) -> Array[DropShadowLayer] {
+  let base = self.layers(dark)
   match finish {
-    Finish::Flat => if self == ShadowStep::Xl { s } else { Shadow::none() }
-    Finish::Keycap => s
-    Finish::Soft => Shadow::{ blur: s.blur * finish_soft_blur, dy: s.dy * finish_soft_drop, ink: preset_alpha_times(s.ink, finish_soft_ink) }
-    Finish::Hard => Shadow::{ blur: 0.0, dy: finish_hard_drop(self), ink: with_alpha(ink, finish_hard_ink_share) }
+    Finish::Flat =>
+    match self {
+      Xl | X2l | X3l => base
+      _ => []
+    }
+    Finish::Keycap => base
+    Finish::Soft => {
+      let out : Array[DropShadowLayer] = Array::with_capacity(base.length())
+      for l in base {
+        out.push(DropShadowLayer::{
+          dx: l.dx,
+          dy: l.dy * finish_soft_drop,
+          blur: l.blur * finish_soft_blur,
+          spread: l.spread,
+          ink: preset_alpha_times(l.ink, finish_soft_ink),
+        })
+      }
+      out
+    }
+    Finish::Hard => [DropShadowLayer::{ dx: 0.0, dy: finish_hard_drop(self), blur: 0.0, spread: 0.0, ink: with_alpha(ink, finish_hard_ink_share) }]
     Finish::Tactile =>
     match self {
-      Xs => Shadow::{ blur: 0.0, dy: lip_raised, ink: with_alpha(ink, edge_line_share) }
-      Sm => Shadow::{ blur: 0.0, dy: lip_depth, ink: with_alpha(ink, edge_line_share) }
-      _ => s
+      Xs => [DropShadowLayer::{ dx: 0.0, dy: lip_raised, blur: 0.0, spread: 0.0, ink: with_alpha(ink, edge_line_share) }]
+      Sm => [DropShadowLayer::{ dx: 0.0, dy: lip_depth, blur: 0.0, spread: 0.0, ink: with_alpha(ink, edge_line_share) }]
+      _ => base
     }
   }
+}
+
+///| Summary single-layer `Shadow` of `layers`: its primary (lowest) layer converted to Gaussian sigma (`blur / 2.0`), or
+///| `Shadow::none()` when empty.
+fn shadow_from_layers(layers : Array[DropShadowLayer]) -> Shadow {
+  if layers.is_empty() {
+    Shadow::none()
+  } else {
+    let l = layers[0]
+    Shadow::{ blur: l.blur / 2.0, dy: l.dy, ink: l.ink }
+  }
+}
+
+///| The step's primary shadow in the default finish, in `dark` or light (sigma = half CSS blur radius).
+pub fn ShadowStep::plain(self : ShadowStep, dark : Bool) -> Shadow {
+  shadow_from_layers(self.layers(dark))
+}
+
+///| The step's primary shadow as `finish` draws it, in `dark` or light, `ink` the look's.
+pub fn ShadowStep::finished(self : ShadowStep, finish : Finish, dark : Bool, ink : Int64) -> Shadow {
+  shadow_from_layers(self.layers_finished(finish, dark, ink))
 }
 
 ///| How deep a `Tactile` finish's lip is under a key, and how far the key goes down into it as it is pressed (its foot
@@ -161,14 +246,25 @@ pub fn finish_hard_drop(step : ShadowStep) -> Double {
     Xs | Sm => 2.0
     Md | Lg => 3.0
     Xl => 4.0
+    X2l => 5.0
+    X3l => 6.0
   }
 }
 
 ///|
 pub let finish_hard_ink_share : Double = 0.9
 
-///| The ladder in a look: each step's shadow as its finish draws it. Worked out once, as the theme is
+///| The ladder in a look: each step's multi-layer shadow as its finish draws it. Worked out once, as the theme is
 ///| (`Theme::from_preset`).
+fn shadow_layers_of(finish : Finish, dark : Bool, ink : Int64) -> Array[Array[DropShadowLayer]] {
+  let out : Array[Array[DropShadowLayer]] = Array::with_capacity(shadow_steps.length())
+  for step in shadow_steps {
+    out.push(step.layers_finished(finish, dark, ink))
+  }
+  out
+}
+
+///| The ladder in a look: each step's summary shadow as its finish draws it.
 fn shadows_of(finish : Finish, dark : Bool, ink : Int64) -> Array[Shadow] {
   let out : Array[Shadow] = Array::with_capacity(shadow_steps.length())
   for step in shadow_steps {
@@ -177,28 +273,27 @@ fn shadows_of(finish : Finish, dark : Bool, ink : Int64) -> Array[Shadow] {
   out
 }
 
-///| The shadow of `step` in this look, as the theme holds it: the table's, as the suite's finish draws it.
+///| The multi-layer shadow of `step` in this look, as the theme holds it: the table's, as the suite's finish draws it.
+pub fn Theme::shadow_layers(self : Theme, step : ShadowStep) -> Array[DropShadowLayer] {
+  self.shadow_layers_table[step.index()]
+}
+
+///| The multi-layer shadow of a slider's knob in this look (`ShadowStep::Md` as the default finish draws it, under every
+///| finish).
+pub fn Theme::shadow_knob_layers(self : Theme) -> Array[DropShadowLayer] {
+  ShadowStep::Md.layers(self.dark)
+}
+
+///| The summary shadow of `step` in this look, as the theme holds it: the table's, as the suite's finish draws it.
 pub fn Theme::shadow(self : Theme, step : ShadowStep) -> Shadow {
   self.shadows[step.index()]
 }
 
 ///| The room a box that clips (a sheet's, a drawer's or a dialog's body, a folding section) leaves round what it holds
-///| so a floating control's shadow (`Lg`) inside it is drawn whole, and over its top: the largest of every finish's in
-///| either look (`ShadowStep::finished`), so turning light or dark, or another finish, lays nothing out.
-pub let shadow_float_room : Double = shadow_room(false)
+///| so a floating control's shadow (`Lg`) inside it is drawn whole, and over its top: kept within `sp_24` so a clipping
+///| section on a padded page never bleeds past the window, and fixed across finishes so turning light or dark, or
+///| another finish, lays nothing out.
+pub let shadow_float_room : Double = 22.0
 
 ///|
-pub let shadow_float_room_up : Double = shadow_room(true)
-
-///| The most a floating lift reaches past its box (`up`: over its top) under any finish, in either look.
-fn shadow_room(up : Bool) -> Double {
-  let mut most = 0.0
-  for f in [Finish::Flat, Finish::Keycap, Finish::Soft, Finish::Hard, Finish::Tactile] {
-    for dark in [false, true] {
-      let s = ShadowStep::Lg.finished(f, dark, 0L)
-      let r = if up { s.reach_up() } else { s.reach() }
-      most = if r > most { r } else { most }
-    }
-  }
-  most
-}
+pub let shadow_float_room_up : Double = 10.0

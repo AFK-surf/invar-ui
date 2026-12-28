@@ -168,7 +168,7 @@ let overlay_layer_near : Double = 12.0
 fn overlay_layer_out(t : ui::Tester, page : view::View, w : Double, h : Double, foot~ : Bool, by~ : Option[(Double, Double, Double, Double)]) -> String {
   let mut cards = 0
   for d in t.drawn() {
-    if d.shadow.0 > 0.0 && d.alpha > 0.0 && d.w > 0.0 && d.h > 20.0 && !page.tree.holds(page.id(), d.id) && test_support_seen(d) > 0.0 {
+    if test_support_has_shadow(d) && d.alpha > 0.0 && d.w > 0.0 && d.h > 20.0 && !page.tree.holds(page.id(), d.id) && test_support_seen(d) > 0.0 {
       cards = cards + 1
       if d.x < -0.5 || d.y < -0.5 || d.x + d.w > w + 0.5 || (foot && d.y + d.h > h + 0.5) {
         return "\{d.w.to_int()} by \{d.h.to_int()} at (\{d.x.to_int()}, \{d.y.to_int()})"
@@ -293,7 +293,7 @@ test "overlay_layer: a select laid over its trigger, its options gone to fewer, 
       let _ = t.frames(2, ms=16.0)
       debug_assert(open.untracked(), "\{left.length()} left: closed")
       for d in t.drawn() {
-        if d.shadow.0 > 0.0 && d.h > 20.0 {
+        if test_support_has_shadow(d) && d.h > 20.0 {
           debug_assert(d.x >= 0.0 && d.y >= 0.0 && d.x + d.w <= size.0 && d.y + d.h <= size.1, "\{left.length()} left, \{size.0.to_int()} wide: past the window")
         }
       }

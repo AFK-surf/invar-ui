@@ -200,8 +200,7 @@ fn audit_shadow_reach(tree : view::Tree, d : view::Drawn) -> Option[(Double, Dou
     if !one.visible() {
       continue
     }
-    let spread = if one.spread > 0.0 { one.spread } else { 0.0 }
-    let reach = audit_shadow_sigmas * one.blur / 2.0 + spread
+    let reach = (audit_shadow_sigmas * one.blur / 2.0 + one.spread).max(0.0)
     take(d.y + one.dy - reach, d.y + d.h + one.dy + reach, d.x + one.dx - reach, d.x + d.w + one.dx + reach)
   }
   out

@@ -83,7 +83,7 @@ test "empty_state: its other action is an outlined key cap (a hairline round the
         assert_eq(d.ground, desktop_tokens::btn_key_fill(th, th.canvas))
         debug_assert(d.ground != th.pill && d.ground != desktop_tokens::fill_step(th, th.canvas), "a grey block, not a key cap")
         assert_eq(d.edge, (desktop_tokens::btn_outline_w, th.hair))
-        debug_assert((d.shadow.2 & 0xFFL) != 0L, "no shadow under the key cap")
+        debug_assert(test_support_has_shadow(d), "no shadow under the key cap")
       }
       None => abort("no key cap drawn round Import")
     }

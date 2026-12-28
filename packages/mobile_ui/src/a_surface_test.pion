@@ -1,6 +1,7 @@
 import "invar_icons"
 import "mobile_audit"
 import "mobile_tokens"
+import "paint"
 import "signals"
 import "ui"
 import "view"
@@ -47,7 +48,43 @@ fn a_surface_test_four(c : (Double, Double, Double, Double)) -> String {
 
 ///| What a surface looks like: its fill, corners, rim and shadow.
 fn a_surface_test_look(d : view::Drawn) -> String {
-  "ground \{d.ground} corners \{a_surface_test_four(a_surface_test_corners(d))} edge (\{d.edge.0}, \{d.edge.1}) shadow (\{d.shadow.0}, \{d.shadow.1}, \{d.shadow.2})"
+  "ground \{d.ground} corners \{a_surface_test_four(a_surface_test_corners(d))} edge (\{d.edge.0}, \{d.edge.1}) shadow (\{d.shadow.0}, \{d.shadow.1}, \{d.shadow.2}) layers \{a_surface_test_shadows(d).length()}"
+}
+
+///| Multi-layer drop shadows currently bound on `d`.
+fn a_surface_test_shadows(d : view::Drawn) -> Array[paint::DropShadow] {
+  match ui::view_tree() {
+    Some(tree) => tree.shadows_of(d.id)
+    None => []
+  }
+}
+
+///| Whether `d` casts any visible shadow (single-layer `View::shadow` or multi-layer `View::shadows`).
+fn a_surface_test_has_shadow(d : view::Drawn) -> Bool {
+  if (d.shadow.2 & 0xFFL) != 0L {
+    return true
+  }
+  for s in a_surface_test_shadows(d) {
+    if (s.color & 0xFFL) != 0L {
+      return true
+    }
+  }
+  false
+}
+
+///| Whether `d`'s multi-layer shadows equal `layers` (exact order, geometry and colour).
+fn a_surface_test_shadows_match(d : view::Drawn, layers : Array[mobile_tokens::DropShadowLayer]) -> Bool {
+  let got = a_surface_test_shadows(d)
+  if got.length() != layers.length() {
+    return false
+  }
+  for i, l in layers {
+    let g = got[i]
+    if g.color != l.ink || g.dx != l.dx || g.dy != l.dy || g.blur != l.blur || g.spread != l.spread {
+      return false
+    }
+  }
+  true
 }
 
 ///| A kind's name.
@@ -65,15 +102,15 @@ fn a_surface_test_name(k : SurfaceKind) -> String {
   }
 }
 
-///| A box `w × h` drawn as `kind`, alone on the page, as drawn.
-fn a_surface_test_atom(
+///| A box `w × h` drawn as `kind`, alone on the page, as drawn with its multi-layer shadows.
+fn a_surface_test_atom_with_layers(
   kind : SurfaceKind,
   w : Double,
   h : Double,
   dark : Bool,
   radius~ : SurfaceRadius = Auto,
   lift? : SurfaceLift,
-) -> view::Drawn {
+) -> (view::Drawn, Array[paint::DropShadow]) {
   let t = a_surface_test_page(dark=dark, fn(p) {
     let _ = p.box(fn(holder : view::View) -> Unit {
       let _ = holder.padding(view::Live::Is((20.0, 0.0, 0.0, 0.0)))
@@ -84,8 +121,35 @@ fn a_surface_test_atom(
   })
   let _ = t.frames(2, ms=16.0)
   let d = a_surface_test_find(t, "the atom", fn(d) { d.x == 20.0 && d.y == 40.0 && d.w == w && d.h == h })
+  let shs = a_surface_test_shadows(d)
   t.dispose()
-  d
+  (d, shs)
+}
+
+///| A box `w × h` drawn as `kind`, alone on the page, as drawn.
+fn a_surface_test_atom(
+  kind : SurfaceKind,
+  w : Double,
+  h : Double,
+  dark : Bool,
+  radius~ : SurfaceRadius = Auto,
+  lift? : SurfaceLift,
+) -> view::Drawn {
+  a_surface_test_atom_with_layers(kind, w, h, dark, radius~, lift?=lift).0
+}
+
+///| Whether `got` matches `layers`.
+fn a_surface_test_layers_eq(got : Array[paint::DropShadow], layers : Array[mobile_tokens::DropShadowLayer]) -> Bool {
+  if got.length() != layers.length() {
+    return false
+  }
+  for i, l in layers {
+    let g = got[i]
+    if g.color != l.ink || g.dx != l.dx || g.dy != l.dy || g.blur != l.blur || g.spread != l.spread {
+      return false
+    }
+  }
+  true
 }
 
 ///| Asserts the atom of `kind` draws `existing` (found by `pick` in what `build` makes) exactly: same fill, corners,
@@ -107,9 +171,10 @@ fn a_surface_test_same(
     act(t)
     mobile_audit::walk_on(t, 60)
     let d = a_surface_test_find(t, what, fn(d) { pick(th, d) })
+    let d_shs = a_surface_test_shadows(d)
     t.dispose()
-    let a = a_surface_test_atom(kind, d.w, d.h, dark, radius=radius, lift?=lift)
-    debug_assert(a_surface_test_look(a) == a_surface_test_look(d), "\{what} dark=\{dark}:\n  atom     \{a_surface_test_look(a)}\n  existing \{a_surface_test_look(d)}")
+    let (a, a_shs) = a_surface_test_atom_with_layers(kind, d.w, d.h, dark, radius=radius, lift?=lift)
+    debug_assert(a_surface_test_look(a) == a_surface_test_look(d) && a_shs == d_shs, "\{what} dark=\{dark}:\n  atom     \{a_surface_test_look(a)} (\{a_shs.length()})\n  existing \{a_surface_test_look(d)} (\{d_shs.length()})")
   }
 }
 
@@ -118,28 +183,27 @@ test "a_surface: each kind's fill, shadow, rim and corners, light and dark" {
     let th = mobile_tokens::Theme::of(dark)
     let rim = (mobile_tokens::rim_w, th.rim)
     let no_rim = (0.0, 0L)
-    let flat = (0.0, 0.0, 0L)
-    let sh = fn(s : mobile_tokens::Shadow) { (s.blur, s.dy, s.ink) }
+    let flat : Array[mobile_tokens::DropShadowLayer] = []
     let rim_dark = if dark { rim } else { no_rim }
-    let cases : Array[(SurfaceKind, Int64, (Double, Double, Int64), (Double, Int64), (Double, Double, Double, Double))] = [
+    let cases : Array[(SurfaceKind, Int64, Array[mobile_tokens::DropShadowLayer], (Double, Int64), (Double, Double, Double, Double))] = [
       (SurfaceKind::Canvas, th.canvas, flat, no_rim, (0.0, 0.0, 0.0, 0.0)),
-      (SurfaceKind::Floating, th.floating, sh(th.shadow_float), rim_dark, (22.0, 22.0, 22.0, 22.0)),
-      (SurfaceKind::Menu, th.menu, sh(th.shadow_overlay), (mobile_tokens::menu_rim_w, mobile_tokens::menu_rim(th)), (24.0, 24.0, 24.0, 24.0)),
+      (SurfaceKind::Floating, th.floating, th.shadow_layers(mobile_tokens::ShadowStep::Lg), rim_dark, (22.0, 22.0, 22.0, 22.0)),
+      (SurfaceKind::Menu, th.menu, th.shadow_layers(mobile_tokens::ShadowStep::Xl), (mobile_tokens::menu_rim_w, mobile_tokens::menu_rim(th)), (24.0, 24.0, 24.0, 24.0)),
       (SurfaceKind::Sheet, th.sheet, flat, rim_dark, (38.0, 38.0, 47.0, 47.0)),
       (SurfaceKind::Well, th.well, flat, no_rim, (24.0, 24.0, 24.0, 24.0)),
       (SurfaceKind::Pill, th.pill, flat, no_rim, (22.0, 22.0, 22.0, 22.0)),
-      (SurfaceKind::Raised, th.floating, sh(th.shadow_raised), rim_dark, (22.0, 22.0, 22.0, 22.0)),
-      (SurfaceKind::Knob, th.knob, sh(th.shadow_knob), no_rim, (22.0, 22.0, 22.0, 22.0)),
+      (SurfaceKind::Raised, th.floating, th.shadow_layers(mobile_tokens::ShadowStep::Sm), rim_dark, (22.0, 22.0, 22.0, 22.0)),
+      (SurfaceKind::Knob, th.knob, th.shadow_knob_layers(), no_rim, (22.0, 22.0, 22.0, 22.0)),
       (SurfaceKind::Dialog, if dark { th.well } else { th.sheet }, flat, rim_dark, (38.0, 38.0, 38.0, 38.0)),
     ]
     for c in cases {
-      let (kind, fill, shadow, edge, corners) = c
+      let (kind, fill, layers, edge, corners) = c
       // (44 high: a capsule's ends are 22 round; 120 high for the kinds with fixed corners)
       let h = match kind { SurfaceKind::Floating | SurfaceKind::Pill | SurfaceKind::Raised | SurfaceKind::Knob => 44.0; _ => 120.0 }
-      let d = a_surface_test_atom(kind, 200.0, h, dark)
+      let (d, shs) = a_surface_test_atom_with_layers(kind, 200.0, h, dark)
       let what = "\{a_surface_test_name(kind)} dark=\{dark}: \{a_surface_test_look(d)}"
       debug_assert(d.ground == fill, what)
-      debug_assert(d.shadow == shadow, what)
+      debug_assert(a_surface_test_layers_eq(shs, layers), what)
       debug_assert(d.edge == edge, what)
       debug_assert(a_surface_test_corners(d) == corners, what)
     }
@@ -156,10 +220,10 @@ test "a_surface: a radius said: capsule at any height, a radius, concentric; a s
   let c = a_surface_test_atom(SurfaceKind::Pill, 120.0, 48.0, false, radius=SurfaceRadius::Concentric(28.0, 4.0))
   debug_assert(c.radius == 24.0, "concentric with 28, 4 in: 24")
   let th = mobile_tokens::Theme::light()
-  let o = a_surface_test_atom(SurfaceKind::Floating, 200.0, 56.0, false, lift=SurfaceLift::Overlay)
-  debug_assert(o.shadow == (th.shadow_overlay.blur, th.shadow_overlay.dy, th.shadow_overlay.ink) && o.ground == th.floating, "floating, lifted as an overlay")
-  let f = a_surface_test_atom(SurfaceKind::Menu, 200.0, 56.0, false, lift=SurfaceLift::Flat)
-  debug_assert(f.shadow == (0.0, 0.0, 0L), "a menu laid flat")
+  let (o, o_shs) = a_surface_test_atom_with_layers(SurfaceKind::Floating, 200.0, 56.0, false, lift=SurfaceLift::Overlay)
+  debug_assert(a_surface_test_layers_eq(o_shs, th.shadow_layers(mobile_tokens::ShadowStep::Xl)) && o.ground == th.floating, "floating, lifted as an overlay")
+  let (f, f_shs) = a_surface_test_atom_with_layers(SurfaceKind::Menu, 200.0, 56.0, false, lift=SurfaceLift::Flat)
+  debug_assert(f_shs.is_empty() && f.shadow == (0.0, 0.0, 0L), "a menu laid flat")
 }
 
 test "a_surface: a step of the corner ladder: each step its points, Full round ends at any height, a step in concentric" {
@@ -517,13 +581,14 @@ test "a_surface: corners_by says each corner apart, followed; lift_shown fades t
     let d = row()
     debug_assert(d.ground == th.well, "a well's fill, as on a well: \{d.ground}")
     debug_assert(a_surface_test_corners(d) == (24.0, 24.0, 0.0, 0.0), "its corners apart: \{a_surface_test_four(a_surface_test_corners(d))}")
-    debug_assert(d.shadow.0 == th.shadow_overlay.blur && d.shadow.1 == th.shadow_overlay.dy && (d.shadow.2 & 0xFFL) == 0L, "no shadow at rest")
+    debug_assert(!a_surface_test_has_shadow(d), "no shadow at rest")
     top.set(12.0)
     risen.set(0.5)
     let _ = t.frames(2, ms=16.0)
     let d = row()
     debug_assert(a_surface_test_corners(d) == (12.0, 12.0, 0.0, 0.0), "the corners followed")
-    debug_assert(d.shadow.2 == mobile_tokens::with_alpha(th.shadow_overlay.ink, 0.5), "half its shadow: \{d.shadow.2}")
+    let half_shs = a_surface_test_shadows(d)
+    debug_assert(half_shs.length() > 0 && half_shs[0].color == mobile_tokens::with_alpha(th.shadow_overlay.ink, 0.5), "half its shadow")
     debug_assert(d.ground == th.well, "its fill whole as its shadow comes")
     debug_assert(seen.length() == 2, "two looked")
     debug_assert(seen[0] == (SurfaceKind::Well, SurfaceKind::Sheet), "a piece of the well: a sheet round it still")
@@ -814,8 +879,8 @@ test "a_surface: a raised surface stands on a tactile look's lip (its line's col
       let mut floating = 0
       for d in t.drawn() {
         if d.h == 70.0 && d.ground == th.floating {
-          let soft = (d.shadow.2 & 0xFFL) > 0L
-          debug_assert(if lipped { !soft && tree.shadows_of(d.id).length() == 1 } else { soft && tree.shadows_of(d.id).length() == 0 }, "one shadow, never two: lipped=\{lipped}")
+          let shs = tree.shadows_of(d.id)
+          debug_assert(if lipped { shs.length() == 1 && shs[0].blur == 0.0 } else { shs.length() == th.shadow_layers(mobile_tokens::ShadowStep::Lg).length() && shs[0].blur > 0.0 }, "one shadow, never two: lipped=\{lipped}")
           floating = floating + 1
         }
       }

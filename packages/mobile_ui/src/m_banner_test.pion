@@ -93,7 +93,7 @@ test "m_banner: each tone's glyph and colour, light and dark; raised on the floa
     }
     debug_assert(m_section_test_where(t, fn(d) { d.ground == th.well && d.radius == mobile_tokens::r_l }).length() == 4, "four grey cards dark=\{dark}")
     let raised = m_section_test_where(t, fn(d) { d.ground == th.floating && d.radius == mobile_tokens::r_l })
-    debug_assert(raised.length() == 1 && raised[0].shadow == (th.shadow_raised.blur, th.shadow_raised.dy, th.shadow_raised.ink), "raised dark=\{dark}")
+    debug_assert(raised.length() == 1 && a_surface_test_shadows_match(raised[0], th.shadow_layers(mobile_tokens::ShadowStep::Sm)), "raised dark=\{dark}")
     debug_assert(raised[0].edge.0 == (if dark { mobile_tokens::rim_w } else { 0.0 }), "a rim in dark")
     let words = m_section_test_words(t, "A notice")
     debug_assert(words[0].ink == th.ink2 && words[3].ink == th.danger, "grey, red for danger")

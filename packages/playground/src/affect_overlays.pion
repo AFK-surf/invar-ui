@@ -165,7 +165,13 @@ fn hover_preview_layer(root : view::View, st : St) -> Unit {
       .presses(view::Live::Is(false))
       .ground(view::Live::By(fn() { st.p().card }))
       .edge(view::Live::By(fn() { (1.0, st.p().card_edge) }))
-      .shadow(view::Live::By(fn() { (24.0, 8.0, st.p().shadow) }))
+      .shadows(view::Live::By(fn() {
+        let out : Array[paint::DropShadow] = []
+        for l in desktop_tokens::ShadowStep::Xl.layers(st.dark.get()) {
+          out.push(paint::drop_shadow(color=l.ink, dx=l.dx, dy=l.dy, blur=l.blur, spread=l.spread))
+        }
+        out
+      }))
       let _ = p.fades(card)
       let _ = p.grows(card, 0.96)
       let _ = mobile_tokens::moved_by_way(card, y_way, fn(_w : Double, _h : Double, t : Double) -> (Double, Double) {

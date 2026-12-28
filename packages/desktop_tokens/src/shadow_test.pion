@@ -32,17 +32,30 @@ test "shadow: a theme holds the ladder as its finish draws it, its names standin
   }
 }
 
-test "shadow: flat keeps the highest alone; hard drops 2, 2, 3, 3, 4 with no blur; none is seen nowhere" {
+test "shadow: flat keeps overlay steps and above; hard drops 2, 2, 3, 3, 4, 5, 6 with no blur; none is seen nowhere" {
   for step in shadow_steps {
     let flat = step.finished(Finish::Flat, false, 0L)
-    debug_assert(flat == (if step == ShadowStep::Xl { step.plain(false) } else { Shadow::none() }), "flat \{step.name()}")
+    let kept = step == ShadowStep::Xl || step == ShadowStep::X2l || step == ShadowStep::X3l
+    debug_assert(flat == (if kept { step.plain(false) } else { Shadow::none() }), "flat \{step.name()}")
   }
-  let drops = [2.0, 2.0, 3.0, 3.0, 4.0]
+  let drops = [2.0, 2.0, 3.0, 3.0, 4.0, 5.0, 6.0]
   for i, step in shadow_steps {
     let hard = step.finished(Finish::Hard, false, 0x0D0D0DFFL)
     debug_assert(hard.blur == 0.0 && hard.dy == drops[i], "hard \{step.name()}")
   }
   debug_assert(Shadow::none().reach() == 0.0 && Shadow::none().reach_up() == 0.0, "none")
+  // (7 steps, light uses cool slate #101828, dark uses #000000)
+  debug_assert(shadow_steps.length() == 7, "7 steps")
+  debug_assert(oklab_apart(shadow_ink_light, 0x101828FFL) < 0.005, "light ink #101828")
+  debug_assert(ShadowStep::Xs.layers(false).length() == 1, "Xs layers")
+  debug_assert(ShadowStep::Sm.layers(false).length() == 2, "Sm layers")
+  debug_assert(ShadowStep::Md.layers(false).length() == 2, "Md layers")
+  debug_assert(ShadowStep::Lg.layers(false).length() == 2, "Lg layers")
+  debug_assert(ShadowStep::Xl.layers(false).length() == 2, "Xl layers")
+  debug_assert(ShadowStep::X2l.layers(false).length() == 1, "X2l layers")
+  debug_assert(ShadowStep::X3l.layers(false).length() == 1, "X3l layers")
+  debug_assert(ShadowStep::X2l.layers(true)[0].ink == 0x0000008FL, "X2l dark")
+  debug_assert(ShadowStep::X3l.layers(true)[0].ink == 0x00000085L, "X3l dark")
 }
 
 test "shadow: a tactile look's cards and keys stand on a hard lip in its soft line, a coloured key's its own hue darker; a bold frame is soft there" {

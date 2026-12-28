@@ -15,7 +15,7 @@ fn sonner_test_window(host : SonnerHost, preset~ : signals::Signal[desktop_token
 fn sonner_test_cards(t : ui::Tester) -> Array[view::Drawn] {
   let out : Array[view::Drawn] = []
   for d in t.drawn() {
-    if d.shadow.0 > 0.0 && d.w > 100.0 {
+    if test_support_has_shadow(d) && d.w > 100.0 {
       out.push(d)
     }
   }

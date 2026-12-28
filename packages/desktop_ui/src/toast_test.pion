@@ -6,7 +6,7 @@ import "view"
 ///| The toast's card drawn: the floating ground with a card's (or a square) corner and the overlay shadow.
 fn toast_test_card(t : ui::Tester) -> view::Drawn {
   for d in t.drawn() {
-    if d.shadow.0 > 0.0 && d.w > 100.0 {
+    if test_support_has_shadow(d) && d.w > 100.0 {
       return d
     }
   }
@@ -47,7 +47,7 @@ test "toast: a floating card, a card's corners, lifted as a menu is, toast_w at 
   let card = toast_test_card(t)
   assert_eq(card.ground, th.floating)
   assert_eq(card.radius, desktop_tokens::toast_r)
-  assert_eq(card.shadow.0, th.shadow_overlay.blur)
+  assert_true(test_support_shadows_match(card, th.shadow_layers(desktop_tokens::ShadowStep::Xl)))
   assert_eq(card.edge.0, desktop_tokens::rim_w)
   assert_true(card.w <= desktop_tokens::toast_w + 0.01)
   let desc = test_support_words(t, "You have used 94% of 10 GB. Free up some room or upgrade your plan to keep syncing across every device.")

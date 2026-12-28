@@ -73,7 +73,7 @@ test "chat_composer: a floating card of the composer's corners at the foot, the 
     assert_eq(card.radius, desktop_tokens::composer_r)
     // (standing on the window's foot, `sp_24` in)
     debug_assert(test_support_near(card.y + card.h, 800.0 - desktop_tokens::sp_24, tol=0.5), "on its foot: \{card.y + card.h}")
-    debug_assert(card.shadow.2 != 0L, "a soft shadow")
+    debug_assert(test_support_has_shadow(card), "a soft shadow")
     let f = t.all(view::Role::TextField)
     assert_eq(f.length(), 1)
     // (the words inside the card, `composer_pad` in)
@@ -581,7 +581,7 @@ test "rich_composer: an attachment's card is concentric with the composer it sta
   for c in cards {
     debug_assert(c.radius == card_r, "the composer's corner less its padding: \{c.radius}")
     debug_assert(test_support_near(c.edge.0, desktop_tokens::hair_w), "a hairline: \{c.edge.0}")
-    debug_assert((c.shadow.2 & 0xFFL) == 0L, "flat: no shadow")
+    debug_assert(!test_support_has_shadow(c), "flat: no shadow")
   }
   let tile_r = desktop_tokens::concentric(card_r, desktop_tokens::attach_pad)
   let tile_fill = surface_fill_in(th, SurfaceKind::Well, SurfaceKind::Raised, SurfaceKind::Floating)

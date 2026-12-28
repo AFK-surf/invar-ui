@@ -72,7 +72,7 @@ fn question_card_test_phone(
 fn question_card_test_card(t : ui::Tester, dark~ : Bool = false) -> Option[(Double, Double, Double, Double)] {
   let th = mobile_tokens::Theme::of(dark)
   for d in t.drawn() {
-    if d.ground == th.floating && d.w > 200.0 && d.shadow == (th.shadow_float.blur, th.shadow_float.dy, th.shadow_float.ink) {
+    if d.ground == th.floating && d.w > 200.0 && a_surface_test_shadows_match(d, th.shadow_layers(mobile_tokens::ShadowStep::Lg)) {
       let g = match ui::view_tree() {
         Some(tree) => tree.ground_drawn_of(d.id)
         None => view::ground_as_laid
@@ -734,7 +734,7 @@ fn question_card_test_box(t : ui::Tester) -> Option[(view::NodeId, Double, Doubl
   guard question_card_test_card(t) is Some((x, y, w, h)) else { return None }
   let th = mobile_tokens::Theme::of(false)
   for d in t.drawn() {
-    if d.ground == th.floating && d.w == w && d.x == x && d.shadow == (th.shadow_float.blur, th.shadow_float.dy, th.shadow_float.ink) {
+    if d.ground == th.floating && d.w == w && d.x == x && a_surface_test_shadows_match(d, th.shadow_layers(mobile_tokens::ShadowStep::Lg)) {
       return Some((d.id, y, y + h))
     }
   }

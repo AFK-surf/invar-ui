@@ -131,10 +131,10 @@ test "tabbar: 56pt capsule 28pt in and 28pt over the foot, a 56pt action circle 
   // (foot = max(34 − 6, 16) = 28: the capsule's foot at 852 − 28)
   debug_assert((cap.x - 28.0).abs() < 0.01 && (cap.y - 768.0).abs() < 0.01, "capsule at 28,768: \{cap.x},\{cap.y}")
   debug_assert((cap.w - 273.0).abs() < 0.01, "capsule 273 wide (393 − 28 − 8 − 56 − 28): \{cap.w}")
-  debug_assert(cap.ground == th.floating && cap.shadow == (16.0, 4.0, th.shadow_float.ink), "floating ground, float shadow")
+  debug_assert(cap.ground == th.floating && a_surface_test_shadows_match(cap, th.shadow_layers(mobile_tokens::ShadowStep::Lg)), "floating ground, float shadow")
   let c = tabbar_test_circle(t)
   debug_assert((c.x - 309.0).abs() < 0.01 && (c.y - 768.0).abs() < 0.01 && c.ground == th.floating, "circle at 309,768: \{c.x},\{c.y}")
-  debug_assert(c.shadow == cap.shadow, "the circle lifted alike")
+  debug_assert(a_surface_test_shadows(c) == a_surface_test_shadows(cap), "the circle lifted alike")
   let tabs = t.all(view::Role::Tab)
   debug_assert(tabs.length() == 4, "four tabs: \{tabs.length()}")
   let each = (273.0 - 8.0) / 4.0

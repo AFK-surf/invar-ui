@@ -401,7 +401,7 @@ test "time_picker: its wheels open below it where there is room, wherever it sto
     Some(c) => {
       assert_eq(c.edge.0, desktop_tokens::menu_rim_w)
       assert_true((c.edge.1 & 0xFFL) > 0L)
-      assert_eq(c.shadow.0, th0.shadow_overlay.blur)
+      assert_true(test_support_shadows_match(c, th0.shadow_layers(desktop_tokens::ShadowStep::Xl)))
     }
     None => abort("the wheels' card drew no ground of its own")
   }

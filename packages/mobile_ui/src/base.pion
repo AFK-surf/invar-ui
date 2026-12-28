@@ -70,6 +70,21 @@ pub fn press_wash_clear(v : view::View) -> Unit {
   let _ = v.ground(view::Live::By(fn() { mobile_tokens::with_alpha(mobile_tokens::theme(v).press, way.shown(v)) }))
 }
 
+///| Convert token drop-shadow layers to Invar `paint::DropShadow` values (first-lowest), optionally fading alpha by `k`.
+fn drop_shadows_of(layers : Array[mobile_tokens::DropShadowLayer], fade~ : Double = 1.0) -> Array[paint::DropShadow] {
+  let out : Array[paint::DropShadow] = Array::with_capacity(layers.length())
+  for d in layers {
+    let ink = if fade >= 1.0 { d.ink } else { mobile_tokens::with_alpha(d.ink, fade) }
+    out.push(paint::drop_shadow(color=ink, dx=d.dx, dy=d.dy, blur=d.blur, spread=d.spread))
+  }
+  out
+}
+
+///| `v` lifted by `pick`'s multi-layer CSS box-shadow of its theme (followed as the theme changes).
+pub fn lift_layers(v : view::View, pick : (mobile_tokens::Theme) -> Array[mobile_tokens::DropShadowLayer]) -> view::View {
+  v.shadows(view::Live::By(fn() { drop_shadows_of(pick(mobile_tokens::theme(v))) }))
+}
+
 ///| Deprecated: `surface(v, SurfaceKind::Floating)` (kept until the organisms have moved to it).
 ///| A thin wrapper over the `Floating` surface: its fill, its dark rim and what it holds told it stands on a floating
 ///| surface, its corners left as `v` says them; `ground` and `shadow` said over the kind's where a caller still says its

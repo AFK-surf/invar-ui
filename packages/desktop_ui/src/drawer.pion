@@ -378,7 +378,7 @@ fn drawer_up(
       if w < desktop_tokens::drawer_most_w { w } else { desktop_tokens::drawer_most_w }
     }
     let _ = lane.box(fn(panel : view::View) -> Unit {
-      let _ = surface_drawn(panel, SurfaceKind::Sheet, lift=SurfaceLift::Overlay, liquid=LiquidLook::sheet(overlay=true), corners_by=fn() {
+      let _ = surface_drawn(panel, SurfaceKind::Sheet, lift=SurfaceLift::Step(desktop_tokens::ShadowStep::X2l), liquid=LiquidLook::sheet(overlay=true), corners_by=fn() {
         let r = desktop_tokens::theme(panel).corner(desktop_tokens::r_sheet)
         (r, r, 0.0, 0.0)
       })

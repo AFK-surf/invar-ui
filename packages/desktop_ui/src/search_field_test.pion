@@ -74,7 +74,7 @@ test "search_field: a control's height of the well with a field's corners, its m
     let t2 = search_field_test_tester(test_support_preset(dark~), ui::Field::new(), fheld, floating=true)
     let f = test_support_drawn(t2, test_support_node(fheld))
     debug_assert(f.h == desktop_tokens::ControlStep::L.metrics().h && f.ground == th.floating && f.radius >= f.h / 2.0, "floating: \{f.h} \{f.ground} \{f.radius}")
-    assert_true(f.shadow.2 != 0L)
+    assert_true(test_support_has_shadow(f))
   }
 }
 

@@ -434,7 +434,19 @@ pub fn FAB(
               Floating => liquid_press(cap, by=hit, rest=fn(_th) { pressable_fill(cap, SurfaceKind::Floating) }, pressed=washed, veil=fn(th) { mobile_tokens::liquid_press_veil(th.dark) })
             }
             pressable_sink_of(cap, by=hit)
-            pressable_key_lip(cap, by=hit, fn(th) { if accent { th.accent_fill } else { pressable_fill(cap, SurfaceKind::Floating) } }, off=fn() { liquid_drawn(cap) })
+            pressable_key_lip(
+              cap,
+              by=hit,
+              fn(th) { if accent { th.accent_fill } else { pressable_fill(cap, SurfaceKind::Floating) } },
+              off=fn() { liquid_drawn(cap) },
+              fallback=fn(th) {
+                if liquid_drawn(cap) {
+                  []
+                } else {
+                  th.shadow_layers(mobile_tokens::ShadowStep::Lg)
+                }
+              },
+            )
             let _ = cap
             .row(view::Live::Is(true))
             .height(view::Live::Is(Some(mobile_tokens::fab_d)))

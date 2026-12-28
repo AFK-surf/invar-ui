@@ -94,7 +94,14 @@ fn icon_button_lined(disc : view::View, by : view::View, kind : SurfaceKind, off
       surface_rim(th, kind)
     }
   })
-  pressable_key_lip(disc, by~, fn(th) { if kind == SurfaceKind::Pill { key_quiet_fill(disc, th) } else { pressable_fill(disc, kind) } }, edge_by=key_quiet_edge, off~)
+  pressable_key_lip(
+    disc,
+    by~,
+    fn(th) { if kind == SurfaceKind::Pill { key_quiet_fill(disc, th) } else { pressable_fill(disc, kind) } },
+    edge_by=key_quiet_edge,
+    off~,
+    fallback=fn(th) { if kind == SurfaceKind::Floating { th.shadow_layers(mobile_tokens::ShadowStep::Lg) } else { [] } },
+  )
 }
 
 ///| A round icon button called `label`, `icon` drawn in a disc of `tier` (`size` and `glyph` only for the main actions
@@ -201,8 +208,8 @@ pub fn IconButton(
         let veil = fn(th : mobile_tokens::Theme) -> Double { mobile_tokens::liquid_press_veil(th.dark) }
         match kind {
           Floating => {
-            let _ = surface_drawn(disc, SurfaceKind::Floating, radius=corner, liquid=LiquidLook::sheet(pressed=b), shadow_by=fn(th) {
-              surface_shadow(th, if keyed && key_lined(th) { SurfaceLift::Flat } else { SurfaceLift::Float })
+            let _ = surface_drawn(disc, SurfaceKind::Floating, radius=corner, liquid=LiquidLook::sheet(pressed=b), lift_shown=fn() {
+              if keyed && key_lined(mobile_tokens::theme(disc)) { 0.0 } else { 1.0 }
             })
             liquid_press(disc, by=b, rest=fn(_th) { pressable_fill(disc, SurfaceKind::Floating) }, pressed=washed, veil~)
             if keyed {

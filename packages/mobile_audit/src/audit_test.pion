@@ -97,14 +97,17 @@ fn audit_test_look_row(th : mobile_tokens::Theme, room : Double) -> (view::View)
   fn(root : view::View) {
     let _ = root.box(fn(page : view::View) -> Unit {
       let _ = page.fill().ground(view::Live::Is(th.canvas)).padding(view::Live::Is((0.0, 120.0, 0.0, 0.0)))
-      let _ = ui::scroll_row(page, bar=false, fn(row : view::View) -> Unit {
-        let _ = row.row(view::Live::Is(true)).gap(view::Live::Is(12.0)).padding(view::Live::Is((20.0, room, 20.0, room)))
-        for _ in 0..<6 {
-          let _ = row.box(fn(card : view::View) -> Unit {
-            let s = th.shadow_float
-            let _ = card.fixed(140.0, 80.0).radius(view::Live::Is(th.corner(mobile_tokens::r_m))).ground(view::Live::Is(th.floating)).shadow(view::Live::Is((s.blur, s.dy, s.ink)))
-          })
-        }
+      let _ = page.box(fn(holder : view::View) -> Unit {
+        let _ = holder.fixed(390.0, 80.0 + 2.0 * room)
+        let _ = ui::scroll_row(holder, bar=false, fn(row : view::View) -> Unit {
+          let _ = row.row(view::Live::Is(true)).gap(view::Live::Is(12.0)).padding(view::Live::Is((20.0, room, 20.0, room)))
+          for _ in 0..<6 {
+            let _ = row.box(fn(card : view::View) -> Unit {
+              let s = th.shadow_float
+              let _ = card.fixed(140.0, 80.0).radius(view::Live::Is(th.corner(mobile_tokens::r_m))).ground(view::Live::Is(th.floating)).shadow(view::Live::Is((s.blur, s.dy, s.ink)))
+            })
+          }
+        })
       })
     })
   }
@@ -114,9 +117,9 @@ test "audit: a preset's look is judged by its geometry alone: flat cards (no sha
   let paper = mobile_tokens::MobilePreset::warm_editorial().with_brand(0xFFD400FFL)
   for c in [
     (paper.with_finish(.Flat), 0.0, false),
-    (paper.with_finish(.Soft), 12.0, false),
-    (paper.with_finish(.Lifted), 12.0, true),
-    (paper.with_finish(.Lifted), 18.0, false),
+    (paper.with_finish(.Soft), 20.0, false),
+    (paper.with_finish(.Lifted), 20.0, true),
+    (paper.with_finish(.Lifted), 30.0, false),
   ] {
     let (p, room, cut) = c
     let th = mobile_tokens::Theme::from_preset(p)
