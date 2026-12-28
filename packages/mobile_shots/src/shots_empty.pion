@@ -1,5 +1,5 @@
-///| The pictures of the empty states: a screen's (words, glyph and action; a title and words alone; long Chinese
-///| words), a list's empty wells, and the screen at `320` and `430` wide.
+///| The pictures of the empty states: a screen's (words, glyph and action; a custom picture slot; a title and words
+///| alone; long Chinese words), a list's empty wells, and the screen at `320` and `430` wide.
 
 import "invar_icons"
 import "mobile_tokens"
@@ -23,6 +23,24 @@ fn tasks_empty(p : view::View) -> Unit {
       title=fn() { "No tasks yet" },
       message=fn() { "Tasks you create or are assigned to will show up here, along with anything you follow." },
       action=(fn() { "New task" }, fn() { () }),
+    )
+  })
+}
+
+///|
+fn picture_empty(p : view::View) -> Unit {
+  in_room(p, fn(r) {
+    let _ = mobile_ui::EmptyState(
+      r,
+      picture=fn(slot : view::View) -> Unit {
+        let _ = mobile_ui::Surface(slot, kind=mobile_ui::SurfaceKind::Well, radius=mobile_ui::SurfaceRadius::Step(mobile_tokens::Radius::X4l), children=fn(tile : view::View) -> Unit {
+          let _ = tile.fixed(96.0, 72.0).center()
+          let _ = mobile_ui::Glyph(tile, name=invar_icons::sparkles(), size=mobile_tokens::g_28, ink=mobile_ui::Ink::Accent, optical=true)
+        })
+      },
+      title=fn() { "Start a collection" },
+      message=fn() { "Saved articles and notes you gather appear here." },
+      action=(fn() { "Explore" }, fn() { () }),
     )
   })
 }
@@ -72,6 +90,7 @@ fn lists_empty(p : view::View) -> Unit {
 pub fn shots_empty(dir : String) -> Int {
   let mut failed = 0
   failed = failed + phone_shots(dir, "empty-screen", tasks_empty)
+  failed = failed + phone_shots(dir, "empty-picture", picture_empty)
   failed = failed + phone_shots(dir, "empty-plain", search_empty)
   failed = failed + phone_shots(dir, "empty-screen-zh", tasks_empty_zh)
   failed = failed + phone_shots(dir, "empty-lists", lists_empty)

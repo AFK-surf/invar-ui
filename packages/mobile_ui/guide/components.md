@@ -92,7 +92,7 @@ its subject. Is nothing here for it? `guide theme` makes a part of your own. (Th
 
 | Component | For | Not for |
 |---|---|---|
-| **`EmptyState`** | A place with nothing in it: why, and the act that begins it or tries again. | What is on its way (`SkeletonGroup`); a small place (`InlineEmpty`). |
+| **`EmptyState`** | A place with nothing in it: its icon (or a custom `picture=`), why, and the act that begins it or tries again. | What is on its way (`SkeletonGroup`); a small place (`InlineEmpty`). |
 | **`SkeletonGroup`** `SkeletonLine` `SkeletonCircle` `SkeletonRect` `SkeletonCard` | What is loading, drawn as grey shapes where it will stand; given the `style` of the words to come, as tall as they. | Something small (`Spinner`); a known share (`ProgressBar`). |
 | **`Spinner`** | Something small that takes a moment, `label` what does. A `Button` has its own. | A whole page (`SkeletonGroup`). |
 | **`ProgressBar`** `ProgressRing` | How much of the work is done; the same in a small place. | A time nobody knows (`Spinner`). |

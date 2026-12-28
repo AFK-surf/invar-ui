@@ -310,3 +310,221 @@ test "empty: a list's long empty line wraps centred inside the well's 16 sides, 
     }
   }
 }
+
+///| A custom visual slot for `EmptyState`: a `96×72` well tile with a centred accent glyph.
+fn empty_custom_picture(slot : view::View) -> Unit {
+  let _ = Surface(slot, kind=SurfaceKind::Well, radius=SurfaceRadius::Step(mobile_tokens::Radius::X4l), children=fn(tile : view::View) -> Unit {
+    let _ = tile.fixed(96.0, 72.0).center()
+    let _ = Glyph(tile, name=invar_icons::sparkles(), size=mobile_tokens::g_28, ink=Ink::Accent, optical=true)
+  })
+}
+
+///| The custom `96×72` picture tile drawn on the well ground.
+fn empty_picture_tile(t : ui::Tester, well : Int64) -> view::Drawn {
+  for d in t.drawn() {
+    if d.ground == well && (d.w - 96.0).abs() < 0.01 && (d.h - 72.0).abs() < 0.01 {
+      return d
+    }
+  }
+  abort("no 96×72 custom picture tile drawn")
+}
+
+///| An empty state with a custom `picture` slot (optionally also passing `icon` to verify `picture` takes precedence).
+fn empty_picture_tree(
+  w~ : Double = 393.0,
+  h~ : Double = 852.0,
+  dark~ : Bool = false,
+  android~ : Bool = false,
+  also_icon~ : Bool = false,
+  title~ : String = "Start a collection",
+  message~ : String = "Saved articles and notes you gather appear here.",
+  action~ : String = "Explore",
+  scrolled~ : Bool = false,
+) -> ui::Tester {
+  ui::Tester::tree(fn(root : view::View) {
+    let _ = root.box(fn(p : view::View) -> Unit {
+      mobile_tokens::provide_theme(p, fn() { dark })
+      mobile_tokens::provide_platform(p, if android { mobile_tokens::MobilePlatform::Android } else { mobile_tokens::MobilePlatform::Ios })
+      let _ = p.fill().padding(view::Live::Is((0.0, empty_room_top, 0.0, empty_room_bottom))).ground(view::Live::By(fn() { mobile_tokens::theme(p).canvas }))
+      let body = fn(c : view::View) -> Unit {
+        let _ = EmptyState(
+          c,
+          icon?=if also_icon { Some(invar_icons::inbox()) } else { None },
+          picture=empty_custom_picture,
+          title=fn() { title },
+          message=fn() { message },
+          action=(fn() { action }, fn() { () }),
+        )
+      }
+      if scrolled {
+        let _ = ui::scroll_box(p, fn(c : view::View) -> Unit {
+          let _ = c.min_height(view::Live::Is(Some(h - empty_room_top - empty_room_bottom)))
+          body(c)
+        })
+      } else {
+        body(p)
+      }
+    })
+  }, w=w, h=h, platform=if android { 2 } else { 1 }, dark=dark)
+}
+
+test "empty: custom picture replaces the default disc with matching spacing, centring and native audit in light and dark" {
+  for dark in [false, true] {
+    for android in [false, true] {
+      let t = empty_picture_tree(dark=dark, android=android, also_icon=dark)
+      empty_settle(t)
+      let th = mobile_tokens::Theme::of(dark)
+      let pic = empty_picture_tile(t, th.well)
+      // (no 56×56 default disc drawn when `picture` is provided)
+      for d in t.drawn() {
+        debug_assert(!(d.ground == th.well && (d.w - 56.0).abs() < 0.01 && (d.h - 56.0).abs() < 0.01), "default disc must not draw alongside picture")
+      }
+      empty_near(pic.x + pic.w / 2.0, 393.0 / 2.0, "picture centred across")
+      let ti = empty_words_of(t, "Start a collection")
+      empty_near(ti.y, pic.y + pic.h + 16.0, "title 16 under the picture")
+      empty_near(ti.x + ti.w / 2.0, 393.0 / 2.0, "title centred")
+      let me = empty_words_of(t, "Saved articles and notes you gather appear here.")
+      empty_near(me.y, ti.y + ti.h + 6.0, "message 6 under the title")
+      empty_near(me.x + me.w / 2.0, 393.0 / 2.0, "message centred")
+      let cap = empty_capsule(t, th.pill)
+      empty_near(cap.y, me.y + me.h + 20.0, "action 20 under the message")
+      empty_near(pic.y - empty_room_top, 852.0 - empty_room_bottom - (cap.y + cap.h), "column centred down the room")
+      mobile_audit::assert_mobile_native(t, label="empty picture dark=\{dark} android=\{android}", android=android)
+      mobile_audit::assert_idle_quiet(t, label="empty picture at rest")
+      t.dispose()
+    }
+  }
+}
+
+test "empty: custom picture keeps its size and clears words at Dynamic Type 1.3 in 320×320 scroll" {
+  for msg in [empty_long_en, empty_long_zh] {
+    let t = empty_picture_tree(w=320.0, h=320.0, message=msg, scrolled=true)
+    t.set_font_scale(1.3)
+    empty_settle(t)
+    let th = mobile_tokens::Theme::light()
+    let pic = empty_picture_tile(t, th.well)
+    let ti = empty_words_of(t, "Start a collection")
+    let me = empty_words_of(t, msg)
+    let cap = empty_capsule(t, th.pill)
+    empty_near(pic.x + pic.w / 2.0, 320.0 / 2.0, "picture centred at 320")
+    empty_near(pic.y, empty_room_top, "picture starts at room top when column overflows")
+    empty_near(ti.y, pic.y + pic.h + 16.0, "title 16 under the picture at 1.3")
+    empty_near(me.y, ti.y + ti.h + 6.0, "message 6 under the title at 1.3")
+    empty_near(cap.y, me.y + me.h + 20.0, "button 20 under the message at 1.3")
+    empty_words_clear(t, 320.0, "empty picture type 1.3")
+    mobile_audit::assert_mobile_native(t, label="empty picture type 1.3")
+    mobile_audit::assert_idle_quiet(t, label="empty picture type 1.3 at rest")
+    t.dispose()
+  }
+}
+
+test "empty: without icon or picture, title stands centred with no phantom top gap" {
+  let t = ui::Tester::tree(fn(root : view::View) {
+    let _ = root.box(fn(p : view::View) -> Unit {
+      mobile_tokens::provide_theme(p, fn() { false })
+      mobile_tokens::provide_platform(p, mobile_tokens::MobilePlatform::Ios)
+      let _ = p.fill().padding(view::Live::Is((0.0, empty_room_top, 0.0, empty_room_bottom))).ground(view::Live::By(fn() { mobile_tokens::theme(p).canvas }))
+      let _ = EmptyState(p, title=fn() { "Nothing here" }, message=fn() { "Check back later." })
+    })
+  }, w=393.0, h=852.0, platform=1, dark=false)
+  empty_settle(t)
+  let ti = empty_words_of(t, "Nothing here")
+  let me = empty_words_of(t, "Check back later.")
+  empty_near(me.y, ti.y + ti.h + 6.0, "message 6 under title")
+  empty_near(ti.y - empty_room_top, 852.0 - empty_room_bottom - (me.y + me.h), "text-only column centred down the room")
+  mobile_audit::assert_mobile_native(t, label="empty text only")
+  mobile_audit::assert_idle_quiet(t, label="empty text only at rest")
+  t.dispose()
+}
+
+///| Builds an `EmptyState` with caller-supplied `picture` in a `320×h` scrolled screen at Dynamic Type 1.3.
+fn empty_custom_picture_320(h : Double, picture : (view::View) -> Unit) -> ui::Tester {
+  let t = ui::Tester::tree(fn(root : view::View) {
+    let _ = root.box(fn(p : view::View) -> Unit {
+      mobile_tokens::provide_theme(p, fn() { false })
+      mobile_tokens::provide_platform(p, mobile_tokens::MobilePlatform::Ios)
+      let _ = p.fill().padding(view::Live::Is((0.0, empty_room_top, 0.0, empty_room_bottom))).ground(view::Live::By(fn() { mobile_tokens::theme(p).canvas }))
+      let _ = ui::scroll_box(p, fn(c : view::View) -> Unit {
+        let _ = c.min_height(view::Live::Is(Some(h - empty_room_top - empty_room_bottom)))
+        let _ = EmptyState(
+          c,
+          picture=picture,
+          title=fn() { "Start a collection" },
+          message=fn() { empty_long_en },
+          action=(fn() { "Explore" }, fn() { () }),
+        )
+      })
+    })
+  }, w=320.0, h=h, platform=1, dark=false)
+  t.set_font_scale(1.3)
+  empty_settle(t)
+  t
+}
+
+test "empty: narrow 320×1.3 bounds oversized fixed picture, fluid picture, and keeps small picture exact" {
+  let th = mobile_tokens::Theme::light()
+  // 1. Oversized fixed 360×72 rounded picture: scales down proportionally to fit [20, 300] (280×56) with intact
+  //    rounded corners, strict 16pt title gap, zero extra vertical whitespace, and passing native/idle audits.
+  let t_wide = empty_custom_picture_320(640.0, fn(slot : view::View) -> Unit {
+    let _ = Surface(slot, kind=SurfaceKind::Well, radius=SurfaceRadius::Step(mobile_tokens::Radius::X4l), children=fn(tile : view::View) -> Unit {
+      let _ = tile.fixed(360.0, 72.0).center()
+      let _ = Glyph(tile, name=invar_icons::sparkles(), size=mobile_tokens::g_28, ink=Ink::Accent, optical=true)
+    })
+  })
+  let mut found_wide = false
+  let scale = 280.0 / 360.0
+  for d in t_wide.drawn() {
+    if d.ground == th.well && d.w > 200.0 {
+      debug_assert(d.x >= 20.0 - 0.51 && d.x + d.w <= 300.0 + 0.51, "scaled picture within [20, 300]: x=\{d.x} w=\{d.w}")
+      empty_near(d.w, 280.0, "scaled picture width")
+      empty_near(d.h, 72.0 * scale, "scaled picture height")
+      empty_near(d.x + d.w / 2.0, 160.0, "scaled picture centred at 320")
+      debug_assert(d.radius > 1.0, "rounded corners preserved: r=\{d.radius}")
+      let ti_w = empty_words_of(t_wide, "Start a collection")
+      empty_near(ti_w.y, d.y + d.h + 16.0, "title 16 under scaled picture")
+      found_wide = true
+    }
+  }
+  debug_assert(found_wide, "oversized picture must draw scaled to fit [20, 300]")
+  empty_words_clear(t_wide, 320.0, "empty oversized picture 320×1.3")
+  mobile_audit::assert_mobile_native(t_wide, label="empty oversized picture 320×1.3")
+  mobile_audit::assert_idle_quiet(t_wide, label="empty oversized picture 320×1.3 at rest")
+  t_wide.dispose()
+
+  // 2. Fluid picture (no fixed width): fills available slot width [20, 300], centred and within margins.
+  let t_fluid = empty_custom_picture_320(640.0, fn(slot : view::View) -> Unit {
+    let _ = Surface(slot, kind=SurfaceKind::Well, radius=SurfaceRadius::Step(mobile_tokens::Radius::X4l), children=fn(tile : view::View) -> Unit {
+      let _ = tile.fills_across(view::Live::Is(true)).height(view::Live::Is(Some(64.0))).center()
+      let _ = Glyph(tile, name=invar_icons::sparkles(), size=mobile_tokens::g_28, ink=Ink::Accent, optical=true)
+    })
+  })
+  let mut found_fluid = false
+  for d in t_fluid.drawn() {
+    if d.ground == th.well && (d.h - 64.0).abs() < 0.01 {
+      empty_near(d.x, 20.0, "fluid picture starts at page_x 20")
+      empty_near(d.w, 280.0, "fluid picture fills available 280 width")
+      empty_near(d.x + d.w / 2.0, 160.0, "fluid picture centred at 320")
+      let ti_f = empty_words_of(t_fluid, "Start a collection")
+      empty_near(ti_f.y, d.y + 64.0 + 16.0, "title 16 under fluid picture")
+      found_fluid = true
+    }
+  }
+  debug_assert(found_fluid, "fluid picture must draw")
+  empty_words_clear(t_fluid, 320.0, "empty fluid picture 320×1.3")
+  mobile_audit::assert_mobile_native(t_fluid, label="empty fluid picture 320×1.3")
+  mobile_audit::assert_idle_quiet(t_fluid, label="empty fluid picture 320×1.3 at rest")
+  t_fluid.dispose()
+
+  // 3. Small 96×72 picture: keeps its exact 96×72 size, centred, with strict 16pt gap to title.
+  let t_small = empty_custom_picture_320(640.0, empty_custom_picture)
+  let pic = empty_picture_tile(t_small, th.well)
+  empty_near(pic.w, 96.0, "small picture width preserved")
+  empty_near(pic.h, 72.0, "small picture height preserved")
+  empty_near(pic.x + pic.w / 2.0, 160.0, "small picture centred at 320")
+  let ti_s = empty_words_of(t_small, "Start a collection")
+  empty_near(ti_s.y, pic.y + 72.0 + 16.0, "title 16 under small picture")
+  empty_words_clear(t_small, 320.0, "empty small picture 320×1.3")
+  mobile_audit::assert_mobile_native(t_small, label="empty small picture 320×1.3")
+  mobile_audit::assert_idle_quiet(t_small, label="empty small picture 320×1.3 at rest")
+  t_small.dispose()
+}
