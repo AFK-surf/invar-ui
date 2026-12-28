@@ -11,8 +11,9 @@
 | messages, read from the newest | `guide chat` |
 | many kinds of things, gone to by the kind | `SectionList` |
 
-**The row** says which thing it is (its name, a picture where one helps), one line more, and one value at its end; never a string of facts with dots between them. The rest stands on the
-thing's own page. A press opens it; what is asked for first, what is late, stands first, and the word over a group says why it is one.
+**The row** shows a name, a picture if it helps, a short description and one value. A long value moves below the description.
+The marks then line up with the title. A face stays beside the first two lines. Keep extra facts on the item's page instead of joining them with dots.
+Put urgent or overdue items first. Name each group for what its items share.
 
 ## What the starter's list does
 
