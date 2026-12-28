@@ -211,7 +211,8 @@ fn showcase_home_albums(v : view::View, st : ShowcaseState) -> Unit {
           let _ = t.group_alpha(view::Live::By(fn() { if st.viewer.holds(t) { 0.0 } else { 1.0 } })).takes_unseen(view::Live::Is(true))
         })
         let _ = mobile_ui::Gap(i, step=mobile_tokens::Spacing::Xl)
-        let _ = mobile_ui::CoverGrid(i, count=2, columns=2, cell=fn(c, k) {
+        let _ = mobile_ui::CoverGridItems(i, items=fn() { [0, 1] }, key=fn(k) { "\{k}" }, columns=2, cell=fn(c, item, _idx) {
+          let k = item()
           let (title, n, by) = if k == 0 { ("Lake trip", 24, "MK") } else { ("Snow day", 9, "AR") }
           let _ = mobile_ui::PhotoStack(c, photos=fn() { [st.photo(k * 3), st.photo(k * 3 + 1), st.photo(k * 3 + 2)] }, title=fn() { title }, count=fn() { n }, author=fn() { mobile_ui::AvatarContent::Initials(by) }, author_size=mobile_ui::AvatarSize::S, on_press=fn() { st.say("\{title}, \{n} photos") })
         })

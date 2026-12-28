@@ -86,6 +86,11 @@ fn follow_test_rows() -> Array[FollowTestRow] {
       let _ = BarActions(p, label=fn() { "Actions" }, actions=follow_test_feed(d, fn(k, w) { BarAction::new(k, icon=invar_icons::star(), label=fn() { w }, on_press=fn(_v) { () }) }))
     }),
     follow_test_row("ChoiceTiles", fn(p, d) { let _ = ChoiceTiles(p, options=follow_test_feed(d, fn(_k, w) { ChoiceTile::new(w, icon=invar_icons::sun()) }), chosen=first, on_choose=none, label=fn() { "Look" }) }),
+    follow_test_row("CoverGridItems", ids=true, fn(p, d) {
+      let _ = CoverGridItems(p, items=follow_test_feed(d, fn(k, w) { (k, w) }), key=fn(it : (String, String)) -> String { it.0 }, cell=fn(c, it, _at) {
+        let _ = Thumbnail(c, source=fn() { "g/\{it().0}.jpg" }, size=ThumbnailSize::Fill(1.0), label=fn() { it().1 }, on_press=no)
+      })
+    }),
     follow_test_row("FeaturePromo", fn(p, d) {
       let _ = FeaturePromo(p, top=fn(_v) { 0.0 }, stage=fn(_v) { () }, stage_h=40.0, title=fn() { "New" }, points=follow_test_feed(d, fn(_k, w) { PromoPoint::new(invar_icons::star(), w, "More") }), primary=fn() { "Go on" }, on_primary=no)
     }),

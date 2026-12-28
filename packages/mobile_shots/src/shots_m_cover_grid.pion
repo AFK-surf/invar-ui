@@ -1,0 +1,76 @@
+///| The pictures of `CoverGridItems`: keyed 2-column album covers and keyed 3-column photo grids in light and dark,
+///| iOS and Android, and at `320` and `430` wide with Dynamic Type at `1.3`.
+
+import "mobile_tokens"
+import "mobile_ui"
+import "ui"
+import "view"
+
+///| One sample item for the keyed grid scene.
+struct ShotsCoverItem {
+  id : String
+  title : String
+  photos : Array[String]
+  count : Int
+  author : String
+  initials : String
+}
+
+///| Keyed 2-column album grid (`CoverGridItems`) over a 3-column keyed photo grid.
+fn shots_m_cover_grid_scene(zh : Bool) -> (view::View) -> Unit {
+  fn(p : view::View) -> Unit {
+    let albums : Array[ShotsCoverItem] = [
+      ShotsCoverItem::{ id: "alps", title: if zh { "阿尔卑斯徒步" } else { "Alpine Ridge" }, photos: shots_a_thumbnail_photos([1, 2, 4]), count: 48, author: "Mia Kovac", initials: "MK" },
+      ShotsCoverItem::{ id: "coast", title: if zh { "海岸线日落" } else { "Coastal Dusk" }, photos: shots_a_thumbnail_photos([5, 9]), count: 16, author: "Theo Lund", initials: "TL" },
+      ShotsCoverItem::{ id: "studio", title: if zh { "工作室素描" } else { "Studio Notes" }, photos: shots_a_thumbnail_photos([6]), count: 9, author: "Ana Reyes", initials: "AR" },
+    ]
+    let tiles : Array[(String, String, String)] = [
+      ("t1", shots_a_thumbnail_photos([1])[0], if zh { "照片一" } else { "Photo one" }),
+      ("t2", shots_a_thumbnail_photos([2])[0], if zh { "照片二" } else { "Photo two" }),
+      ("t3", shots_a_thumbnail_photos([3])[0], if zh { "照片三" } else { "Photo three" }),
+      ("t4", shots_a_thumbnail_photos([4])[0], if zh { "照片四" } else { "Photo four" }),
+      ("t5", shots_a_thumbnail_photos([5])[0], if zh { "照片五" } else { "Photo five" }),
+    ]
+    let words = if zh { mobile_ui::Words::zh().media.photos } else { mobile_ui::Words::en().media.photos }
+    let _ = p.box(fn(col : view::View) -> Unit {
+      let _ = col.fill().padding(view::Live::Is((0.0, 72.0, 0.0, 0.0))).gap(view::Live::Is(mobile_tokens::sp_24))
+      let _ = mobile_ui::CoverGridItems(col, items=fn() { albums }, key=fn(it : ShotsCoverItem) -> String { it.id }, columns=2, cell=fn(c, it, _at) {
+        let _ = mobile_ui::PhotoStack(
+          c,
+          photos=fn() { it().photos },
+          title=fn() { it().title },
+          count=fn() { it().count },
+          count_words=words,
+          author=fn() { mobile_ui::AvatarContent::Initials(it().initials) },
+          author_tint=mobile_ui::avatar_tint_of(it().author),
+          on_press=fn() { () },
+        )
+      })
+      let _ = mobile_ui::CoverGridItems(
+        col,
+        items=fn() { tiles },
+        key=fn(it : (String, String, String)) -> String { it.0 },
+        columns=3,
+        gap_x=mobile_tokens::grid_photo_gap,
+        gap_y=mobile_tokens::grid_photo_gap,
+        cell=fn(c, it, _at) {
+          let _ = mobile_ui::Thumbnail(c, source=fn() { it().1 }, size=mobile_ui::ThumbnailSize::Fill(1.0), label=fn() { it().2 }, on_press=fn() { () })
+        },
+      )
+    })
+  }
+}
+
+///|
+pub fn shots_m_cover_grid(dir : String) -> Int {
+  shots_a_thumbnail_read()
+  let mut failed = phone_shots(dir, "m_cover_grid-keyed", shots_m_cover_grid_scene(false), h=960.0)
+  ui::set_font_scale(Some(1.3))
+  for w in [320.0, 430.0] {
+    if !shot(dir, "m_cover_grid-keyed-\{w.to_int()}-type1.3", w, 1020.0, false, false, fn(root) { phone(root, false, false, shots_m_cover_grid_scene(true)) }) {
+      failed = failed + 1
+    }
+  }
+  ui::set_font_scale(None)
+  failed
+}

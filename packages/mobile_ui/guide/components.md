@@ -184,7 +184,7 @@ its subject. Is nothing here for it? `guide theme` makes a part of your own. (Th
 | Component | For | Not for |
 |---|---|---|
 | **`ScrollRow`** | Things of your own in a row that scrolls across: a shelf of covers with their names, some tens at the most. | Chips (`ChipRow`); pictures alone (`MediaStrip`); one card at a time (`SnapCarousel`). |
-| **`MediaStrip`** `CoverGrid` `PhotoStack` | Pictures across; pictures in columns; an album as a pile. | One (`Thumbnail`). |
+| **`MediaStrip`** `CoverGrid` `CoverGridItems` `PhotoStack` | Pictures across; pictures in columns (static or keyed with smooth reflow); an album as a pile. | One (`Thumbnail`). |
 | **`StoryStrip`** | People's stories in rings, across the top. | Who is in something (`AvatarStack`). |
 | **`VoiceBubble`** | A spoken message, played and gone through. | Music. |
 | **`QrCode`** `PairingCode` `CodeBox` | A code to be scanned; one to compare on two devices; a line of code to copy. | A code one types (`OTPField`). |
