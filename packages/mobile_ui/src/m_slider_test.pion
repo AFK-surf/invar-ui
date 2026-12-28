@@ -1133,3 +1133,211 @@ test "m_slider: a coarse one's stops are dots where the knob stands on each, as 
     t.dispose()
   }
 }
+
+///| The scrubber's track and played fill as drawn (the first of each), asserting zero standard knob is drawn.
+fn m_slider_test_scrubber_parts(t : ui::Tester, th : mobile_tokens::Theme) -> (view::Drawn, view::Drawn) {
+  let track_c = mobile_tokens::slider_scrubber_track(th)
+  let mut tr : Option[view::Drawn] = None
+  let mut fl : Option[view::Drawn] = None
+  for d in t.drawn() {
+    debug_assert(!m_slider_test_is_knob(d), "scrubber draws no knob")
+    if m_slider_test_near(d.h, mobile_tokens::slider_scrubber_track_h) {
+      if d.ground == track_c && tr is None {
+        tr = Some(d)
+      } else if d.ground != track_c && fl is None {
+        fl = Some(d)
+      }
+    }
+  }
+  match (tr, fl) {
+    (Some(a), Some(b)) => (a, b)
+    _ => abort("no scrubber drawn")
+  }
+}
+
+///|
+test "m_slider: Scrubber draws a knobless 4pt track in ink at rest, full edge-to-edge fill, 44pt/48dp hit target, both looks" {
+  for android in [false, true] {
+    for dark in [false, true] {
+      let v = signals::signal(0.35)
+      let t = ui::Tester::tree(m_slider_test_screen(dark, android, fn(p) {
+        let _ = Slider(p, value=fn() { v.get() }, on_change=fn(x) { v.set(x) }, label=fn() { "Playback" }, look=mobile_tokens::SliderLook::Scrubber)
+      }), w=393.0, h=400.0, platform=if android { 2 } else { 1 }, dark=dark)
+      t.frame()
+      let th = mobile_tokens::Theme::of(dark)
+      let (tr, fl) = m_slider_test_scrubber_parts(t, th)
+      let hit = if android { 48.0 } else { 44.0 }
+      let s = t.all(view::Role::Slider, label="Playback")[0]
+      debug_assert(m_slider_test_near(s.rect.3, hit), "scrubber hit height \{s.rect.3}")
+      debug_assert(m_slider_test_near(tr.w, 353.0) && m_slider_test_near(tr.x, 20.0), "scrubber track width \{tr.w}")
+      debug_assert(m_slider_test_near(tr.h, mobile_tokens::slider_scrubber_track_h), "scrubber rest height \{tr.h}")
+      debug_assert(fl.ground == th.ink, "scrubber rest fill is ink")
+      let (fw, fh) = m_slider_test_drawn_size(fl)
+      debug_assert(m_slider_test_near(fw, 0.35 * tr.w, tol=0.5), "scrubber fill width \{fw} vs \{0.35 * tr.w}")
+      debug_assert(m_slider_test_near(fh, mobile_tokens::slider_scrubber_track_h, tol=0.05), "scrubber fill height \{fh}")
+      debug_assert(t.drawn_glass().length() == 0, "solid scrubber draws zero glass")
+      mobile_audit::assert_mobile_native(t, android=android, label="scrubber")
+      mobile_audit::assert_idle_quiet(t, label="scrubber")
+      t.dispose()
+    }
+  }
+}
+
+///|
+test "m_slider: Scrubber tap, 1:1 drag, on_end, keyboard and screen-reader step work edge-to-edge" {
+  let v = signals::signal(0.25)
+  let ends : Array[Double] = []
+  let t = ui::Tester::tree(m_slider_test_screen(false, false, fn(p) {
+    let _ = Slider(
+      p,
+      value=fn() { v.get() },
+      on_change=fn(x) { v.set(x) },
+      on_end=fn(x) { ends.push(x) },
+      label=fn() { "Timeline" },
+      look=mobile_tokens::SliderLook::Scrubber,
+    )
+  }), w=393.0, h=400.0, platform=1)
+  t.frame()
+  let th = mobile_tokens::Theme::light()
+  let (tr, _) = m_slider_test_scrubber_parts(t, th)
+  let y = tr.y + tr.h / 2.0
+  // (tap at 75% jumps playhead and fires on_end once)
+  t.touch(0, tr.x + 0.75 * tr.w, y)
+  t.touch(2, tr.x + 0.75 * tr.w, y)
+  mobile_audit::walk_on(t, 40)
+  debug_assert(m_slider_test_near(v.get(), 0.75, tol=0.01), "scrubber tap \{v.get()}")
+  debug_assert(ends.length() == 1 && m_slider_test_near(ends[0], 0.75, tol=0.01), "scrubber tap on_end")
+  // (drag from current playhead left by 100pt moves 1:1)
+  let x0 = tr.x + 0.75 * tr.w
+  t.touch(0, x0, y)
+  t.frame(ms=16.0)
+  for i in 1..=10 {
+    t.touch(1, x0 - i.to_double() * 10.0, y)
+    t.frame(ms=16.0)
+    debug_assert(t.frame_perf().tree_laid == 0, "scrubber drag lays nothing out")
+  }
+  t.touch(2, x0 - 100.0, y)
+  mobile_audit::walk_on(t, 40)
+  let expected = 0.75 - 100.0 / tr.w
+  debug_assert(m_slider_test_near(v.get(), expected, tol=0.01), "scrubber drag \{v.get()} vs \{expected}")
+  debug_assert(ends.length() == 2, "scrubber drag on_end")
+  // (keyboard arrows and screen-reader Increment/Decrement)
+  t.tab()
+  t.frame()
+  t.key(ui::key_code_right)
+  t.frame()
+  debug_assert(v.get() > expected && ends.length() == 3, "scrubber key right")
+  t.act(view::Role::Slider, view::Action::Decrement, label="Timeline")
+  t.frame()
+  debug_assert(ends.length() == 4, "scrubber screen reader decrement")
+  mobile_audit::walk_on(t, 40)
+  mobile_audit::assert_idle_quiet(t, label="scrubber interactions")
+  t.dispose()
+}
+
+///|
+test "m_slider: Scrubber expands 4pt->8pt and shifts ink->accent while held at 120Hz/240Hz (Solid, LiquidGlass, Reduce Motion)" {
+  let th = mobile_tokens::Theme::light()
+  for hz in [120.0, 240.0] {
+    let ms = 1000.0 / hz
+    let v = signals::signal(0.4)
+    let t = ui::Tester::tree(m_slider_test_screen(false, false, fn(p) {
+      let _ = Slider(p, value=fn() { v.get() }, on_change=fn(x) { v.set(x) }, label=fn() { "Seek" }, look=mobile_tokens::SliderLook::Scrubber)
+    }), w=393.0, h=400.0, platform=1)
+    t.set_frame_period(ms)
+    t.frame()
+    let (tr, _) = m_slider_test_scrubber_parts(t, th)
+    let (x, y) = (tr.x + 0.4 * tr.w, tr.y + tr.h / 2.0)
+    let _ = mobile_audit::assert_host_driven_motion(t, act=fn() { t.touch(0, x, y) }, probe=fn() {
+      let (bar, _) = m_slider_test_scrubber_parts(t, th)
+      m_slider_test_drawn_size(bar).1
+    }, ms=600.0, min_frames=3, min_travel=3.0, label="scrubber expands \{hz}")
+    let (bar_held, fl_held) = m_slider_test_scrubber_parts(t, th)
+    debug_assert(m_slider_test_near(m_slider_test_drawn_size(bar_held).1, mobile_tokens::slider_scrubber_active_h, tol=0.2), "expanded to 8pt")
+    debug_assert(fl_held.ground == th.accent, "engaged fill turns to accent")
+    debug_assert(t.drawn_glass().length() == 0, "solid scrubber draws zero glass while held")
+    t.touch(2, x, y)
+    t.frames((hz * 0.9).to_int(), ms~)
+    let (bar_rest, fl_rest) = m_slider_test_scrubber_parts(t, th)
+    debug_assert(m_slider_test_near(m_slider_test_drawn_size(bar_rest).1, mobile_tokens::slider_scrubber_track_h, tol=0.1), "returned to 4pt")
+    debug_assert(fl_rest.ground == th.ink, "returned to ink")
+    mobile_audit::assert_idle_quiet(t, label="scrubber release \{hz}")
+    t.dispose()
+  }
+  // (LiquidGlass opt-in: zero glass at rest, refractive lens while held, zero glass after release)
+  let vg = signals::signal(0.5)
+  let tg = ui::Tester::tree(m_slider_test_screen(false, false, fn(p) {
+    mobile_tokens::provide_material(p, fn() { mobile_tokens::SurfaceMaterial::LiquidGlass })
+    let _ = Slider(p, value=fn() { vg.get() }, on_change=fn(x) { vg.set(x) }, label=fn() { "GlassSeek" }, look=mobile_tokens::SliderLook::Scrubber)
+  }), w=393.0, h=400.0, platform=1)
+  tg.frame()
+  debug_assert(tg.drawn_glass().length() == 0, "liquid glass scrubber draws zero glass at rest")
+  let (trg, _) = m_slider_test_scrubber_parts(tg, th)
+  tg.touch(0, trg.x + 0.5 * trg.w, trg.y + trg.h / 2.0)
+  mobile_audit::walk_on(tg, 25)
+  debug_assert(tg.drawn_glass().length() > 0, "liquid glass scrubber forms lens while held")
+  tg.touch(2, trg.x + 0.5 * trg.w, trg.y + trg.h / 2.0)
+  mobile_audit::walk_on(tg, 40)
+  debug_assert(tg.drawn_glass().length() == 0, "liquid glass scrubber clears lens on release")
+  mobile_audit::assert_idle_quiet(tg, label="scrubber liquid glass")
+  tg.dispose()
+  // (Reduce Motion: stays at 4pt unscaled while held)
+  let vr = signals::signal(0.5)
+  let tr_rm = ui::Tester::tree(m_slider_test_screen(false, false, fn(p) {
+    let _ = Slider(p, value=fn() { vr.get() }, on_change=fn(x) { vr.set(x) }, label=fn() { "RmSeek" }, look=mobile_tokens::SliderLook::Scrubber)
+  }), w=393.0, h=400.0, platform=1)
+  tr_rm.set_reduce_motion(true)
+  tr_rm.frames(2, ms=16.0)
+  let (tr0, _) = m_slider_test_scrubber_parts(tr_rm, th)
+  tr_rm.touch(0, tr0.x + 0.5 * tr0.w, tr0.y + tr0.h / 2.0)
+  for _ in 0..<10 {
+    tr_rm.frame(ms=16.0)
+    let (b, _) = m_slider_test_scrubber_parts(tr_rm, th)
+    debug_assert(m_slider_test_near(m_slider_test_drawn_size(b).1, mobile_tokens::slider_scrubber_track_h, tol=0.05), "reduce motion unscaled")
+  }
+  tr_rm.touch(2, tr0.x + 0.5 * tr0.w, tr0.y + tr0.h / 2.0)
+  mobile_audit::walk_on(tr_rm, 20)
+  mobile_audit::assert_idle_quiet(tr_rm, label="scrubber reduce motion")
+  tr_rm.dispose()
+}
+
+///|
+test "m_slider: Scrubber external value updates are composited, disabled blocks input, and 320/390/430 x 1.3 pass audit" {
+  let v = signals::signal(0.1)
+  let t = ui::Tester::tree(m_slider_test_screen(false, false, fn(p) {
+    let _ = Slider(p, value=fn() { v.get() }, on_change=fn(x) { v.set(x) }, label=fn() { "Progress" }, look=mobile_tokens::SliderLook::Scrubber)
+  }), w=393.0, h=400.0, platform=1)
+  t.frame()
+  let laid = mobile_audit::assert_motion_composited(t, during=fn() { v.set(0.85) }, exempt=0, label="scrubber value")
+  debug_assert(laid.length() >= 4, "scrubber value sprung over frames")
+  mobile_audit::assert_idle_quiet(t, label="scrubber value settled")
+  t.dispose()
+  // (320 / 390 / 430 widths + Dynamic Type 1.3 + disabled + EN/ZH)
+  for w in [320.0, 390.0, 430.0] {
+    let vd = signals::signal(0.5)
+    let changes = signals::ref_new(0)
+    let td = ui::Tester::tree(m_slider_test_screen(false, false, fn(p) {
+      let _ = Slider(
+        p,
+        value=fn() { vd.get() },
+        on_change=fn(x) {
+          changes.v = changes.v + 1
+          vd.set(x)
+        },
+        label=fn() { "媒体回放进度条（长文案测试）" },
+        leading=invar_icons::volume_mute(),
+        trailing=invar_icons::volume(),
+        disabled=fn() { true },
+        look=mobile_tokens::SliderLook::Scrubber,
+      )
+    }), w=w, h=400.0, platform=1)
+    td.set_font_scale(1.3)
+    td.frame()
+    td.act(view::Role::Slider, view::Action::Increment, label="媒体回放进度条（长文案测试）")
+    td.frame()
+    debug_assert(changes.v == 0, "disabled scrubber ignores step")
+    mobile_audit::assert_mobile_native(td, label="scrubber disabled \{w}")
+    mobile_audit::assert_idle_quiet(td, label="scrubber disabled \{w}")
+    td.dispose()
+  }
+}

@@ -116,3 +116,47 @@ pub let slider_glyph : Double = g_20
 
 ///|
 pub let slider_glyph_gap : Double = sp_12
+
+///| How a `Slider` is drawn: `Standard` (the default) shows a `6pt` track and a `38×24pt` horizontal capsule knob;
+///| `Scrubber` is a knobless media playback scrubber: a `4pt` capsule track (`slider_scrubber_track_h`,
+///| `slider_scrubber_track`) with the played share in `ink` at rest and zero knob; while held, dragged or
+///| keyboard-focused, the played fill turns to `accent`, and while held or dragged the track thickens on the compositor
+///| to `slider_scrubber_active_h` (`8pt`, unscaled under Reduce Motion). Under `SurfaceMaterial::LiquidGlass`, the held
+///| track lifts into a clear refractive lens (`liquid_lens_slider`), with zero glass at rest or under `Solid`.
+#derive(Eq)
+pub enum SliderLook {
+  Standard
+  Scrubber
+}
+
+///| A scrubber's resting track height: `4pt`, matching `progress_bar_h`.
+pub let slider_scrubber_track_h : Double = progress_bar_h
+
+///| A scrubber's expanded track height while held or dragged: `8pt` (`sp_8`), expanded purely on the compositor.
+pub let slider_scrubber_active_h : Double = sp_8
+
+///| How much of the ink a scrubber's unplayed track takes, in dark and in light.
+pub let slider_scrubber_track_dark : Double = 0.30
+
+///|
+pub let slider_scrubber_track_light : Double = 0.16
+
+///| A scrubber's unplayed track colour in `th`: translucent `ink`, so the played bar in `ink` stands clear at rest.
+pub fn slider_scrubber_track(th : Theme) -> Int64 {
+  with_alpha(th.ink, if th.dark { slider_scrubber_track_dark } else { slider_scrubber_track_light })
+}
+
+///| What a slider's played fill is drawn in at rest, in `th`: `accent` for `Standard`, `ink` for `Scrubber`.
+pub fn SliderLook::rest_fill(self : SliderLook, th : Theme) -> Int64 {
+  match self {
+    Standard => th.accent
+    Scrubber => th.ink
+  }
+}
+
+///| What a slider's played fill is drawn in while engaged (held, dragged or keyboard-focused), in `th`.
+pub fn SliderLook::active_fill(self : SliderLook, th : Theme) -> Int64 {
+  match self {
+    Standard | Scrubber => th.accent
+  }
+}

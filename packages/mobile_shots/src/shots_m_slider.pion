@@ -101,6 +101,57 @@ fn shots_m_slider_disabled_sheet(p : view::View) -> Unit {
   })
 }
 
+///| Scrubber vs Standard comparison: 0%, 35%, 65%, 100%, end glyphs, disabled, on a well, and LiquidGlass opt-in.
+fn shots_m_slider_scrubber_sheet(p : view::View) -> Unit {
+  shots_m_slider_page(p, fn(col) {
+    shots_m_slider_row(col, "Standard", fn(r) { shots_m_slider_one(r, 0.35, label="Standard") })
+    for v in [0.0, 0.35, 0.65, 1.0] {
+      shots_m_slider_row(col, "Scrub \{(v * 100.0).to_int()}%", fn(r) {
+        let _ = r.box(fn(b : view::View) -> Unit {
+          let _ = b.grow(view::Live::Is(1.0)).shrink(view::Live::Is(1.0)).min_width(view::Live::Is(Some(0.0)))
+          let _ = mobile_ui::Slider(b, value=fn() { v }, on_change=fn(_x) { }, label=fn() { "Scrubber" }, look=mobile_tokens::SliderLook::Scrubber)
+        })
+      })
+    }
+    shots_m_slider_row(col, "End glyphs", fn(r) {
+      let _ = r.box(fn(b : view::View) -> Unit {
+        let _ = b.grow(view::Live::Is(1.0)).shrink(view::Live::Is(1.0)).min_width(view::Live::Is(Some(0.0)))
+        let _ = mobile_ui::Slider(
+          b,
+          value=fn() { 0.55 },
+          on_change=fn(_x) { },
+          label=fn() { "Scrubber glyphs" },
+          leading=invar_icons::volume_mute(),
+          trailing=invar_icons::volume(),
+          look=mobile_tokens::SliderLook::Scrubber,
+        )
+      })
+    })
+    shots_m_slider_row(col, "Disabled", fn(r) {
+      let _ = r.box(fn(b : view::View) -> Unit {
+        let _ = b.grow(view::Live::Is(1.0)).shrink(view::Live::Is(1.0)).min_width(view::Live::Is(Some(0.0)))
+        let _ = mobile_ui::Slider(
+          b,
+          value=fn() { 0.45 },
+          on_change=fn(_x) { },
+          label=fn() { "Disabled scrubber" },
+          disabled=fn() { true },
+          look=mobile_tokens::SliderLook::Scrubber,
+        )
+      })
+    })
+    let _ = mobile_ui::Surface(col, kind=.Well, children=fn(w : view::View) -> Unit {
+      let _ = w.padding(view::Live::Is((16.0, 4.0, 16.0, 4.0)))
+      let _ = mobile_ui::Slider(w, value=fn() { 0.6 }, on_change=fn(_x) { }, label=fn() { "Scrubber on well" }, look=mobile_tokens::SliderLook::Scrubber)
+    })
+    let _ = mobile_ui::Surface(col, kind=.Well, children=fn(w : view::View) -> Unit {
+      mobile_tokens::provide_material(w, fn() { mobile_tokens::SurfaceMaterial::LiquidGlass })
+      let _ = w.padding(view::Live::Is((16.0, 4.0, 16.0, 4.0)))
+      let _ = mobile_ui::Slider(w, value=fn() { 0.72 }, on_change=fn(_x) { }, label=fn() { "LiquidGlass scrubber" }, look=mobile_tokens::SliderLook::Scrubber)
+    })
+  })
+}
+
 ///|
 pub fn shots_m_slider(dir : String) -> Int {
   let mut failed = phone_shots(dir, "m_slider", shots_m_slider_sheet)
@@ -112,6 +163,12 @@ pub fn shots_m_slider(dir : String) -> Int {
   failed = failed + phone_shots(dir, "m_slider_disabled", shots_m_slider_disabled_sheet)
   if !shot(dir, "m_slider_disabled-320", 320.0, phone_h, false, false, fn(root) { phone(root, false, false, shots_m_slider_disabled_sheet) }) {
     failed = failed + 1
+  }
+  failed = failed + phone_shots(dir, "m_slider_scrubber", shots_m_slider_scrubber_sheet)
+  for w in [320.0, 430.0] {
+    if !shot(dir, "m_slider_scrubber-\{w.to_int()}", w, phone_h, false, false, fn(root) { phone(root, false, false, shots_m_slider_scrubber_sheet) }) {
+      failed = failed + 1
+    }
   }
   failed
 }

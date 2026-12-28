@@ -142,6 +142,72 @@ pub fn slider_track_single(s : view::View, way : motion::NodeWay, inset : Double
   })
 }
 
+///| Knobless media scrubber track (`SliderLook::Scrubber`): `slider_scrubber_track_h` (`4pt`) capsule track at rest
+///| expanding on the compositor (`ground_drawn`, `laid == 0`) to `slider_scrubber_active_h` (`8pt`) while `lift` rises
+///| (unscaled under Reduce Motion), with the played bar transitioning from `rest_fill` (`ink`) to `active_fill`
+///| (`accent`) along `engaged`. Under `SurfaceMaterial::LiquidGlass`, the held track lifts into `liquid_lens_slider`
+///| via `a_liquid_glass.pion` (zero glass at rest or under `Solid`). Returns the track bar node for focus-ring attachment.
+pub fn slider_track_scrubber(
+  s : view::View,
+  way : motion::NodeWay,
+  engaged : motion::NodeWay,
+  lift : motion::NodeWay,
+) -> view::View {
+  let h = mobile_tokens::slider_scrubber_track_h
+  let active_h = mobile_tokens::slider_scrubber_active_h
+  let cur_h = fn(v : view::View) -> Double {
+    let k = if ui::reduced_motion() { 0.0 } else { a_slider_knob_clamp(lift.shown(v), 0.0, 1.0) }
+    h + (active_h - h) * k
+  }
+  s.box(fn(bar : view::View) -> Unit {
+    let _ = surface_drawn(
+      bar,
+      SurfaceKind::Pill,
+      radius=SurfaceRadius::Capsule,
+      fill_by=fn() { mobile_tokens::slider_scrubber_track(mobile_tokens::theme(bar)) },
+      liquid=LiquidLook::Lens(mobile_tokens::liquid_lens_slider, fn(v) {
+        if ui::reduced_motion() { 0.0 } else { lift.shown(v) }
+      }),
+      drawn_by=fn() {
+        let ch = cur_h(bar)
+        let r = ch / 2.0
+        view::GroundShape::{ dx: 0.0, dy: (h - ch) / 2.0, dw: 0.0, dh: ch - h, corners: Some((r, r, r, r)) }
+      },
+    )
+    .height(view::Live::Is(Some(h)))
+    .fills_across(view::Live::Is(true))
+    .points(view::Live::Is(false))
+    let _ = bar.box(fn(fill : view::View) -> Unit {
+      let _ = surface_drawn(
+        fill,
+        SurfaceKind::Pill,
+        radius=SurfaceRadius::Capsule,
+        fill_by=fn() {
+          let th = mobile_tokens::theme(fill)
+          mobile_tokens::lerp_color(
+            mobile_tokens::SliderLook::Scrubber.rest_fill(th),
+            mobile_tokens::SliderLook::Scrubber.active_fill(th),
+            a_slider_knob_clamp(engaged.shown(fill), 0.0, 1.0),
+          )
+        },
+        drawn_by=fn() {
+          let w = match fill.laid_size_told() {
+            Some((bw, _)) => bw
+            None => 0.0
+          }
+          let p = a_slider_knob_clamp(way.shown(fill), 0.0, 1.0)
+          let ch = cur_h(fill)
+          let fw = if p <= 0.0001 { 0.0 } else { p * w }
+          let r = if fw < ch { fw / 2.0 } else { ch / 2.0 }
+          view::GroundShape::{ dx: 0.0, dy: (h - ch) / 2.0, dw: fw - w, dh: ch - h, corners: Some((r, r, r, r)) }
+        },
+      )
+      .over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), Some(0.0)))
+      .points(view::Live::Is(false))
+    })
+  })
+}
+
 ///| Range slider track: `slider_track_h` (`6pt`) capsule grey bar with accent fill between `lo` and `hi` knobs'
 ///| middles (`inset` in from either end), moved purely on the compositor (`laid == 0`).
 pub fn slider_track_range(s : view::View, lo : motion::NodeWay, hi : motion::NodeWay, inset : Double) -> Unit {

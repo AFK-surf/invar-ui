@@ -20,6 +20,7 @@ import "invar_icons"
 import "mobile_tokens"
 import "motion"
 import "signals"
+import "ui"
 import "view"
 
 ///| A slider called `label` (said, not drawn) of `value` from `min` to `max`, `on_change` told each new value (on the
@@ -27,9 +28,13 @@ import "view"
 ///| reader has moved it: `on_change` for what follows the knob, `on_end` for what is saved or sent once. `min_by` and
 ///| `max_by` in place of `min` and `max` where an end comes later or moves (a film's length). `format`: what a screen
 ///| reader is told of a value, said with its unit (`"15 minutes"`); without it the number, on `0 … 1` a per cent.
-///| `leading` and `trailing`: glyphs at its ends (iOS's least and most images: a quiet speaker and a loud one). While
-///| `disabled`, it draws at `press_off_alpha`, takes no tap, drag, key or step action, hands gestures back to enclosing
-///| scrollers, and still follows external `value` changes.
+///| `leading` and `trailing`: glyphs at its ends (iOS's least and most images: a quiet speaker and a loud one). `look`:
+///| `SliderLook::Standard` (the default) draws the `6pt` track with its `38×24pt` capsule knob; `SliderLook::Scrubber`
+///| draws a knobless media scrubber (`4pt` capsule track expanding to `8pt` on the compositor while held, played fill
+///| shifting from `ink` to `accent`, optional `LiquidGlass` lens while held, zero glass at rest or under `Solid`),
+///| sharing the same `slider_hand`, `adjustable` semantics and `44pt`/`48dp` hit target. While `disabled`, it draws at
+///| `press_off_alpha`, takes no tap, drag, key or step action, hands gestures back to enclosing scrollers, and still
+///| follows external `value` changes.
 #render_thread
 pub fn Slider(
   parent : view::View,
@@ -46,11 +51,13 @@ pub fn Slider(
   leading? : invar_icons::Icon,
   trailing? : invar_icons::Icon,
   disabled~ : () -> Bool = fn() { false },
+  look~ : mobile_tokens::SliderLook = mobile_tokens::SliderLook::Standard,
 ) -> view::View {
   let disabled = pressable_followed(parent, disabled)
   let scale = scale_of(min, max, min_by, max_by, step, format)
   let part = fn() { scale.part(value()) }
-  let knob = mobile_tokens::slider_knob_w
+  let is_scrubber = look == mobile_tokens::SliderLook::Scrubber
+  let knob = if is_scrubber { 0.0 } else { mobile_tokens::slider_knob_w }
   let knob_h = mobile_tokens::slider_knob_h
   // (told and not yet over: what `on_end` is told)
   let last : signals::Ref[Option[Double]] = signals::ref_new(None)
@@ -91,50 +98,109 @@ pub fn Slider(
     if leading is Some(g) {
       end_glyph(g, (0.0, mobile_tokens::slider_glyph_gap))
     }
-    // (where the knob stands, `0 … 1`: the fill and the knob both follow it)
+    // (where the playhead or knob stands, `0 … 1`: the fill and optional knob follow it)
     let way = motion::NodeWay::new(signals::untracked(part))
-    // (the knob expands under the finger that has it via the shared SliderKnob primitive)
-    let grown = slider_knob_new()
-    let track = adjustable_on(
-      row,
-      scale,
-      label=label,
-      value=value,
-      change=fn(x) {
-        tell(x)
-        over()
-      },
-      leap=fn() { scale.leap() },
-      hold=fn(x) { scale.held(x) },
-      disabled=disabled,
-      fn(s : view::View) -> Unit {
-        let _ = gives_way(s).height(view::Live::Is(Some(hit))).center()
-        slider_track_single(s, way, knob / 2.0)
-        slider_marks(s, scale, knob / 2.0, fn(p) { p <= part() + 1.0e-9 })
-        // (a pin as wide as the knob's travel slid by the way: its end is the knob's middle)
-        let _ = s.box(fn(pin : view::View) -> Unit {
-          let _ = pin.over(view::Live::Is(true), edges=(Some(knob / 2.0), Some(0.0), Some(knob / 2.0), Some(0.0)))
-          let _ = mobile_tokens::moved_by_way(pin, way, fn(w : Double, _h : Double, t : Double) -> (Double, Double) {
-            ((way.value_at(t) - 1.0) * w, 0.0)
+    if is_scrubber {
+      let held = signals::signal(false)
+      let lift = motion::NodeWay::new(0.0)
+      let engaged = motion::NodeWay::new(0.0)
+      let track = adjustable_on(
+        row,
+        scale,
+        label=label,
+        value=value,
+        change=fn(x) {
+          tell(x)
+          over()
+        },
+        leap=fn() { scale.leap() },
+        hold=fn(x) { scale.held(x) },
+        disabled=disabled,
+        fn(s : view::View) -> Unit {
+          let _ = gives_way(s).height(view::Live::Is(Some(hit))).center()
+          let bar = slider_track_scrubber(s, way, engaged, lift)
+          slider_marks(s, scale, 0.0, fn(p) { p <= part() + 1.0e-9 })
+          focus_ring_on(bar, by=s, along=s)
+        },
+      )
+      let lift_reach = (mobile_tokens::slider_scrubber_active_h - mobile_tokens::slider_scrubber_track_h) / 2.0
+      track.reacts(fn() { held.get() && !disabled() }, fn(on : Bool) -> Unit {
+        if on && !signals::untracked(ui::reduced_motion) {
+          mobile_tokens::go_way(lift, track, 1.0, mobile_tokens::m_slider_lift_in, reach=lift_reach, tint=0.0)
+        } else {
+          mobile_tokens::go_way(lift, track, 0.0, mobile_tokens::m_slider_lift_out, reach=lift_reach, tint=0.0)
+        }
+      }, at_start=false)
+      track.reacts(fn() { (held.get() && !disabled()) || track.focus_shown() }, fn(on : Bool) -> Unit {
+        let th = signals::untracked(fn() { mobile_tokens::theme(track) })
+        let tint = mobile_tokens::turn_tint(
+          surface_fill_here(track),
+          mobile_tokens::SliderLook::Scrubber.rest_fill(th),
+          mobile_tokens::SliderLook::Scrubber.active_fill(th),
+        )
+        let spec = if on { mobile_tokens::m_slider_lift_in } else { mobile_tokens::m_slider_lift_out }
+        mobile_tokens::go_way(engaged, track, if on { 1.0 } else { 0.0 }, spec, tint~, reduced_fade_ms=mobile_tokens::fade_out_ms)
+      }, at_start=false)
+      slider_hand_ends(
+        track,
+        ways=[way],
+        knob=0.0,
+        part=fn(_i) { part() },
+        put=fn(_i, p) { put(p) },
+        limits=fn(_i) { (0.0, 1.0) },
+        hold=fn(_i, on) { held.set(on) },
+        speed=fn(_i, _v) { () },
+        ended=over,
+        disabled=disabled,
+      )
+      let _ = track.owns(fn() {
+        lift.stop()
+        engaged.stop()
+      })
+    } else {
+      // (the knob expands under the finger that has it via the shared SliderKnob primitive)
+      let grown = slider_knob_new()
+      let track = adjustable_on(
+        row,
+        scale,
+        label=label,
+        value=value,
+        change=fn(x) {
+          tell(x)
+          over()
+        },
+        leap=fn() { scale.leap() },
+        hold=fn(x) { scale.held(x) },
+        disabled=disabled,
+        fn(s : view::View) -> Unit {
+          let _ = gives_way(s).height(view::Live::Is(Some(hit))).center()
+          slider_track_single(s, way, knob / 2.0)
+          slider_marks(s, scale, knob / 2.0, fn(p) { p <= part() + 1.0e-9 })
+          // (a pin as wide as the knob's travel slid by the way: its end is the knob's middle)
+          let _ = s.box(fn(pin : view::View) -> Unit {
+            let _ = pin.over(view::Live::Is(true), edges=(Some(knob / 2.0), Some(0.0), Some(knob / 2.0), Some(0.0)))
+            let _ = mobile_tokens::moved_by_way(pin, way, fn(w : Double, _h : Double, t : Double) -> (Double, Double) {
+              ((way.value_at(t) - 1.0) * w, 0.0)
+            })
+            let k = grown.view(pin).over(view::Live::Is(true), edges=(None, Some((hit - knob_h) / 2.0), Some(-knob / 2.0), None))
+            focus_ring_on(k, by=s, along=s)
           })
-          let k = grown.view(pin).over(view::Live::Is(true), edges=(None, Some((hit - knob_h) / 2.0), Some(-knob / 2.0), None))
-          focus_ring_on(k, by=s, along=s)
-        })
-      },
-    )
-    slider_hand_ends(
-      track,
-      ways=[way],
-      knob=knob,
-      part=fn(_i) { part() },
-      put=fn(_i, p) { put(p) },
-      limits=fn(_i) { (0.0, 1.0) },
-      hold=fn(_i, on) { grown.hold(on) },
-      speed=fn(_i, v) { grown.drag_speed(v) },
-      ended=over,
-      disabled=disabled,
-    )
-    let _ = track.owns(fn() { grown.stop() })
+        },
+      )
+      slider_hand_ends(
+        track,
+        ways=[way],
+        knob=knob,
+        part=fn(_i) { part() },
+        put=fn(_i, p) { put(p) },
+        limits=fn(_i) { (0.0, 1.0) },
+        hold=fn(_i, on) { grown.hold(on) },
+        speed=fn(_i, v) { grown.drag_speed(v) },
+        ended=over,
+        disabled=disabled,
+      )
+      let _ = track.owns(fn() { grown.stop() })
+    }
     if trailing is Some(g) {
       end_glyph(g, (mobile_tokens::slider_glyph_gap, 0.0))
     }
