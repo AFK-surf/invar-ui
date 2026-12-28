@@ -1,6 +1,6 @@
 ///| The row molecule's pictures: a spec sheet per density, every end (a section each) under every lead (a row each);
 ///| two-line rows of both canvas densities; the presets with long English and Chinese words; those at Dynamic Type
-///| `1.3`; and at `320` and `430` wide.
+///| `1.3`, a group with its own type at twice the size, and rows at `320` and `430` wide.
 
 import "mobile_tokens"
 import "mobile_ui"
@@ -243,5 +243,17 @@ pub fn shots_m_row(dir : String) -> Int {
     }
   }
   ui::set_font_scale(None)
+  failed = failed + phone_shots(dir, "m_row-large", fn(p) {
+    shots_m_row_page(p, "Settings", sheet=true, fn(col) {
+      let _ = col.box(fn(group : view::View) -> Unit {
+        mobile_tokens::provide_type_scale(group, fn() { 2.0 })
+        let _ = mobile_ui::WellGroup(group, label=fn() { "Preferences" }, children=fn(g) {
+          let _ = mobile_ui::NavRow(g, title=fn() { "Message alerts" }, value=fn() { "From everyone" }, on_push=shots_m_row_nothing)
+          let _ = mobile_ui::NavRow(g, title=fn() { "Language" }, subtitle=fn() { "System default" }, on_push=shots_m_row_nothing)
+          let _ = mobile_ui::NavRow(g, title=fn() { "Display name" }, value=fn() { "Maya" }, on_push=shots_m_row_nothing)
+        })
+      })
+    })
+  }, w=320.0, h=500.0)
   failed
 }
