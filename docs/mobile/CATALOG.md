@@ -14,16 +14,20 @@ holds every file to that. [RECIPES.md](RECIPES.md) shows how they combine into s
 `Footnote 13/18 400` section title, second line · `Caption1 12/16 400` bar subtitle, tag. Weights by name
 (`w_regular` … `w_bold`; a commit's words `w_commit` 600, a choice's `w_choice` 500), never a number.
 
-Above 100% Dynamic Type a title or detail that has no other place to be read may take two lines. This covers a row's
-subtitle and the value below its title, a leading check row's subtitle, a run or attachment card, a disclosure or
-section heading, an in-row field label, a linear gauge or metric name, attach, plugin and Markdown menu rows, a waterfall
-name, and the names and details of stories and value cards. An in-row label leaves the input or choice its share.
+A `Row` uses the system scale times the nearest `provide_type_scale` for line limits and alignment. Above 100%,
+its title, subtitle and a value below them may each take a second line. A title paired with a nonempty value
+wraps as needed at any size.
+
+Above 100% Dynamic Type a title or detail that has no other place to be read may take two lines. This covers
+a leading check row's subtitle, a run or attachment card, a disclosure or section heading, an in-row field label,
+a linear gauge or metric name, attach, plugin and Markdown menu rows, a waterfall name, and the names and details of
+stories and value cards. An in-row label leaves the input or choice its share.
 Story and value strips reserve space for both lines across the strip. Figures, chips, chart legends and short tags
 stay on one line.
 
 A subtree sets its words smaller or larger than the ladder, on top of Dynamic Type, by `provide_type_scale(v, scale)`
 (`type_scale_ctx`, `1` unless said, followed; not `ui::font_scale`, so siblings are untouched): `Label` (every text form),
-`Row`'s line heights and two-line centring, `NavBar`'s large-title fold and `Badge`'s capsule follow it; at `0.88` Body
+`Row`'s line limits, heights and two-line centring, `NavBar`'s large-title fold and `Badge`'s capsule follow it; at `0.88` Body
 `14.96`, Title1 `21.12`, Footnote and Caption1 held at `12` (`scaled_font_size`: never under `t_min`; `scaled_line_height`
 grows the line box as the size). `type_scale_of(v)`, `style_size_of(v, style)`, `style_line_of(v, style)` read it with
 Dynamic Type (a scaled line as the host draws it, `scaled_line_drawn`); at `1` each is exactly the ladder's value.
