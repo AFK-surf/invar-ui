@@ -423,7 +423,7 @@ DataTableAction::new(glyph : String, label : () -> String, on_press~ : (Int) -> 
 DecisionRule::new(id : String, conditions~ : Array[String], actions~ : Array[String], confidence~ : Double = 1.0, hits~ : Int = 0) -> DecisionRule
 
 // dialog.pion
-DialogAction::new(label : () -> String, on_press~ : () -> Unit, kind~ : DialogActionKind = DialogActionKind::Secondary, style? : desktop_tokens::ButtonStyle) -> DialogAction
+DialogAction::new(label : () -> String, on_press~ : () -> Unit, kind~ : DialogActionKind = DialogActionKind::Secondary, style? : desktop_tokens::ButtonStyle, disabled~ : () -> Bool = fn() { false }) -> DialogAction
 
 // dropzone.pion
 MediaItem::new(id : String, name~ : String, src~ : String = "", progress~ : Double = -1.0) -> MediaItem

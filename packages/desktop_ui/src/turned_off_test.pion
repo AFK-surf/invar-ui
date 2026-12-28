@@ -28,6 +28,10 @@ fn turned_off_actions(tell : () -> Unit) -> Array[ItemAction] {
 fn turned_off_pressed() -> Array[TurnedOffRow] {
   [
     turned_off_row("Button", fn(p, off, tell) { let _ = Button(p, label=fn() { "Save" }, on_press=tell, disabled=off) }),
+    turned_off_row("DialogAction", fn(p, off, tell) {
+      let a = DialogAction::new(fn() { "Apply" }, on_press=tell, disabled=off)
+      let _ = dialog_answer(p, a, a.on_press, false)
+    }),
     turned_off_row("IconButton", fn(p, off, tell) { let _ = IconButton(p, label=fn() { "Add" }, on_press=tell, disabled=off) }),
     turned_off_row("Link", fn(p, off, tell) { let _ = Link(p, text=fn() { "Terms" }, on_press=tell, disabled=off) }),
     turned_off_row("CopyButton", fn(p, off, tell) { let _ = CopyButton(p, text=fn() { "words" }, copy_text=fn(_w, _done) { tell() }, disabled=off) }),

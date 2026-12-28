@@ -44,17 +44,20 @@ pub struct DialogAction {
   on_press : () -> Unit
   kind : DialogActionKind
   style : Option[desktop_tokens::ButtonStyle]
+  disabled : () -> Bool
 }
 
-///| An answer called `label`, `on_press` done as it is pressed. `kind` says its role (and its haptic); `style`, where
-///| said, its look by role over the kind's (`desktop_tokens::ButtonStyle`: a brand's accent commit, a danger outlined).
+///| An answer called `label`, `on_press` done as it is pressed. While `disabled`, it takes no press.
+///| `kind` says its role (and its haptic). Where said, `style` gives its look by role over the kind's
+///| (`desktop_tokens::ButtonStyle`: a brand's accent commit, a danger outlined).
 pub fn DialogAction::new(
   label : () -> String,
   on_press~ : () -> Unit,
   kind~ : DialogActionKind = DialogActionKind::Secondary,
   style? : desktop_tokens::ButtonStyle,
+  disabled~ : () -> Bool = fn() { false },
 ) -> DialogAction {
-  DialogAction::{ label, on_press, kind, style }
+  DialogAction::{ label, on_press, kind, style, disabled }
 }
 
 ///| A window's dialog: what it asks, and whether it is up.
@@ -576,7 +579,7 @@ fn dialog_answer(parent : view::View, a : DialogAction, run : () -> Unit, fill :
     Secondary => (ButtonKind::Outline, Haptic::Tap)
     Destructive => (ButtonKind::Destructive, Haptic::Impact)
   }
-  Button(parent, label=a.label, on_press=run, kind~, size=ButtonSize::M, fill~, haptic~, style?=a.style)
+  Button(parent, label=a.label, on_press=run, kind~, size=ButtonSize::M, fill~, haptic~, disabled=a.disabled, style?=a.style)
 }
 
 ///| Whether `answers` go across the card `card`, its inside `inside` wide (tracked): each as wide as its words are drawn
