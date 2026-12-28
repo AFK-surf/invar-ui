@@ -59,6 +59,8 @@ jobs:
       - run: npm ci --no-fund --no-audit
       - run: npm run build
       - run: python3 ../../scripts/gen_npm_icons.py --check
+      - name: Build the page of the set, and hold each of its files to its name
+        run: node site/build.mjs && node test/site.mjs
       - name: Test the local tarball and dry-run its publish
         # npm refuses even a dry run of a version it already has, so the dry run takes one that is never published.
         run: |

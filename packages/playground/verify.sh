@@ -113,8 +113,10 @@ rm -rf "$out/site" && mkdir -p "$out/site"
 cp -RL "$root/current/." "$out/site/"
 touch "$out/site/.nojekyll"
 # (the page of the icons is served beside it, at icons/: a site published without it would take that page down)
-(cd npm/icons && npm ci --silent --no-fund --no-audit && npm run site) > "$out/icons_site.log" 2>&1 || { tail -40 "$out/icons_site.log"; exit 1; }
+(cd npm/icons && npm ci --silent --no-fund --no-audit && npm run site && node test/site.mjs) > "$out/icons_site.log" 2>&1 || { tail -40 "$out/icons_site.log"; exit 1; }
 cp -R npm/icons/site/dist "$out/site/icons"
+# (what the two sites published last are made of stays beside it, for the pages that stand open)
+python3 $D/deploy.py --keep-published "$out/site" "${PG_PUBLISHED:-https://github.com/AFK-surf/invar-ui.git}" 2>&1 | tee -a "$out/deploy.log"
 du -sh "$out/site" | tee -a "$out/deploy.log"
 
 step "real Chrome on WebGPU"
