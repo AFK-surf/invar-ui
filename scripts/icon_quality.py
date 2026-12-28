@@ -277,7 +277,7 @@ MANY = {
     "brightness-high": "rays", "brightness-auto": "rays", "sun-off": "rays",
     "keyboard-light-low": "keys and dots", "keyboard-light-high": "keys and rays", "keyboard-off": "keys and cross", "number-pad": "keys",
     "double-decker-bus": "decks", "bus-stop": "sign", "baseball": "stitches", "soccer": "seams", "laurel": "leaves", "crab": "limbs",
-    "fire-hydrant": "caps", "status-waiting": "dashes", "status-stalled": "dashes", "backlog": "dashes", "sun": "rays", "bug": "legs",
+    "fire-hydrant": "caps", "status-waiting": "dashes", "status-stalled": "dashes", "in-progress": "spokes", "backlog": "dashes", "sun": "rays", "bug": "legs",
     "cpu": "pins", "brain": "folds", "spool": "turns", "branch-plus": "nodes", "forklift": "mast and fork", "command": "loops", "face-id": "face", "taxi": "sign", "police-car": "lamp",
     "grapes": "berries", "kiwi": "seeds", "virus": "spikes", "ferris-wheel": "spokes", "bounding-box": "handles", "abacus": "beads", "dice-6": "pips", "colander": "holes", "ladybug": "spots",
     "spider": "legs", "square-dashed": "dashes", "dial-pad": "keys", "apps": "tiles", "vending-machine": "goods", "brightness-low": "dots",

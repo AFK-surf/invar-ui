@@ -2,7 +2,7 @@
 
 from icon_bodies import CORNER, RING, carved, cross, lightning, low_bang, note, play_mark, plus, spanner, tick
 from icon_cut import box, cut, disc, ease, grow, join, pen, plates, poly, rails, shell, trim
-from icon_geom import chase, fillet_chain, line
+from icon_geom import chase, fillet_chain, line, polar
 from icon_parts import bend, yielding
 from icon_shards.shard_zc_text_math import SQUARE
 
@@ -36,6 +36,9 @@ def _apps_and_filters(add):
 
 
 def _refresh_circles_squares(add):
+    # in-progress: eight short spokes round an open middle, a third of the way in. `loader` has six long ones, which at 14 px are a star.
+    add('in-progress', 'disc', *(('L', 0, 0, [polar(8, 8, r, a) for r in (4.25, 6.25)]) for a in range(-90, 270, 45)))
+
     # refresh-alert: reuse chase() matching refresh-sparkle.
     arcs, heads = chase()
     add('refresh-alert', 'disc',

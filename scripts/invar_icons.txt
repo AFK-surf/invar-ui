@@ -392,6 +392,7 @@ selection-pins        text range handles start end highlight bar
 [State] check-circle
 ban                   block forbidden prohibited stop disallowed
 loader                spinner loading busy progress wait throbber
+in-progress           running working ongoing active started spokes
 info*                 about details information hint
 info-mark             about details bare letter hint
 info-square           about details notice box metadata
