@@ -57,7 +57,7 @@ pub fn words_turn[T : Eq](
     let t = v.cause_at()
     let often = t - changed.v < mobile_tokens::words_turn_rest_ms
     changed.v = t
-    if signals::untracked(fn() { ui::reduced_motion() || hidden() }) || !base_stood(v) {
+    if signals::untracked(fn() { ui::reduced_motion() || hidden() }) || !v.was_placed() {
       return
     }
     let k = way.value_at(t)

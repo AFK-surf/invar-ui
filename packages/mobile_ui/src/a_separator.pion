@@ -272,7 +272,7 @@ fn SeparatedGroup::joined(self : SeparatedGroup, row : view::View, start : Doubl
 
 ///| The lines put where they belong once what comes or goes is laid out; none of it as the group is first made.
 fn SeparatedGroup::ask(self : SeparatedGroup) -> Unit {
-  if self.asked.v || !base_stood(self.on) {
+  if self.asked.v || !self.on.was_placed() {
     return
   }
   self.asked.v = true

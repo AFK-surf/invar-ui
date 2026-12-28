@@ -348,7 +348,7 @@ fn m_reshape_carried(v : view::View, went : Map[view::NodeId, (Double, Double)])
 ///| moved past the nearest node holding it that goes (`went`, which it joins); its ground (and what cuts what it holds)
 ///| from the size it had to the one it is laid out in.
 fn m_reshape_move(v : view::View, went : Map[view::NodeId, (Double, Double)], spec : motion::Spec, at : Double, turn : ReshapeTurn, holds~ : Bool = false) -> Unit {
-  guard v.alive() && !v.leaving_now() && base_stood(v) else { return }
+  guard v.alive() && !v.leaving_now() && v.was_placed() else { return }
   let (px, py, pw, ph) = v.placed_window_now()
   let (lx, ly, lw, lh) = v.laid_window_now()
   // (put away with its page, it has no place to go to)
@@ -590,7 +590,7 @@ fn m_reshape_pending(v : view::View) -> Bool {
 ///| Queue a reshape of `v` with `inside` on `spec` (and optional post-settlement callback `then`), batched per reactive
 ///| flush via `signals::after_flush` so concurrent sibling changes settle in one pass before frame 0 binds and paints.
 fn m_reshape_go_then(v : view::View, inside : Array[view::View], spec : motion::Spec, then : Option[(motion::Spec) -> Unit]) -> Unit {
-  if !base_stood(v) || signals::untracked(ui::reduced_motion) || v.shown_nowhere() {
+  if !v.was_placed() || signals::untracked(ui::reduced_motion) {
     m_reshape_lands(v)
     return
   }
@@ -854,7 +854,7 @@ fn m_reshape_beside(beside : Array[view::View], went : Map[view::NodeId, (Double
 ///| Whether anybody sees a change of `v` go: it stood somewhere, it is laid out somewhere still (all of a page put away is
 ///| laid out at nothing from that moment, though it stood till the next frame), and motion is not reduced.
 fn m_reshape_goes(v : view::View) -> Bool {
-  base_stood(v) && !signals::untracked(ui::reduced_motion) && v.laid_window_now() != (0.0, 0.0, 0.0, 0.0)
+  v.was_placed() && !signals::untracked(ui::reduced_motion) && v.laid_window_now() != (0.0, 0.0, 0.0, 0.0)
 }
 
 ///| Whether a box is no further out of sight than the window is `tall`.
@@ -1017,14 +1017,14 @@ fn reshape_button(face : view::View, target : view::View, label : () -> String, 
   }
   let _ = face.owns(release)
   face.reacts(label, at_start=false, fn(_now : String) -> Unit {
-    if !base_stood(face) || face.shown_nowhere() || signals::untracked(ui::reduced_motion) {
+    if !face.was_placed() || signals::untracked(ui::reduced_motion) {
       release()
       return
     }
     let at = face.cause_at()
     signals::after_flush(fn() {
       guard face.alive() && !face.leaving_now() else { return }
-      if !base_stood(face) {
+      if !face.was_placed() {
         release()
         return
       }
@@ -1057,7 +1057,7 @@ fn reshape_button(face : view::View, target : view::View, label : () -> String, 
       let ids : Map[view::NodeId, Bool] = Map::new()
       ids.set(face.id(), true)
       for v in boxes {
-        guard v.alive() && !v.leaving_now() && base_stood(v) && !motion_placed(v) else { continue }
+        guard v.alive() && !v.leaving_now() && v.was_placed() && !motion_placed(v) else { continue }
         let was = v.placed_now()
         let now = v.laid_place_now()
         let dx = was.0 - now.0
