@@ -308,7 +308,8 @@ How a subtree's look is said. Pages call none of these: the app's root and its o
 `Trailing`: `NoTrail`, `Value`, `Push`, `PushValue`, `PushCustom`, `Menu`, `External`, `Check`, `CheckCustom`,
 `Toggle`, `Badge`, `Danger`, `Handle`, `Grip`, `Custom`. `RowDensity`: `Plain`, `Setting`, `Well`. The end says what a
 press does and is checked as the row is made: `Push` / `Menu` / `External` / `Check` / `Danger` need `on_press`;
-`Toggle` / `Grip` refuse it. Prefer the presets:
+`Toggle` / `Grip` refuse it. A value that does not fit moves below the words. Marks then align with the first line.
+An avatar keeps its place beside the first two lines. Prefer the presets:
 
 | Preset | Call |
 |---|---|
