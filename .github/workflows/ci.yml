@@ -15,7 +15,7 @@ concurrency:
 
 env:
   # Pion toolchain, the same in macos.yml and packages/playground/pion-env.sh (scripts/check_invar_rev.py).
-  PION_SHA: b50e85852ecb57100de0e6ab2409bd8c8ebbb797
+  PION_SHA: 3ba90569631f4a637e81be33d6f9ae16ec159c1c
 
 jobs:
   linux:
@@ -74,6 +74,21 @@ jobs:
           echo "PION_CACHE_DIR=$HOME/.cache/pion/cas" >> "$GITHUB_ENV"
           echo "REACH_PREFIX=pion-reach-linux-arm64-v1-$PION_SHA-" >> "$GITHUB_ENV"
           echo "TESTED_PREFIX=tested-linux-arm64-v2-$PION_SHA-" >> "$GITHUB_ENV"
+
+      - name: Ensure lld linker
+        run: |
+          if ! command -v ld.lld >/dev/null 2>&1; then
+            for cand in /usr/bin/ld.lld-*; do
+              if [ -x "$cand" ]; then
+                sudo ln -sf "$cand" /usr/local/bin/ld.lld
+                break
+              fi
+            done
+          fi
+          if ! command -v ld.lld >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends lld
+          fi
+          ld.lld --version
 
       - name: Restore verified test snapshot
         id: reach
@@ -207,8 +222,8 @@ jobs:
   # Org-wide static CI policy gate (pinned linter, 3-minute ceiling, no pull-request cache saves).
   ci-policy:
     name: CI policy
-    uses: AFK-surf/pion/.github/workflows/reusable-ci-policy.yml@b50e85852ecb57100de0e6ab2409bd8c8ebbb797
+    uses: AFK-surf/pion/.github/workflows/reusable-ci-policy.yml@3ba90569631f4a637e81be33d6f9ae16ec159c1c
     with:
-      policy-ref: b50e85852ecb57100de0e6ab2409bd8c8ebbb797
+      policy-ref: 3ba90569631f4a637e81be33d6f9ae16ec159c1c
       forbid-pr-cache-save: true
       max-timeout: 3
