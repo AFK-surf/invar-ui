@@ -1,6 +1,7 @@
 import "desktop_audit"
 import "desktop_tokens"
 import "signals"
+import "text"
 import "ui"
 import "view"
 
@@ -564,4 +565,67 @@ test "markdown_view: a text ten times as long, and a table, is made and drawn at
     let (few, many) = (seen[0], seen[1])
     debug_assert((many.0 - few.0).abs() <= 12 && (many.1 - few.1).abs() <= 24 && (many.2 - few.2).abs() <= 48, "alive as it opens, at the most on its way and at its end: \{few.0}, \{few.1}, \{few.2} for 60; \{many.0}, \{many.1}, \{many.2} for 600")
   }
+}
+
+test "markdown_view: decorate marks inline text where it is drawn and follows the source" {
+  let seen : Array[String] = []
+  let src = signals::signal("- **North**")
+  let show = fn(p : view::View) {
+    let _ = MarkdownView(p, source=fn() { src.get() }, on_link=fn(url) { seen.push(url) }, decorate=fn(runs, ink) {
+      let out : Array[text::Run] = []
+      for r in runs {
+        out.push(if r.text == "North" { { ..r, color: ink, link: "https://example.com/", underline: true } } else { r })
+      }
+      out
+    })
+  }
+  let t = test_support_tester(test_support_preset(), show)
+  let d = test_support_words(t, "North")
+  debug_assert(d.runs[0].underline && d.runs[0].weight == desktop_tokens::w_semibold, "marked and still bold")
+  t.tap(d.x + 10.0, d.y + d.h / 2.0)
+  t.frame()
+  debug_assert(seen == ["https://example.com/"], "the marked word was pressed")
+  src.set("- **South**")
+  t.frame()
+  let next = test_support_words(t, "South")
+  debug_assert(!next.runs[0].underline && next.runs[0].link == "", "the mark left with the word")
+  t.dispose()
+}
+
+test "markdown_view: decorate splits a table cell in its own ink and leaves fenced code alone" {
+  let seen : Array[String] = []
+  let source = fn() { "# Routes\n\nBrowse\n\n| Port | Days |\n|---|---|\n| North Harbor | 2 |\n\n```\nLiteral\n```" }
+  let show = fn(p : view::View) {
+    let _ = MarkdownView(p, source~, on_link=fn(url) { seen.push(url) }, decorate=fn(runs, ink) {
+      let out : Array[text::Run] = []
+      for r in runs {
+        debug_assert(!r.text.contains("Literal"), "fenced code reached decorate")
+        if r.text == "North Harbor" {
+          out.push({ ..r, text: "North", color: ink, link: "https://example.com/north" })
+          out.push({ ..r, text: " Harbor" })
+        } else {
+          out.push({ ..r, color: ink, underline: true })
+        }
+      }
+      out
+    })
+  }
+  let t = test_support_tester(test_support_preset(), show)
+  let title = test_support_words(t, "Routes")
+  let head = test_support_words(t, "Port")
+  let cell = test_support_words(t, "North Harbor")
+  let code = test_support_words(t, "Literal")
+  debug_assert(title.runs[0].underline && title.words_look.balance && test_support_words(t, "Browse").runs[0].underline, "heading and paragraph")
+  debug_assert(head.runs[0].underline && head.runs[0].weight == desktop_tokens::w_semibold && head.runs[0].color == head.ink, "header weight and ink")
+  debug_assert(cell.runs.length() == 2 && cell.runs[0].color == cell.ink && cell.ink != head.ink && cell.runs[1].link == "", "body ink and plain suffix")
+  debug_assert(code.runs[0].mono && !code.runs[0].underline && code.runs[0].link == "", "literal code")
+  let (x, y) = (cell.x + 8.0, cell.y + cell.h / 2.0)
+  t.move_to(x, y)
+  debug_assert(t.cursor() == view::Cursor::Hand, "a hand over the new link")
+  let tip = match t.system_tip() { Some(s) => s.0; None => "" }
+  debug_assert(tip == "https://example.com/north", "the new destination")
+  t.tap(x, y)
+  t.frame()
+  debug_assert(seen == ["https://example.com/north"], "only the marked word")
+  t.dispose()
 }

@@ -237,7 +237,7 @@ your own.
 | **`CodeBlock`** | Code in its colours, to be copied. | A word of it in a text (`InlineCode`). |
 | **`InlineDiff`** `DiffTimeline` | What changed in a text, and its earlier versions. | Changed fields (`ChangeSummary`). |
 | **`ChangeSummary`** `SummarySection` `ReviewTag` | Fields before and after; a summary to check; the word that says how it stands. | Changed code (`InlineDiff`). |
-| **`MarkdownView`** | A text that comes as Markdown, shown: an agent's answer, a note. It may still be coming. A document in a wide column: `measured=true`, its lines no longer than one reads well. | Writing one (`MarkdownEditor`). |
+| **`MarkdownView`** | A text that comes as Markdown, shown: an agent's answer, a note. It may still be coming. Use `decorate` to mark words as links, even in a table. Fenced code stays literal. A document in a wide column: `measured=true`, its lines no longer than one reads well. | Writing one (`MarkdownEditor`). |
 | **`MarkdownEditor`** `MarkdownToolbar` `WritingAssistant` | A document one writes, its bar, and the bar that offers better words. | A plain text (`Textarea`). |
 | **`CommentThread`** `CommentsPanel` | Remarks on a place in a text; all of them. | Messages (`Message`). |
 | **`ReviewCenter`** | What waits for a yes or a no, and the one chosen beside it. | A plain list (`Item`). |

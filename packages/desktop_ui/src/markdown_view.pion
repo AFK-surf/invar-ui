@@ -190,11 +190,14 @@ fn markdown_view_way(blocks : Array[(Int, MdBlock)]) -> Option[TextDirection] {
 ///| it is done now (none said: its box takes no press). `copy_text`, `on_copied`, `words`: its code blocks' copy
 ///| buttons'. `measured`: its words run no wider than words are read well (`desktop_tokens::measure_of`), however wide the
 ///| column is; its code blocks and its tables still take all of it.
+///| `decorate` (followed) receives the inline runs and current ink of each block or table cell. It may split runs
+///| and mark words as links. Keep the text and its metrics unchanged. Fenced code stays literal.
 #render_thread
 pub fn MarkdownView(
   parent : view::View,
   source~ : () -> String,
   on_link? : (String) -> Unit,
+  decorate? : (Array[text::Run], Int64) -> Array[text::Run],
   on_task? : (Int, Bool) -> Unit,
   copy_text~ : (String, (Bool) -> Unit) -> Unit = ui::clipboard_set_then,
   on_copied? : (String) -> Unit,
@@ -230,7 +233,7 @@ pub fn MarkdownView(
         if measured && !wide {
           let _ = v.max_width(view::Live::By(fn() { Some(desktop_tokens::measure_of(v, desktop_tokens::TextStyle::Body)) }))
         }
-        markdown_view_block(v, first.at, first.block, fn() { row.get().block }, fn() { first.at < writing.get() }, on_link, on_task, copy_text, on_copied, words)
+        markdown_view_block(v, first.at, first.block, fn() { row.get().block }, fn() { first.at < writing.get() }, on_link, decorate, on_task, copy_text, on_copied, words)
         if first.block is MdCode(_, _) {
           // (its head is no part of the writing)
           reads_as_page(v, parent)
@@ -256,6 +259,7 @@ fn markdown_view_block(
   now : () -> MdBlock,
   evens : () -> Bool,
   on_link : Option[(String) -> Unit],
+  decorate : Option[(Array[text::Run], Int64) -> Array[text::Run]],
   on_task : Option[(Int, Bool) -> Unit],
   copy_text : (String, (Bool) -> Unit) -> Unit,
   on_copied : Option[(String) -> Unit],
@@ -270,8 +274,12 @@ fn markdown_view_block(
   let para = fn(v : view::View, style : desktop_tokens::TextStyle, ink : Ink, heading : Bool, struck : () -> Bool) {
     // (done, a task's words in the tertiary ink)
     let ink_by = fn() { ink_on(v, if struck() { Ink::Tertiary } else { ink }) }
-    let t = md_text(v, runs=fn() {
-      let runs = markdown_view_runs(spans(), heading)
+    let shown = fn() {
+      let base = markdown_view_runs(spans(), heading)
+      let runs = match decorate {
+        Some(f) => f(base, ink_by())
+        None => base
+      }
       if struck() {
         let out : Array[text::Run] = []
         for r in runs {
@@ -281,12 +289,19 @@ fn markdown_view_block(
       } else {
         runs
       }
-    }, style~, ink_by~, on_link?=on_link, leading=fn() { if heading { 0.0 } else { markdown_view_line_gap(v) } }, heading~, evens~)
+    }
+    let t = md_text(v, runs=shown, style~, ink_by~, on_link?=on_link, leading=fn() { if heading { 0.0 } else { markdown_view_line_gap(v) } }, heading~, evens~)
     if first is MdTask(_, _, _) && on_task is Some(_) {
       let _ = t.hides(view::Live::By(fn() {
         if on_link is Some(_) {
-          for span in spans() {
-            if span.link != "" { return false }
+          if decorate is None {
+            for span in spans() {
+              if span.link != "" { return false }
+            }
+          } else {
+            for run in shown() {
+              if run.link != "" { return false }
+            }
           }
         }
         true
@@ -374,12 +389,18 @@ fn markdown_view_block(
       }, numbers=false, copy_text~, on_copied?=on_copied, words~)
     }
     MdRule => { let _ = Separator(slot, tone=SeparatorTone::Rule) }
-    MdTable(_, _, _) => markdown_view_table(slot, now, evens, on_link)
+    MdTable(_, _, _) => markdown_view_table(slot, now, evens, on_link, decorate)
   }
 }
 
 ///| A table in `slot` (see the file's head): its head's cells, then its rows', a hairline under each row but the last.
-fn markdown_view_table(slot : view::View, now : () -> MdBlock, evens : () -> Bool, on_link : Option[(String) -> Unit]) -> Unit {
+fn markdown_view_table(
+  slot : view::View,
+  now : () -> MdBlock,
+  evens : () -> Bool,
+  on_link : Option[(String) -> Unit],
+  decorate : Option[(Array[text::Run], Int64) -> Array[text::Run]],
+) -> Unit {
   let parts = fn() -> (Array[Array[invar_long::MdSpan]], Array[invar_long::MdAlign], Array[Array[Array[invar_long::MdSpan]]]) {
     match now() {
       MdTable(h, a, r) => (h, a, r)
@@ -420,10 +441,11 @@ fn markdown_view_table(slot : view::View, now : () -> MdBlock, evens : () -> Boo
               if c < all.length() { all[c] } else { [] }
             }
             let _ = cell.box(fn(w : view::View) -> Unit {
+              let ink = if head { Ink::Secondary } else { Ink::Primary }
               let _ = md_text(
                 w,
                 runs=fn() {
-                  if head {
+                  let base = if head {
                     let out : Array[text::Run] = []
                     for s in spans() {
                       out.push(text::span(s.text, weight=desktop_tokens::w_semibold, italic=s.italic, code=s.code, link=s.link, strike=s.strike))
@@ -432,9 +454,13 @@ fn markdown_view_table(slot : view::View, now : () -> MdBlock, evens : () -> Boo
                   } else {
                     markdown_view_runs(spans(), false)
                   }
+                  match decorate {
+                    Some(f) => f(base, ink_on(w, ink))
+                    None => base
+                  }
                 },
                 style=if head { desktop_tokens::md_table_head_style } else { desktop_tokens::TextStyle::Body },
-                ink=if head { Ink::Secondary } else { Ink::Primary },
+                ink~,
                 on_link?=on_link,
                 evens=md_evens_kept(evens),
               )

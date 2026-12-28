@@ -134,6 +134,9 @@ pub fn md_evens_kept(evens : () -> Bool) -> () -> Bool {
 ///| Past every block there may be (`md_writing`: none is being written).
 let md_settled : Int = 0x3FFFFFFF
 
+///| A link takes the tap itself. Its hold belongs to the nearest enclosing menu trigger.
+let a_md_hold : view::Lent[() -> Unit] = view::Lent::new()
+
 ///| `v`'s links pressed (see the file's head).
 fn a_md_pressed(v : view::View, runs : () -> Array[text::Run], on_link : (String) -> Unit) -> Unit {
   let held = signals::signal(-1)
@@ -181,7 +184,15 @@ fn a_md_pressed(v : view::View, runs : () -> Array[text::Run], on_link : (String
     }
     out
   })
-  let _ = v.gesture(ui::touch_slop(), press=fn(d : view::Drag) {
+  let hold = match v.lent(a_md_hold) {
+    Some(show) => Some((ui::long_press_ms, fn(_ : view::Drag) {
+      held.set(-1)
+      pressed.v = None
+      show()
+    }))
+    None => None
+  }
+  let _ = v.gesture(ui::touch_slop(), hold?=hold, press=fn(d : view::Drag) {
     match at(d.x, d.y) {
       Some((k, href)) => {
         held.set(k)

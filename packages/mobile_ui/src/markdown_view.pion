@@ -97,6 +97,21 @@ fn markdown_view_runs(spans : Array[invar_long::MdSpan], heading : Bool) -> Arra
   out
 }
 
+///| Mark the runs as they are drawn, with the ink of `md_text`. Column measurements use the original runs.
+fn markdown_view_marked(
+  v : view::View,
+  spans : Array[invar_long::MdSpan],
+  heading : Bool,
+  ink : Ink,
+  decorate : Option[(Array[text::Run], Int64) -> Array[text::Run]],
+) -> Array[text::Run] {
+  let runs = markdown_view_runs(spans, heading)
+  match decorate {
+    Some(f) => f(runs, ink_of(mobile_tokens::theme(v), ink))
+    None => runs
+  }
+}
+
 ///| `spans`' words alone, for a screen reader.
 fn markdown_view_plain(spans : Array[invar_long::MdSpan]) -> String {
   let sb = StringBuilder::new()
@@ -179,11 +194,14 @@ fn markdown_view_tall(v : view::View, wide : Double) -> (MarkdownViewRow) -> Dou
 ///| `source` (followed) read as Markdown and shown block under block, as wide as its column; `on_link` told where a
 ///| pressed link leads; `copy_text` how a code block is copied (the system's clipboard unless said: told the words and
 ///| a callback for whether they were) and `on_copied` told as one is; `words`, the copy button's names.
+///| `decorate` (followed) receives the inline runs and current ink of each block or table cell. It may split runs
+///| and mark words as links. Keep the text and its metrics unchanged. Fenced code stays literal.
 #render_thread
 pub fn MarkdownView(
   parent : view::View,
   source~ : () -> String,
   on_link? : (String) -> Unit,
+  decorate? : (Array[text::Run], Int64) -> Array[text::Run],
   copy_text~ : (String, (Bool) -> Unit) -> Unit = ui::clipboard_set_then,
   on_copied? : (String) -> Unit,
   words~ : () -> MarkdownWords = fn() { words_here(parent).markdown },
@@ -206,7 +224,7 @@ pub fn MarkdownView(
       let _ = slot.box(fn(v : view::View) -> Unit {
         // (more over a heading, less under it; followed: the line over it may turn into a heading as it is written)
         let _ = v.margin(view::Live::By(fn() { (0.0, markdown_view_over(row.get()), 0.0, 0.0) }))
-        markdown_view_block(v, first.block, fn() { row.get().block }, fn() { row.get().written }, fn() { first.at < writing.get() }, on_link, copy_text, on_copied, words)
+        markdown_view_block(v, first.block, fn() { row.get().block }, fn() { row.get().written }, fn() { first.at < writing.get() }, on_link, decorate, copy_text, on_copied, words)
         // (whatever it is, as tall as that where the room is short, never drawn under the next)
         let _ = v.shrink(view::Live::Is(0.0))
       })
@@ -223,6 +241,7 @@ fn markdown_view_block(
   written : () -> String,
   evens : () -> Bool,
   on_link : Option[(String) -> Unit],
+  decorate : Option[(Array[text::Run], Int64) -> Array[text::Run]],
   copy_text : (String, (Bool) -> Unit) -> Unit,
   on_copied : Option[(String) -> Unit],
   words : () -> MarkdownWords,
@@ -234,7 +253,7 @@ fn markdown_view_block(
     }
   }
   let para = fn(v : view::View, style : mobile_tokens::TextStyle, ink : Ink, heading : Bool) {
-    let t = md_text(v, runs=fn() { markdown_view_runs(spans(), heading) }, style~, ink~, on_link?=on_link, room=if heading { 0.0 } else { mobile_tokens::md_line_gap }, heading~, evens~)
+    let t = md_text(v, runs=fn() { markdown_view_marked(v, spans(), heading, ink, decorate) }, style~, ink~, on_link?=on_link, room=if heading { 0.0 } else { mobile_tokens::md_line_gap }, heading~, evens~)
     let _ = t.says(view::Live::By(fn() { Some(view::said(if heading { view::Role::Heading } else { view::Role::Text }, label=markdown_view_plain(spans()))) }))
   }
   match first {
@@ -276,7 +295,7 @@ fn markdown_view_block(
           Table(head, aligns, rows) => MarkdownTableNow::{ written: written(), head, aligns, rows }
           _ => MarkdownTableNow::{ written: "", head: markdown_table_filled([], n, []), aligns: markdown_table_filled([], n, .MdLeft), rows: [] }
         }
-      }, evens, on_link)
+      }, evens, on_link, decorate)
     }
   }
 }

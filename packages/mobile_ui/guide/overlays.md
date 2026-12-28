@@ -9,10 +9,12 @@
 | a few words or controls beside what they are for | `Popover` | a press beside it, Back |
 | what was done, with Undo | `ToastOverlay` | its time, a push upwards |
 
-What one goes into and comes back from is none of these: a page on the stack (`guide pages`).
+Use the stack for pages (`guide pages`).
 
-**Where it stands.** Once each, last in the app, its host in the store: any page opens it (`app.menu.show`, `app.ask.show`, `app.alert.show`, `app.toast.show`). The later lies over the
-earlier, and Back closes the last first: so the sheets, then menu, question, alert, and the toasts at the end, as in `AccountPages`.
+**Where it stands.** Keep hosts in the store (`app.menu.show`, `app.ask.show`, `app.alert.show`, `app.toast.show`). Layer sheets, menu, question, alert and toasts last, as in `AccountPages`.
+Back closes the top one first.
+
+In a `ContextMenuTrigger`, tap a `MarkdownView` link to follow it or hold it to open the same menu as the surrounding text.
 
 **What the library does by itself.** It comes and goes, follows the finger, keeps clear of the keyboard and the edges, scrolls what is too tall, stays as wide as a phone in a wide window, and
 is read out as the one thing there is. So no `over`, no shade, no height of your own. A sheet's height you choose: `detents=[.Large]` for a form, `fit=fn() { true }` for a few rows,

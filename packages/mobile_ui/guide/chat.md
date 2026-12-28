@@ -1,6 +1,7 @@
 # A conversation with an agent
 
-What was said is a list of turns in the store; the page only shows it. It is a tab's first page, or a pushed one: then its `NavPage` has `on_back=` and `over_tabs=true`.
+The store holds the turns. Show them at the root of a tab or on a pushed `NavPage` with `on_back=` and `over_tabs=true`.
+Use `decorate` on `MarkdownView` to mark references in an answer as links. Supply `on_link` to open them.
 
 ```pion
 ///| One turn. Its `id` stays while its words still come. `Coming`, and no words yet: it thinks.

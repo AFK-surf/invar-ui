@@ -832,3 +832,4 @@ A change to a public name adds its row here, in the pull request that makes it.
 | Desktop: the focus's ring of a link in a `MarkdownView` was in Invar's grey | in the look's accent, as every other control's |
 | Desktop `TreeNode::{ … }` written out field by field | it has `badge : String` too (`""` for none): use `TreeNode::new(…)` |
 | Desktop: `desktop_tokens::MenuMetrics::pad_y`, how far in from its card's top and foot a menu's rows stand | `pad`, from every side: under `MetricsProfile::Workspace` a menu's rows stand 6 in from its sides too (they stood 4), and a lit row's corners are 4 (they were 6) |
+| Phone users could tap a link in a `MarkdownView` inside a `ContextMenuTrigger` | A tap still follows the link. Holding it now opens the enclosing menu if enabled. Lifting after the hold leaves the link alone. |

@@ -58,7 +58,7 @@ its subject. Is nothing here for it? `guide theme` makes a part of your own. (Th
 | **`Button`** | An act in words; the page's main one goes from side to side. | A glyph alone (`IconButton`); the way to a page (`NavRow`). |
 | **`IconButton`** `IconGroup` | An act known by its glyph: +, …; two or three joined to one. | An act that has to be named (`Button`). |
 | **`ContextMenu`** | The menu, up to seven acts or choices, out of whatever was pressed, some opening their own (`children`). It stands once, over the app. | A question (`ConfirmationDialog`); a long list (`SelectSheet`). |
-| **`ContextMenuTrigger`** | Touched and held, what is in it opens that menu: a row, a picture. | The only way to an act. |
+| **`ContextMenuTrigger`** | Hold a row, a picture or a link in `MarkdownView` to open its menu. A tap still follows the link. | The only way to an act. |
 | **`PullDownButton`** `MenuIconButton` `PopUpButton` | A button in words that opens a few acts; the same behind "…"; one that shows which of a few holds, such as a way to sort. | A setting (`MenuRow`). |
 
 ## What one types, chooses, picks
@@ -216,7 +216,7 @@ its subject. Is nothing here for it? `guide theme` makes a part of your own. (Th
 | **`Title`** `Body` `Caption` `Footnote` `Label` | Words of your own where no part brings them: a heading (`level`, the largest 0), a text, what is said under it, the smallest, one line in any style. A `Title` and a `Label` are cut to one line unless `lines=.Wrap`. | A page's or a group's title. |
 | **`SpanLabel`** `SplitAmount` `FigureLabel` | A line in several styles; a sum with small cents; a figure that rolls on to its next value. | Plain words (`Label`). |
 | **`Glyph`** | A picture of the set (`look --icon`). | One that is pressed (`IconButton`). |
-| **`MarkdownView`** | A text that comes as Markdown, shown: an agent's answer, a note. | Writing one (`MarkdownEditor`). |
+| **`MarkdownView`** | An agent's answer or a note in Markdown. Use `decorate` to mark words as links, even in a table. Fenced code stays literal. | Writing one (`MarkdownEditor`). |
 | **`MarkdownEditor`** `MarkdownEditorScreen` `MarkdownEditorLayer` `MarkdownToolbar` | A document one writes; the whole screen of it; its menus; its bar over the keyboard. | A plain text (`TextArea`). |
 
 ## A conversation, and an agent in it

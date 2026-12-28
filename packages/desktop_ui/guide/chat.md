@@ -3,6 +3,8 @@
 What was said is a list of turns in the store; the page shows it and keeps no words of its own. The conversation below stands in a page that gives it a height to scroll in:
 `desktop_ui::Page(v, title=fn() { "Assistant" }, width=.Reading, fills=true, children=fn(column) { … })`.
 
+Use `MarkdownView` with `decorate` to turn a reference in an answer into a link. Split the runs at its edges and keep their text and metrics. The pointer and keyboard follow the marked words.
+
 ```pion
 ///| How far an agent's answer is.
 #derive(Eq)

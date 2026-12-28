@@ -1,7 +1,8 @@
 ///| What Markdown is drawn with (`MarkdownView`, `MarkdownEditor`): a block's words in pieces (`text::Run`: bold,
 ///| italic, struck through, inline code on the pill grey in the code face, links in the accent), set on the desktop
 ///| ladder in a text style and an ink as a `Label` is, wrapped; a quote's bar; and where a field's words put a place in
-///| them (what the editor's cards are anchored under). Every colour is said from the theme as it is drawn (the runs carry none): a look switched lays nothing out.
+///| them (what the editor's cards are anchored under). Colours follow the theme as it is drawn. The pointer follows
+///| the same runs, including links marked by `decorate`.
 ///|
 ///| A paragraph's links are pressed where their words are drawn: the pointer over one is a hand (an arrow elsewhere on
 ///| the words), the link under it shows its pressed ink the moment the button comes down, and let go on it `on_link` is
