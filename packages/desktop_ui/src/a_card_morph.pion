@@ -340,7 +340,7 @@ fn step_crossfade_core(
     slides.v = sleft
   }
   area.reacts(now, at_start=false, fn(top : String) {
-    let unseen = !base_stood(area) || area.placed_now().3 <= 0.0
+    let unseen = !area.was_placed() || area.placed_now().3 <= 0.0
     let cut = faded || unseen
     let prev = mounted.untracked()
     let keep : Array[String] = []

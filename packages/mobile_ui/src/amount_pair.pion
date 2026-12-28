@@ -403,7 +403,7 @@ pub fn AmountPair(
       guard units_over && (now.4 != old.4 || (now.0 != now.1 && amount_over)) else { return }
       // (how far apart they stand is told by the foot of the title over each, which moves with neither)
       let foot = fn(r : (Double, Double, Double, Double)) -> Double { r.1 + r.3 }
-      let goes = !signals::untracked(ui::reduced_motion) && base_stood(col)
+      let goes = !signals::untracked(ui::reduced_motion) && col.was_placed()
       let stood = (foot(titles.v[0].placed_window_now()), foot(titles.v[1].placed_window_now()))
       let at = col.cause_at()
       base_after_change(col, fn() {

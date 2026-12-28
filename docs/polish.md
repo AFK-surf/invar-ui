@@ -108,7 +108,7 @@ Much of this comes from the [`stageshow`](https://github.com/benjitaylor/skills)
 | a figure changes | its digits roll: `FigureLabel`, `figure_roll` | words that turn |
 | a size that fits its room, and moves as something is typed | what fits is read live, and only how far it still is from that goes on a way, as in `amount_display.pion` | a way sent to the size itself, which knows of no other room |
 | what is made only as it is first asked for, and kept | `base_made_once(v, when, build)` for what `v` holds, `base_kept(make)` for anything else; whether a thing has held yet `base_ever(when)`; in both | a flag or an `Option` beside it |
-| whether it stood anywhere before the change | `base_stood(v)` | `was_placed()`, which is true of a page switched away and kept |
+| whether it stood anywhere before the change | `was_placed()`: false of what was only just made, is laid out nowhere, or is a page switched away and kept | `shown_nowhere()` beside it |
 | what a chart or a figure ends on | the box's own edge: `control_flush` for a control, nothing for a chart | a margin that takes back a component's padding |
 | the chevron of a head that opens in place | Desktop `glyph_ends`; Mobile `accessory_turned` | a `Glyph(turn=)` left in its bare square |
 | what a phone's page keeps at its sides | `page_side(v)` | `page_x` written again |
@@ -283,8 +283,7 @@ Each was seen; none is only suspected. The first list is worth the most: one men
 ## In Invar itself
 
 A fault whose root is in Invar is mended there, never worked round here twice. What is mended there is taken away here once
-the pin holds it. One is mended by half: `was_placed()` is false of what is laid out nowhere, and true still of a page
-switched away and kept (`switch_kept`), so `base_stood` stays in both libraries.
+the pin holds it.
 
 The home page's lead can be evened (`balance`): Invar evens words in pieces, and cuts no word for it.
 
