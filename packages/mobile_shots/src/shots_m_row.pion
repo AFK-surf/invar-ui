@@ -178,6 +178,7 @@ fn shots_m_row_second(p : view::View) -> Unit {
     let _ = mobile_ui::NavRow(col, title=fn() { "Region" }, on_push=shots_m_row_nothing)
     let _ = mobile_ui::NavRow(col, title=fn() { "Region" }, subtitle=fn() { "Where your data is kept" }, on_push=shots_m_row_nothing)
     let _ = mobile_ui::NavRow(col, title=fn() { "Region" }, subtitle=fn() { "Where your data is kept" }, value=fn() { "Tokyo" }, icon="globe", on_push=shots_m_row_nothing)
+    let _ = mobile_ui::NavRow(col, title=fn() { "Message alerts" }, subtitle=fn() { "When unlocked" }, value=fn() { "Everyone in my address book" }, icon="bell", on_push=shots_m_row_nothing)
     let _ = mobile_ui::MenuRow(col, title=fn() { "Appearance" }, value=fn() { "Automatic" }, on_open=fn(_v) { () })
     let _ = mobile_ui::MenuRow(col, title=fn() { "Appearance" }, subtitle=fn() { "Follows the system" }, value=fn() { "Automatic" }, on_open=fn(_v) { () })
     let time = fn(e : view::View) -> Unit { let _ = mobile_ui::Footnote(e, text=fn() { "9:41" }, ink=mobile_ui::Ink::Secondary) }
