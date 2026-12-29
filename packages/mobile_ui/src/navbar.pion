@@ -243,10 +243,11 @@ pub fn NavBar(
     })
     None => trailing
   }
-  let make = fn(layer : view::View, carried : Bool, alone : Bool) -> Unit {
-    navbar_fill(layer, title, subtitle, mode, scrolled, if carried || alone { None } else { leading }, if carried { None } else { trailing }, backdrop, title_mark, room, scroll, carried)
+  let make = fn(layer : view::View, page_bounds : Option[view::View], carried : Bool, alone : Bool) -> Unit {
+    navbar_fill(layer, page_bounds, title, subtitle, mode, scrolled, if carried || alone { None } else { leading }, if carried { None } else { trailing }, backdrop, title_mark, room, scroll, carried)
   }
   parent.box(fn(layer : view::View) -> Unit {
+    let page_bounds = layer.layout_parent()
     mobile_tokens::provide_cover(layer)
     let _ = layer
     .over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), None))
@@ -268,13 +269,13 @@ pub fn NavBar(
           let carried = bar_seat_carried(layer)
           (carried, !carried && back is Some(_) && (bar_seat_alone(layer) || turns && !back_shown()))
         },
-        fn(layer : view::View, of : (Bool, Bool)) -> Unit { make(layer, of.0, of.1) },
+        fn(layer : view::View, of : (Bool, Bool)) -> Unit { make(layer, page_bounds, of.0, of.1) },
         at_once=true,
         contents=true,
       )
     } else {
       bar_seat_draws(layer)
-      make(layer, false, false)
+      make(layer, page_bounds, false, false)
     }
   })
 }
@@ -308,6 +309,7 @@ fn navbar_comes(v : view::View, on : () -> Bool) -> () -> Double {
 ///| stands where their row would be (`navbar_carried_rest`), up to two lines, as one under its buttons.
 fn navbar_fill(
   layer : view::View,
+  page_bounds : Option[view::View],
   title : () -> String,
   subtitle : Option[() -> String],
   mode : TitleMode,
@@ -456,15 +458,15 @@ fn navbar_fill(
   }
   if over is Some(_) {
     layer.show(fn() { mobile_tokens::safe_top(layer) > 0.0 }, fn(s : view::View) -> Unit {
-      let _ = EasingEdge(s, top=true, height=mobile_tokens::page_picture_veil_past, fade=mobile_tokens::page_picture_veil_ease).group_alpha(view::Live::Is(mobile_tokens::page_picture_veil))
+      let _ = easing_edge_bounded(s, bounds=page_bounds, top=true, height=mobile_tokens::page_picture_veil_past, fade=mobile_tokens::page_picture_veil_ease).group_alpha(view::Live::Is(mobile_tokens::page_picture_veil))
     }, at_once=true, contents=true)
   }
   if carried {
     match behind {
-      None => canvas(EasingEdge(layer, top=true, height=0.0, reach=fn(v) { navbar_top(v) + clear() }, rest=page_rest, past=scrolled, scroll?=scroll))
+      None => canvas(easing_edge_bounded(layer, bounds=page_bounds, top=true, height=0.0, reach=fn(v) { navbar_top(v) + clear() }, rest=page_rest, past=scrolled, scroll?=scroll))
       Some(b) => {
         layer.show(fn() { !b.is_active() }, fn(s : view::View) -> Unit {
-          let _ = EasingEdge(s, top=true, height=0.0, reach=fn(v) { navbar_top(v) + clear() }, rest=page_rest, past=scrolled, scroll?=scroll)
+          let _ = easing_edge_bounded(s, bounds=page_bounds, top=true, height=0.0, reach=fn(v) { navbar_top(v) + clear() }, rest=page_rest, past=scrolled, scroll?=scroll)
         }, at_once=true, contents=true)
       }
     }
@@ -474,10 +476,10 @@ fn navbar_fill(
     }
   } else {
     match behind {
-      None => canvas(EasingEdge(layer, top=true, height=0.0, fade=below, reach=fn(v) { navbar_top(v) + mobile_tokens::bar_h + below }, past=scrolled, scroll?=scroll))
+      None => canvas(easing_edge_bounded(layer, bounds=page_bounds, top=true, height=0.0, fade=below, reach=fn(v) { navbar_top(v) + mobile_tokens::bar_h + below }, past=scrolled, scroll?=scroll))
       Some(b) => {
         layer.show(fn() { !b.is_active() }, fn(s : view::View) -> Unit {
-          let _ = EasingEdge(s, top=true, height=0.0, fade=below, reach=fn(v) { navbar_top(v) + mobile_tokens::bar_h + below }, past=scrolled, scroll?=scroll)
+          let _ = easing_edge_bounded(s, bounds=page_bounds, top=true, height=0.0, fade=below, reach=fn(v) { navbar_top(v) + mobile_tokens::bar_h + below }, past=scrolled, scroll?=scroll)
         }, at_once=true, contents=true)
       }
     }
@@ -532,14 +534,14 @@ fn navbar_fill(
         // rest, the gap over the title's line, read again as the type size changes it)
         match behind {
           None => {
-            let status_edge = EasingEdge(top, top=true, height=0.0, reach=fn(v) { navbar_top(v) + rest() }, rest~, past=scrolled, scroll?=scroll)
+            let status_edge = easing_edge_bounded(top, bounds=page_bounds, top=true, height=0.0, reach=fn(v) { navbar_top(v) + rest() }, rest~, past=scrolled, scroll?=scroll)
             if backdrop is Some(_) {
               let _ = status_edge.group_alpha(view::Live::By(fn() { navbar_status_edge_alpha(scrolled(), rest=rest()) }))
             }
           }
           Some(b) => {
             top.show(fn() { !b.is_active() }, fn(s : view::View) -> Unit {
-              let _ = EasingEdge(s, top=true, height=0.0, reach=fn(v) { navbar_top(v) + rest() }, rest~, past=scrolled, scroll?=scroll)
+              let _ = easing_edge_bounded(s, bounds=page_bounds, top=true, height=0.0, reach=fn(v) { navbar_top(v) + rest() }, rest~, past=scrolled, scroll?=scroll)
             }, at_once=true, contents=true)
           }
         }

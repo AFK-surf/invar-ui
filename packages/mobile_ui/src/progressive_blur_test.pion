@@ -1,0 +1,694 @@
+import "mobile_audit"
+import "mobile_tokens"
+import "paint"
+import "signals"
+import "ui"
+import "view"
+
+///| Collects all progressive-blur scene instances (`kind == 5.0` and `pad.z < -0.5`) from the last frame.
+fn progressive_blur_test_scene_instances(t : ui::Tester) -> Array[(Double, Double, Double, Double, Double)] {
+  let sc = t.scene()
+  let out : Array[(Double, Double, Double, Double, Double)] = []
+  let mut i = 0
+  while i < sc.ninst {
+    let b = i * ui::inst_size
+    let kind = sc.inst[b + 5].to_double()
+    let pad_z = sc.inst[b + 22].to_double()
+    if (kind - 5.0).abs() < 0.01 && pad_z < -0.5 {
+      out.push((sc.inst[b].to_double(), sc.inst[b + 1].to_double(), sc.inst[b + 2].to_double(), sc.inst[b + 3].to_double(), sc.inst[b + 7].to_double()))
+    }
+    i = i + 1
+  }
+  out
+}
+
+///| Builds a test phone viewport containing `body`.
+fn progressive_blur_test_phone(
+  body : (view::View) -> Unit,
+  dark~ : Bool = false,
+  rtl~ : Bool = false,
+) -> ui::Tester {
+  ui::Tester::tree(fn(root : view::View) {
+    let _ = root.box(fn(p : view::View) -> Unit {
+      mobile_tokens::provide_theme(p, fn() { dark })
+      mobile_tokens::provide_platform(p, mobile_tokens::MobilePlatform::Ios)
+      mobile_tokens::provide_safe_area(p, 0.0, 0.0)
+      if rtl {
+        let _ = p.dir(view::Live::Is(Some(view::Direction::Rtl)))
+      }
+      let _ = p.fill().ground(view::Live::By(fn() { mobile_tokens::theme(p).canvas }))
+      body(p)
+    })
+  }, w=393.0, h=852.0, platform=1, dark~)
+}
+
+test "progressive blur: all four edges and RTL Start/End positioning" {
+  let cases = [
+    (BlurEdge::Top, false, 0.0, 0.0, 393.0, 64.0, (0.0, 0.0, 0.0, 64.0)),
+    (BlurEdge::Bottom, false, 0.0, 788.0, 393.0, 64.0, (0.0, 64.0, 0.0, 0.0)),
+    (BlurEdge::Start, false, 0.0, 0.0, 64.0, 852.0, (0.0, 0.0, 64.0, 0.0)),
+    (BlurEdge::End, false, 329.0, 0.0, 64.0, 852.0, (64.0, 0.0, 0.0, 0.0)),
+    (BlurEdge::Start, true, 329.0, 0.0, 64.0, 852.0, (64.0, 0.0, 0.0, 0.0)),
+    (BlurEdge::End, true, 0.0, 0.0, 64.0, 852.0, (0.0, 0.0, 64.0, 0.0)),
+  ]
+  for c in cases {
+    let (edge, rtl, want_x, want_y, want_w, want_h, want_fade) = c
+    let t = progressive_blur_test_phone(fn(p) {
+      let _ = ProgressiveBlur(p, edge~, size=fn(_v) { 64.0 })
+    }, rtl~)
+    let _ = t.frames(2, ms=16.0)
+    let insts = progressive_blur_test_scene_instances(t)
+    debug_assert(insts.length() == 1, "expected 1 progressive blur instance, got \{insts.length()}")
+    let (x, y, w, h, blur) = insts[0]
+    debug_assert((x - want_x).abs() < 0.5 && (y - want_y).abs() < 0.5 && (w - want_w).abs() < 0.5 && (h - want_h).abs() < 0.5, "edge rect mismatch: (\{x}, \{y}, \{w}, \{h}) vs (\{want_x}, \{want_y}, \{want_w}, \{want_h})")
+    debug_assert((blur - mobile_tokens::progressive_blur).abs() < 0.01, "default blur radius: \{blur}")
+    let sc = t.scene()
+    let mut found_fade = false
+    for i in 0..<sc.ninst {
+      let b = i * ui::inst_size
+      if (sc.inst[b + 5].to_double() - 5.0).abs() < 0.01 && sc.inst[b + 22].to_double() < -0.5 {
+        let l = sc.inst[b + 57].to_double().abs()
+        let tp = sc.inst[b + 53].to_double().abs()
+        let r = sc.inst[b + 59].to_double().abs()
+        let bt = sc.inst[b + 55].to_double().abs()
+        if (l - want_fade.0).abs() < 0.5 && (tp - want_fade.1).abs() < 0.5 && (r - want_fade.2).abs() < 0.5 && (bt - want_fade.3).abs() < 0.5 {
+          found_fade = true
+        }
+      }
+    }
+    debug_assert(found_fade, "fade ramp mismatch for rtl=\{rtl}")
+    t.dispose()
+  }
+}
+
+test "progressive blur: pure vs tinted recipe, custom blur, and dark/light themes" {
+  for dark in [false, true] {
+    for pure in [false, true] {
+      let custom_blur = 18.0
+      let t = progressive_blur_test_phone(fn(p) {
+        let _ = ProgressiveBlur(p, edge=BlurEdge::Top, size=fn(_v) { 80.0 }, fade=fn(_v) { 48.0 }, blur=custom_blur, pure~)
+      }, dark~)
+      let _ = t.frames(2, ms=16.0)
+      let mut found = false
+      for d in t.drawn() {
+        if d.glass is Some(g) {
+          found = true
+          debug_assert(!g.liquid && g.progressive, "dark=\{dark} pure=\{pure}: frosted progressive")
+          debug_assert((g.blur - custom_blur).abs() < 0.01, "custom blur: \{g.blur}")
+          let th = mobile_tokens::Theme::of(dark)
+          if pure {
+            debug_assert(g.tint == 0L && (g.saturation - 1.0).abs() < 0.001, "pure has zero tint and 1.0 saturation")
+          } else {
+            let want_tint = mobile_tokens::with_alpha(th.canvas | 0xFFL, mobile_tokens::progressive_tint_share(dark))
+            debug_assert(g.tint == want_tint, "tinted veil mismatch dark=\{dark}: \{g.tint} vs \{want_tint}")
+            debug_assert((g.saturation - mobile_tokens::progressive_saturation).abs() < 0.001, "tinted saturation")
+          }
+        }
+      }
+      debug_assert(found, "no glass drawn for dark=\{dark} pure=\{pure}")
+      mobile_audit::assert_idle_quiet(t, label="progressive blur at rest")
+      t.dispose()
+    }
+  }
+}
+
+test "progressive blur: size <= 0 emits zero glass instances" {
+  let size = signals::signal(0.0)
+  let t = progressive_blur_test_phone(fn(p) {
+    let _ = ProgressiveBlur(p, edge=BlurEdge::Top, size=fn(_v) { size.get() })
+  })
+  let _ = t.frames(2, ms=16.0)
+  debug_assert(progressive_blur_test_scene_instances(t).length() == 0, "size=0 emits zero glass")
+  size.set(-12.0)
+  let _ = t.frames(2, ms=16.0)
+  debug_assert(progressive_blur_test_scene_instances(t).length() == 0, "size<0 emits zero glass")
+  size.set(48.0)
+  let _ = t.frames(2, ms=16.0)
+  debug_assert(progressive_blur_test_scene_instances(t).length() == 1, "size>0 emits glass")
+  size.set(0.0)
+  let _ = t.frames(2, ms=16.0)
+  debug_assert(progressive_blur_test_scene_instances(t).length() == 0, "back to 0 removes glass")
+  t.dispose()
+}
+
+test "progressive blur: shield blocks click-through when true and allows it when false" {
+  for shield in [true, false] {
+    let hits = signals::signal(0)
+    let t = progressive_blur_test_phone(fn(p) {
+      let _ = p.box(fn(b : view::View) -> Unit {
+        let _ = b.over(view::Live::Is(true), edges=(Some(20.0), Some(10.0), None, None)).fixed(120.0, 44.0)
+        let _ = b.on_press(fn() { hits.set(hits.untracked() + 1) }).says(view::Live::Is(Some(view::said(view::Role::Button, label="Under"))))
+      })
+      let _ = ProgressiveBlur(p, edge=BlurEdge::Top, size=fn(_v) { 64.0 }, shield~)
+    })
+    let _ = t.frames(2, ms=16.0)
+    // Dense region (y=20, r=0.6875): EaseOut weight > 0.38 -> shield=true blocks, shield=false passes.
+    t.tap(80.0, 20.0)
+    let _ = t.frames(2, ms=16.0)
+    if shield {
+      debug_assert(hits.untracked() == 0, "shield=true blocks tap in dense EaseOut region")
+      // Midpoint (y=32, r=0.5): EaseOut weight ~0.315 < 0.38 -> passes through even with shield=true.
+      t.tap(80.0, 32.0)
+      let _ = t.frames(2, ms=16.0)
+      debug_assert(hits.untracked() == 1, "EaseOut midpoint (< 0.38) lets tap pass through, got \{hits.untracked()}")
+    } else {
+      debug_assert(hits.untracked() == 1, "shield=false lets tap pass through, got \{hits.untracked()}")
+    }
+    t.dispose()
+  }
+}
+
+test "progressive blur: glass_solid degrades cleanly with zero glass instances and opaque canvas fallback" {
+  let t = progressive_blur_test_phone(fn(p) {
+    let _ = ProgressiveBlur(p, edge=BlurEdge::Top, size=fn(_v) { 64.0 })
+  }, dark=false)
+  let _ = t.frames(2, ms=16.0)
+  debug_assert(progressive_blur_test_scene_instances(t).length() == 1, "glass drawn initially")
+  ui::set_glass_solid(Some(true))
+  let _ = t.frames(2, ms=16.0)
+  debug_assert(t.drawn_glass().length() == 0, "solid mode emits zero glass")
+  let th = mobile_tokens::Theme::of(false)
+  let want_r = ((th.canvas >> 24) & 0xFFL).to_int().to_double() / 255.0
+  let want_g = ((th.canvas >> 16) & 0xFFL).to_int().to_double() / 255.0
+  let want_b = ((th.canvas >> 8) & 0xFFL).to_int().to_double() / 255.0
+  let sc = t.scene()
+  let mut saw_solid_fallback = false
+  for i in 0..<sc.ninst {
+    let b = i * ui::inst_size
+    if (sc.inst[b + 5].to_double() - 0.0).abs() < 0.01 &&
+    (sc.inst[b + 2].to_double() - 393.0).abs() < 0.5 &&
+    (sc.inst[b + 3].to_double() - 64.0).abs() < 0.5 &&
+    (sc.inst[b + 8].to_double() - want_r).abs() < 0.02 &&
+    (sc.inst[b + 9].to_double() - want_g).abs() < 0.02 &&
+    (sc.inst[b + 10].to_double() - want_b).abs() < 0.02 &&
+    sc.inst[b + 11].to_double() > 0.98 {
+      saw_solid_fallback = true
+    }
+  }
+  debug_assert(saw_solid_fallback, "solid fallback fill must match theme canvas (not black or transparent)")
+  ui::set_glass_solid(None)
+  let _ = t.frames(2, ms=16.0)
+  debug_assert(progressive_blur_test_scene_instances(t).length() == 1, "glass returns after solid mode cleared")
+  t.dispose()
+}
+
+test "progressive blur: zero relayout on dynamic switch between pure and tinted via EasingEdge" {
+  let eff = signals::signal(mobile_tokens::ScrollEdgeEffect::Fade)
+  let t = progressive_blur_test_phone(fn(p) {
+    mobile_tokens::provide_scroll_edge(p, fn() { eff.get() })
+    let _ = NavBar(p, title=fn() { "Feed" }, mode=TitleMode::Inline, scrolled=fn() { 100.0 })
+  })
+  let _ = t.frames(3, ms=16.0)
+  debug_assert(t.drawn_glass().length() == 0, "Fade default draws zero glass")
+  for next in [mobile_tokens::ScrollEdgeEffect::ProgressiveBlur, mobile_tokens::ScrollEdgeEffect::PureProgressiveBlur, mobile_tokens::ScrollEdgeEffect::Fade] {
+    eff.set(next)
+    let _ = t.frame(ms=16.0)
+    debug_assert(t.frame_perf().tree_laid == 0, "switching scroll edge must not lay out")
+    if next == mobile_tokens::ScrollEdgeEffect::Fade {
+      debug_assert(t.drawn_glass().length() == 0, "Fade draws zero glass")
+    } else {
+      debug_assert(progressive_blur_test_scene_instances(t).length() >= 1, "progressive blur emits kind==5 pad.z<-0.5")
+      mobile_audit::assert_idle_quiet(t, ms=2000.0, label="easing edge active progressive blur 2s")
+    }
+  }
+  mobile_audit::assert_idle_quiet(t, label="easing edge switched")
+  t.dispose()
+}
+
+test "progressive blur: EasingEdge visible height handles fade=0 and reach=0 without vanishing or leaking" {
+  // height=56, fade=0, past=0 -> visible 56pt, must emit progressive blur glass.
+  let t1 = progressive_blur_test_phone(fn(p) {
+    let _ = EasingEdge(
+      p,
+      top=true,
+      height=56.0,
+      fade=0.0,
+      past=fn() { 0.0 },
+      effect=fn() { mobile_tokens::ScrollEdgeEffect::ProgressiveBlur },
+    )
+  })
+  let _ = t1.frames(2, ms=16.0)
+  debug_assert(progressive_blur_test_scene_instances(t1).length() == 1, "fade=0 with height=56 must still emit progressive blur glass")
+  t1.dispose()
+
+  // reach=0, fade=24, past=0 and past=24 -> collapsed (explicit reach<=0 with fade>0), zero glass, zero leak.
+  for past_v in [0.0, 24.0] {
+    let t2 = progressive_blur_test_phone(fn(p) {
+      let _ = EasingEdge(
+        p,
+        top=true,
+        height=0.0,
+        fade=24.0,
+        reach=fn(_v) { 0.0 },
+        past=fn() { past_v },
+        effect=fn() { mobile_tokens::ScrollEdgeEffect::ProgressiveBlur },
+      )
+      let _ = EasingEdge(
+        p,
+        top=false,
+        height=0.0,
+        fade=24.0,
+        reach=fn(_v) { 0.0 },
+        past=fn() { past_v },
+        effect=fn() { mobile_tokens::ScrollEdgeEffect::ProgressiveBlur },
+      )
+    })
+    let _ = t2.frames(2, ms=16.0)
+    debug_assert(progressive_blur_test_scene_instances(t2).length() == 0, "reach=0 past=\{past_v} must emit zero glass")
+    for f in t2.drawn_fades() {
+      let (_, _, _, _, top_soft, _, foot_soft) = f
+      debug_assert(top_soft == 0.0 && foot_soft == 0.0, "reach=0 past=\{past_v} must not draw fade ramp: \{top_soft}, \{foot_soft}")
+    }
+    t2.dispose()
+  }
+
+  // Default EasingEdge with provide_preset(MobilePreset::default()) returns the 72pt band (not a 740pt outer wrapper),
+  // and still switches dynamically to progressive blur with tree_laid == 0.
+  let ret_h = signals::ref_new(-1.0)
+  let preset_sig = signals::signal(mobile_tokens::MobilePreset::default())
+  let t_ret = ui::Tester::tree(fn(root : view::View) {
+    mobile_tokens::provide_preset(root, fn() { preset_sig.get() })
+    mobile_tokens::provide_platform(root, mobile_tokens::MobilePlatform::Ios)
+    mobile_tokens::provide_safe_area(root, 0.0, 0.0)
+    let _ = root.box(fn(page : view::View) -> Unit {
+      let _ = page.over(view::Live::Is(true), edges=(Some(0.0), Some(56.0), Some(0.0), Some(56.0)))
+      let edge_v = EasingEdge(page, top=true, height=56.0, fade=24.0, past=fn() { 0.0 })
+      let _ = edge_v.after_layout(fn() { ret_h.v = edge_v.rect().3 })
+    })
+  }, w=393.0, h=852.0, platform=1)
+  let _ = t_ret.frames(2, ms=16.0)
+  debug_assert((ret_h.v - 72.0).abs() < 0.5, "default EasingEdge under provide_preset must return 72pt band, got \{ret_h.v}")
+  preset_sig.set(mobile_tokens::MobilePreset::default().with_scroll_edge(mobile_tokens::ScrollEdgeEffect::ProgressiveBlur))
+  let _ = t_ret.frame(ms=16.0)
+  debug_assert(t_ret.frame_perf().tree_laid == 0, "dynamic switch under provide_preset must not lay out")
+  debug_assert(progressive_blur_test_scene_instances(t_ret).length() == 1, "dynamic switch emits progressive blur")
+  t_ret.dispose()
+
+  // ScrollColumn(top_edge=true) at safe_top=0, top=0 scrolled 40pt draws 40pt edge for both Fade and ProgressiveBlur.
+  for use_blur in [false, true] {
+    let sc = view::Scroll::new()
+    let t_sc = progressive_blur_test_phone(fn(p) {
+      if use_blur {
+        mobile_tokens::provide_scroll_edge(p, fn() { mobile_tokens::ScrollEdgeEffect::ProgressiveBlur })
+      }
+      let _ = ScrollColumn(p, scroll=sc, top_edge=true, children=fn(c) {
+        let _ = c.box(fn(b : view::View) -> Unit { let _ = b.height(view::Live::Is(Some(1400.0))) })
+      })
+    })
+    let _ = t_sc.frames(2, ms=16.0)
+    sc.put(40.0)
+    let _ = t_sc.frames(2, ms=16.0)
+    if use_blur {
+      let insts = progressive_blur_test_scene_instances(t_sc)
+      debug_assert(insts.length() == 1 && (insts[0].3 - 40.0).abs() < 0.5, "ScrollColumn(top_edge=true) ProgressiveBlur must draw 40pt edge, got len=\{insts.length()}")
+    } else {
+      let mut saw_40 = false
+      for f in t_sc.drawn_fades() {
+        if (f.6 - 40.0).abs() < 0.5 { saw_40 = true }
+      }
+      debug_assert(saw_40, "ScrollColumn(top_edge=true) default Fade must draw 40pt edge")
+    }
+    t_sc.dispose()
+  }
+}
+
+test "progressive blur: SectionList Top without head at y=100 scrolled 8pt clips top at 100 and keeps bottom halo" {
+  let sc = view::Scroll::new()
+  let t = progressive_blur_test_phone(fn(p) {
+    mobile_tokens::provide_scroll_edge(p, fn() { mobile_tokens::ScrollEdgeEffect::ProgressiveBlur })
+    let _ = p.box(fn(holder : view::View) -> Unit {
+      let _ = holder.over(view::Live::Is(true), edges=(Some(0.0), Some(100.0), Some(0.0), Some(0.0)))
+      let _ = SectionList(
+        holder,
+        label=fn() { "Kinds" },
+        names=SectionNames::Top,
+        scroll=sc,
+        sections=fn() {
+          [
+            ListSection::new("a", name="Alpha", rows=["1", "2", "3", "4", "5", "6"]),
+            ListSection::new("b", name="Beta", rows=["7", "8", "9", "10", "11", "12"]),
+            ListSection::new("c", name="Gamma", rows=["13", "14", "15", "16", "17", "18"]),
+          ]
+        },
+        row=fn(r, key) { let _ = ListRow(r, title=key) },
+      )
+    })
+  })
+  let _ = t.frames(3, ms=16.0)
+  sc.put(8.0)
+  let _ = t.frames(3, ms=16.0)
+  let s = t.scene()
+  let mut saw_prog = false
+  for i in 0..<s.ninst {
+    let b = i * ui::inst_size
+    if (s.inst[b + 5].to_double() - 5.0).abs() < 0.01 && s.inst[b + 22].to_double() < -0.5 {
+      let box_bot = s.inst[b + 1].to_double() + s.inst[b + 3].to_double()
+      let clip_top = s.inst[b + 17].to_double()
+      let clip_bot = s.inst[b + 19].to_double()
+      debug_assert(clip_top >= 99.5, "SectionList Top clip_top (\{clip_top}) must not leak above list start 100.0")
+      debug_assert(clip_bot > box_bot + 40.0, "SectionList Top clip_bot (\{clip_bot}) must extend past fade endpoint (\{box_bot}) + 40pt halo")
+      saw_prog = true
+    }
+  }
+  debug_assert(saw_prog, "SectionList Top must emit progressive blur glass when scrolled")
+  sc.put(40.0)
+  let _ = t.frames(3, ms=16.0)
+  let s40 = t.scene()
+  let mut saw_prog40 = false
+  for i in 0..<s40.ninst {
+    let b = i * ui::inst_size
+    if (s40.inst[b + 5].to_double() - 5.0).abs() < 0.01 && s40.inst[b + 22].to_double() < -0.5 {
+      let box_bot = s40.inst[b + 1].to_double() + s40.inst[b + 3].to_double()
+      let clip_top = s40.inst[b + 17].to_double()
+      let clip_bot = s40.inst[b + 19].to_double()
+      debug_assert(clip_top >= 99.5, "SectionList Top scroll=40 clip_top (\{clip_top}) must not leak above 100.0")
+      debug_assert(clip_bot > box_bot + 40.0, "SectionList Top scroll=40 clip_bot (\{clip_bot}) must extend past fade endpoint (\{box_bot}) + 40pt halo")
+      saw_prog40 = true
+    }
+  }
+  debug_assert(saw_prog40, "SectionList Top must emit progressive blur glass at scroll=40")
+  t.dispose()
+}
+
+test "progressive blur: contents=true slot clamps cleanly without fault on 20pt host" {
+  let faulted = signals::ref_new("")
+  let t = ui::Tester::tree(fn(root : view::View) {
+    let _ = root.faults_to(fn(msg) { faulted.v = msg })
+    mobile_tokens::provide_theme(root, fn() { false })
+    mobile_tokens::provide_platform(root, mobile_tokens::MobilePlatform::Ios)
+    mobile_tokens::provide_safe_area(root, 0.0, 0.0)
+    let _ = root.box(fn(holder : view::View) -> Unit {
+      let _ = holder.over(view::Live::Is(true), edges=(Some(0.0), Some(100.0), Some(0.0), None)).height(view::Live::Is(Some(20.0)))
+      holder.show(fn() { true }, at_once=true, contents=true, fn(s) {
+        let _ = ProgressiveBlur(s, edge=BlurEdge::Top, size=fn(_v) { 56.0 })
+      })
+    })
+  }, w=393.0, h=852.0, platform=1)
+  let _ = t.frames(2, ms=16.0)
+  debug_assert(faulted.v == "", "contents=true must produce zero faults: \{faulted.v}")
+  let insts = progressive_blur_test_scene_instances(t)
+  debug_assert(insts.length() == 1 && (insts[0].3 - 20.0).abs() < 0.5, "contents=true ProgressiveBlur height must clamp to 20.0pt, got len=\{insts.length()} h=\{if insts.length() > 0 { insts[0].3 } else { -1.0 }}")
+  t.dispose()
+}
+
+test "progressive blur: top EasingEdge clamps short 20pt box, stops at 0pt for both edges, and NavBar show(contents=true) has zero faults" {
+  // Short 20pt top EasingEdge (y=100..120, safe_top=0, height=56, fade=24, past=0, shield=true).
+  let hit_below = signals::signal(0)
+  let box_h = signals::signal(20.0)
+  let t = ui::Tester::tree(fn(root : view::View) {
+    mobile_tokens::provide_theme(root, fn() { false })
+    mobile_tokens::provide_platform(root, mobile_tokens::MobilePlatform::Ios)
+    mobile_tokens::provide_safe_area(root, 0.0, 0.0)
+    // Button outside below y=120 (y=120..150, tap at y=125).
+    let _ = root.box(fn(b : view::View) -> Unit {
+      let _ = b.over(view::Live::Is(true), edges=(Some(20.0), Some(120.0), None, None)).fixed(120.0, 30.0)
+      let _ = b.on_press(fn() { hit_below.set(hit_below.untracked() + 1) }).says(view::Live::Is(Some(view::said(view::Role::Button, label="Below"))))
+    })
+    let _ = root.box(fn(short_box : view::View) -> Unit {
+      let _ = short_box.over(view::Live::Is(true), edges=(Some(0.0), Some(100.0), Some(0.0), None)).height(view::Live::By(fn() { Some(box_h.get()) }))
+      let _ = EasingEdge(
+        short_box,
+        top=true,
+        height=56.0,
+        fade=24.0,
+        past=fn() { 0.0 },
+        effect=fn() { mobile_tokens::ScrollEdgeEffect::ProgressiveBlur },
+        shield=true,
+      )
+    })
+  }, w=393.0, h=852.0, platform=1)
+  let _ = t.frames(2, ms=16.0)
+  let sc = t.scene()
+  let mut saw_top = false
+  for i in 0..<sc.ninst {
+    let b = i * ui::inst_size
+    if (sc.inst[b + 5].to_double() - 5.0).abs() < 0.01 && sc.inst[b + 22].to_double() < -0.5 {
+      let clip_top = sc.inst[b + 17].to_double()
+      let clip_bot = sc.inst[b + 19].to_double()
+      debug_assert((clip_top - 100.0).abs() < 0.5 && (clip_bot - 120.0).abs() < 0.5, "short top EasingEdge clip must be 100..120, got \{clip_top}..\{clip_bot}")
+      saw_top = true
+    }
+  }
+  debug_assert(saw_top, "short top EasingEdge emits progressive blur")
+  t.tap(80.0, 125.0)
+  let _ = t.frames(2, ms=16.0)
+  debug_assert(hit_below.untracked() == 1, "short top EasingEdge shield must not block y=125, got \{hit_below.untracked()}")
+  // Collapse top container to 0pt -> zero glass instances.
+  box_h.set(0.0)
+  let _ = t.frames(2, ms=16.0)
+  debug_assert(progressive_blur_test_scene_instances(t).length() == 0, "0pt top container must emit zero glass")
+  t.dispose()
+
+  // Bottom EasingEdge in 0pt container -> zero glass instances.
+  let t_bot0 = ui::Tester::tree(fn(root : view::View) {
+    mobile_tokens::provide_theme(root, fn() { false })
+    mobile_tokens::provide_platform(root, mobile_tokens::MobilePlatform::Ios)
+    mobile_tokens::provide_safe_area(root, 0.0, 0.0)
+    let _ = root.box(fn(short_box : view::View) -> Unit {
+      let _ = short_box.over(view::Live::Is(true), edges=(Some(0.0), Some(100.0), Some(0.0), None)).height(view::Live::Is(Some(0.0)))
+      let _ = EasingEdge(
+        short_box,
+        top=false,
+        height=56.0,
+        fade=24.0,
+        past=fn() { 0.0 },
+        effect=fn() { mobile_tokens::ScrollEdgeEffect::ProgressiveBlur },
+        shield=true,
+      )
+    })
+  }, w=393.0, h=852.0, platform=1)
+  let _ = t_bot0.frames(2, ms=16.0)
+  debug_assert(progressive_blur_test_scene_instances(t_bot0).length() == 0, "0pt bottom container must emit zero glass")
+  t_bot0.dispose()
+
+  // NavBar over a page_behind_said(active=false) exercises navbar.pion's show(..., contents=true) path with zero faults and full halo.
+  let nb_fault = signals::ref_new("")
+  let sc_nb = view::Scroll::new()
+  let t_nb = progressive_blur_test_phone(fn(p) {
+    let _ = p.faults_to(fn(msg) { nb_fault.v = msg })
+    let _ = page_behind_said(p, active=fn() { false })
+    mobile_tokens::provide_scroll_edge(p, fn() { mobile_tokens::ScrollEdgeEffect::ProgressiveBlur })
+    let _ = NavBar(
+      p,
+      title=fn() { "Gallery" },
+      mode=TitleMode::Inline,
+      scrolled=fn() { 80.0 },
+      scroll=fn() { Some(sc_nb) },
+    )
+  })
+  let _ = t_nb.frames(3, ms=16.0)
+  debug_assert(nb_fault.v == "", "NavBar show(contents=true) must have zero faults: \{nb_fault.v}")
+  let s_nb = t_nb.scene()
+  let mut saw_nb = false
+  for i in 0..<s_nb.ninst {
+    let b = i * ui::inst_size
+    if (s_nb.inst[b + 5].to_double() - 5.0).abs() < 0.01 && s_nb.inst[b + 22].to_double() < -0.5 {
+      let box_bot = s_nb.inst[b + 1].to_double() + s_nb.inst[b + 3].to_double()
+      let clip_bot = s_nb.inst[b + 19].to_double()
+      debug_assert(clip_bot > box_bot + 40.0, "NavBar progressive blur clip_bot (\{clip_bot}) must keep > 40pt halo beyond \{box_bot}")
+      saw_nb = true
+    }
+  }
+  debug_assert(saw_nb, "NavBar emits progressive blur glass")
+  t_nb.dispose()
+}
+
+test "progressive blur: 20pt short parent bottom shield does not block tap above parent at y=95" {
+  let hit_above = signals::signal(0)
+  let t = ui::Tester::tree(fn(root : view::View) {
+    mobile_tokens::provide_theme(root, fn() { false })
+    mobile_tokens::provide_platform(root, mobile_tokens::MobilePlatform::Ios)
+    mobile_tokens::provide_safe_area(root, 0.0, 0.0)
+    // Button outside above the 20pt parent (y=70..100, tap at y=95).
+    let _ = root.box(fn(b : view::View) -> Unit {
+      let _ = b.over(view::Live::Is(true), edges=(Some(20.0), Some(70.0), None, None)).fixed(120.0, 30.0)
+      let _ = b.on_press(fn() { hit_above.set(hit_above.untracked() + 1) }).says(view::Live::Is(Some(view::said(view::Role::Button, label="Above"))))
+    })
+    let _ = root.box(fn(short_p : view::View) -> Unit {
+      let _ = short_p.over(view::Live::Is(true), edges=(Some(0.0), Some(100.0), Some(0.0), None)).height(view::Live::Is(Some(20.0)))
+      let _ = EasingEdge(
+        short_p,
+        top=false,
+        height=56.0,
+        fade=24.0,
+        past=fn() { 0.0 },
+        effect=fn() { mobile_tokens::ScrollEdgeEffect::ProgressiveBlur },
+        shield=true,
+      )
+    })
+  }, w=393.0, h=852.0, platform=1)
+  let _ = t.frames(2, ms=16.0)
+  t.tap(80.0, 95.0)
+  let _ = t.frames(2, ms=16.0)
+  debug_assert(hit_above.untracked() == 1, "20pt short parent bottom shield must not block button at y=95, got \{hit_above.untracked()}")
+  t.dispose()
+
+  let hit_pb = signals::signal(0)
+  let t2 = ui::Tester::tree(fn(root : view::View) {
+    mobile_tokens::provide_theme(root, fn() { false })
+    mobile_tokens::provide_platform(root, mobile_tokens::MobilePlatform::Ios)
+    mobile_tokens::provide_safe_area(root, 0.0, 0.0)
+    let _ = root.box(fn(b : view::View) -> Unit {
+      let _ = b.over(view::Live::Is(true), edges=(Some(20.0), Some(70.0), None, None)).fixed(120.0, 30.0)
+      let _ = b.on_press(fn() { hit_pb.set(hit_pb.untracked() + 1) }).says(view::Live::Is(Some(view::said(view::Role::Button, label="AbovePB"))))
+    })
+    let _ = root.box(fn(short_p : view::View) -> Unit {
+      let _ = short_p.over(view::Live::Is(true), edges=(Some(0.0), Some(100.0), Some(0.0), None)).height(view::Live::Is(Some(20.0)))
+      let _ = ProgressiveBlur(short_p, edge=BlurEdge::Bottom, size=fn(_v) { 56.0 }, shield=true)
+    })
+  }, w=393.0, h=852.0, platform=1)
+  let _ = t2.frames(2, ms=16.0)
+  t2.tap(80.0, 95.0)
+  let _ = t2.frames(2, ms=16.0)
+  debug_assert(hit_pb.untracked() == 1, "20pt short parent standalone ProgressiveBlur shield must not block y=95, got \{hit_pb.untracked()}")
+  t2.dispose()
+}
+
+test "progressive blur: EasingEdge clips at parent bounds (preserving halo capture) and bottom shield never blocks outside parent" {
+  // Embedded page from y=56 to y=796 (height 740).
+  let hit_inside = signals::signal(0)
+  let hit_tail = signals::signal(0)
+  let hit_outside = signals::signal(0)
+  let t = ui::Tester::tree(fn(root : view::View) {
+    mobile_tokens::provide_theme(root, fn() { false })
+    mobile_tokens::provide_platform(root, mobile_tokens::MobilePlatform::Ios)
+    mobile_tokens::provide_safe_area(root, 0.0, 0.0)
+    // Button outside the embedded page below y=796 (y=796..832, tap at y=804).
+    let _ = root.box(fn(b : view::View) -> Unit {
+      let _ = b.over(view::Live::Is(true), edges=(Some(20.0), Some(796.0), None, None)).fixed(120.0, 36.0)
+      let _ = b.on_press(fn() { hit_outside.set(hit_outside.untracked() + 1) }).says(view::Live::Is(Some(view::said(view::Role::Button, label="Outside"))))
+    })
+    let _ = root.box(fn(page : view::View) -> Unit {
+      let _ = page.over(view::Live::Is(true), edges=(Some(0.0), Some(56.0), Some(0.0), Some(56.0)))
+      // Bottom edge: height=56, fade=24, past=0 -> visible 740..796, ramp 740..764, solid 764..796.
+      let _ = page.box(fn(b : view::View) -> Unit {
+        let _ = b.over(view::Live::Is(true), edges=(Some(20.0), None, None, Some(2.0))).fixed(120.0, 30.0)
+        let _ = b.on_press(fn() { hit_inside.set(hit_inside.untracked() + 1) }).says(view::Live::Is(Some(view::said(view::Role::Button, label="Occluded"))))
+      })
+      let _ = page.box(fn(b : view::View) -> Unit {
+        let _ = b.over(view::Live::Is(true), edges=(Some(160.0), None, None, Some(46.0))).fixed(120.0, 20.0)
+        let _ = b.on_press(fn() { hit_tail.set(hit_tail.untracked() + 1) }).says(view::Live::Is(Some(view::said(view::Role::Button, label="Tail"))))
+      })
+      let _ = EasingEdge(
+        page,
+        top=true,
+        height=56.0,
+        fade=24.0,
+        past=fn() { 0.0 },
+        effect=fn() { mobile_tokens::ScrollEdgeEffect::ProgressiveBlur },
+        shield=true,
+      )
+      let _ = EasingEdge(
+        page,
+        top=false,
+        height=56.0,
+        fade=24.0,
+        past=fn() { 0.0 },
+        effect=fn() { mobile_tokens::ScrollEdgeEffect::ProgressiveBlur },
+        shield=true,
+      )
+    })
+  }, w=393.0, h=852.0, platform=1)
+  let _ = t.frames(2, ms=16.0)
+  // Verify progressive glass clips stay anchored to the parent edge with 2*blur halo capture (not clamped to fade endpoint).
+  let sc = t.scene()
+  let mut saw_top = false
+  let mut saw_bot = false
+  for i in 0..<sc.ninst {
+    let b = i * ui::inst_size
+    if (sc.inst[b + 5].to_double() - 5.0).abs() < 0.01 && sc.inst[b + 22].to_double() < -0.5 {
+      let box_top = sc.inst[b + 1].to_double()
+      let box_bot = box_top + sc.inst[b + 3].to_double()
+      let clip_top = sc.inst[b + 17].to_double()
+      let clip_bot = sc.inst[b + 19].to_double()
+      let fade_top = sc.inst[b + 53].to_double().abs()
+      let fade_bot = sc.inst[b + 55].to_double().abs()
+      let halo = 2.0 * mobile_tokens::progressive_blur
+      if fade_bot > 0.5 {
+        debug_assert((clip_top - 56.0).abs() < 0.5, "top edge clip_top must be parent top 56, got \{clip_top}")
+        debug_assert((clip_bot - (56.0 + 56.0 + halo)).abs() < 0.5, "top edge clip_bot must keep 2*blur halo, got \{clip_bot}")
+        debug_assert(clip_bot > box_bot + 40.0, "top edge clip_bot must exceed fade endpoint + 40pt")
+        saw_top = true
+      }
+      if fade_top > 0.5 {
+        debug_assert((clip_bot - 796.0).abs() < 0.5, "bottom edge clip_bot must be parent bottom 796, got \{clip_bot}")
+        debug_assert((clip_top - (796.0 - 56.0 - halo)).abs() < 0.5, "bottom edge clip_top must keep 2*blur halo, got \{clip_top}")
+        debug_assert(clip_top < box_top - 40.0, "bottom edge clip_top must precede fade endpoint - 40pt")
+        saw_bot = true
+      }
+    }
+  }
+  debug_assert(saw_top && saw_bot, "both top and bottom progressive blur edges drawn")
+  // Tap inside opaque/dense region (y=778) -> blocked by bottom shield.
+  t.tap(80.0, 778.0)
+  let _ = t.frames(2, ms=16.0)
+  debug_assert(hit_inside.untracked() == 0, "bottom shield blocks tap inside occluded area")
+  // Tap in transparent fade tail near y=742 (alpha < 0.38) -> passes through.
+  t.tap(220.0, 742.0)
+  let _ = t.frames(2, ms=16.0)
+  debug_assert(hit_tail.untracked() == 1, "fade tail (<0.38) lets tap pass through, got \{hit_tail.untracked()}")
+  // Tap outside embedded page at y=804 (in the shifted drawn_off zone 796..812) -> NOT blocked!
+  t.tap(80.0, 804.0)
+  let _ = t.frames(2, ms=16.0)
+  debug_assert(hit_outside.untracked() == 1, "button outside parent at y=804 must remain clickable, got \{hit_outside.untracked()}")
+  t.dispose()
+}
+
+test "progressive blur: transparent ground falls back to theme canvas instead of black" {
+  let t = progressive_blur_test_phone(fn(p) {
+    let _ = ProgressiveBlur(p, edge=BlurEdge::Top, size=fn(_v) { 64.0 }, ground=fn(_v) { 0L })
+  }, dark=false)
+  let _ = t.frames(2, ms=16.0)
+  let th = mobile_tokens::Theme::of(false)
+  let mut found = false
+  for d in t.drawn() {
+    if d.glass is Some(g) {
+      found = true
+      debug_assert(g.solid == (th.canvas | 0xFFL) && g.solid != 0x000000FFL, "transparent ground must fall back to light canvas: \{g.solid}")
+    }
+  }
+  debug_assert(found, "progressive blur glass drawn")
+  t.dispose()
+}
+
+test "progressive blur: default EaseOut curve and explicit Soft, Linear, CubicBezier passthrough" {
+  let check_easing = fn(build : (view::View) -> Unit, expected : paint::ProgressiveEasing, label : String) {
+    let t = progressive_blur_test_phone(build, dark=false)
+    let _ = t.frames(2, ms=16.0)
+    let mut found = false
+    for d in t.drawn() {
+      if d.glass is Some(g) {
+        found = true
+        let got = g.progressive_easing()
+        match (got, expected) {
+          (paint::ProgressiveEasing::CubicBezier(gx1, gy1, gx2, gy2), paint::ProgressiveEasing::CubicBezier(ex1, ey1, ex2, ey2)) =>
+          debug_assert(
+            (gx1 - ex1).abs() < 0.002 && (gy1 - ey1).abs() < 0.002 && (gx2 - ex2).abs() < 0.002 && (gy2 - ey2).abs() < 0.002,
+            "\{label}: expected (\{ex1}, \{ey1}, \{ex2}, \{ey2}), got (\{gx1}, \{gy1}, \{gx2}, \{gy2})",
+          )
+          _ => debug_assert(got == expected, "\{label}: easing mismatch")
+        }
+      }
+    }
+    debug_assert(found, "\{label}: progressive blur glass drawn")
+    t.dispose()
+  }
+  // Defaults use EaseOut across ProgressiveBlur and ScrollEdgeEffect modes.
+  check_easing(fn(p) { let _ = ProgressiveBlur(p, size=fn(_v) { 64.0 }) }, paint::ProgressiveEasing::EaseOut, "ProgressiveBlur default")
+  check_easing(fn(p) {
+    mobile_tokens::provide_scroll_edge(p, fn() { mobile_tokens::ScrollEdgeEffect::ProgressiveBlur })
+    let _ = EasingEdge(p, top=true, height=56.0, past=fn() { 80.0 })
+  }, paint::ProgressiveEasing::EaseOut, "ScrollEdgeEffect::ProgressiveBlur default")
+  check_easing(fn(p) {
+    mobile_tokens::provide_scroll_edge(p, fn() { mobile_tokens::ScrollEdgeEffect::PureProgressiveBlur })
+    let _ = EasingEdge(p, top=false, height=56.0, past=fn() { 80.0 })
+  }, paint::ProgressiveEasing::EaseOut, "ScrollEdgeEffect::PureProgressiveBlur default")
+  // Explicit overrides on ProgressiveBlur and EasingEdge.
+  check_easing(fn(p) { let _ = ProgressiveBlur(p, size=fn(_v) { 64.0 }, easing=paint::ProgressiveEasing::Soft) }, paint::ProgressiveEasing::Soft, "ProgressiveBlur Soft")
+  check_easing(fn(p) { let _ = ProgressiveBlur(p, size=fn(_v) { 64.0 }, easing=paint::ProgressiveEasing::Linear) }, paint::ProgressiveEasing::Linear, "ProgressiveBlur Linear")
+  let custom = paint::ProgressiveEasing::CubicBezier(0.25, 0.1, 0.25, 1.0)
+  check_easing(fn(p) { let _ = ProgressiveBlur(p, size=fn(_v) { 64.0 }, easing=custom) }, custom, "ProgressiveBlur CubicBezier")
+  check_easing(fn(p) {
+    let _ = EasingEdge(p, top=true, height=56.0, past=fn() { 80.0 }, effect=fn() { mobile_tokens::ScrollEdgeEffect::ProgressiveBlur }, easing=custom)
+  }, custom, "EasingEdge CubicBezier")
+}

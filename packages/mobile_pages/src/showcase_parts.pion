@@ -23,6 +23,7 @@ let showcase_parts_goods : Array[(String, String, Array[String])] = [
 #render_thread
 pub fn PartsShowcase(parent : view::View, picked~ : signals::Signal[Array[String]] = signals::signal([])) -> view::View {
   let pages : nav::NavController[String] = nav::NavController::new("store", "")
+  let blur_on = signals::signal(false)
   let turn = fn(name : String) {
     let was = picked.untracked()
     let now = collections::arr_filter(was, fn(n) { n != name })
@@ -43,13 +44,19 @@ pub fn PartsShowcase(parent : view::View, picked~ : signals::Signal[Array[String
           }
           n
         }, sections=fn() { collections::arr_map(showcase_parts_goods, fn(k) { mobile_ui::ListSection::new(k.0, name=k.1, rows=k.2) }) }, head=fn(h) {
-          let _ = mobile_ui::PageInset(h, below=mobile_tokens::sp_16, children=fn(i) {
+          let _ = mobile_ui::PageInset(h, below=mobile_tokens::sp_8, children=fn(i) {
             let _ = mobile_ui::Body(i, text=fn() { "Open till six. What is ordered before noon is at the door the same day." }, lines=mobile_ui::Lines::Wrap)
           })
+          let _ = mobile_ui::ToggleRow(h, title=fn() { "Progressive blur" }, on=fn() { blur_on.get() }, on_change=fn(v) { blur_on.set(v) })
         }, row=fn(r, key) {
           let name = signals::untracked(key)
           let _ = mobile_ui::CheckRow(r, title=fn() { name }, checked=fn() { picked.get().contains(name) }, on_press=fn() { turn(name) })
         })
+        let _ = mobile_ui::ProgressiveBlur(
+          body,
+          edge=mobile_ui::BlurEdge::Bottom,
+          size=fn(_v) { if blur_on.get() { mobile_tokens::sp_40 + mobile_tokens::sp_24 } else { 0.0 } },
+        )
       })
     }, page=fn(page, _key) {
       let _ = mobile_ui::NavPage(page, title=fn() { "Picked" }, on_back=fn() { let _ = pages.pop() }, children=fn(col) {

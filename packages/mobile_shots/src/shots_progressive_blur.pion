@@ -1,0 +1,116 @@
+///| 3× Metal offscreen comparison shots for mobile progressive blur: default `Fade` vs `ProgressiveBlur` (tinted) vs
+///| `PureProgressiveBlur` (untinted), light and dark, over identical vivid colour bands, stripes, and text.
+
+import "invar_icons"
+import "mobile_tokens"
+import "mobile_ui"
+import "paint"
+import "view"
+
+///| Vivid colour bands, black/white stripes, and crisp typography so blur softening reads clearly at 3×.
+fn shots_progressive_blur_content(p : view::View) -> Unit {
+  let tones : Array[Int64] = [0x0A84FFFFL, 0xFF9F0AFFL, 0x30D158FFL, 0xFF375FFFL, 0xBF5AF2FFL, 0x64D2FFFFL]
+  let _ = p.box(fn(col : view::View) -> Unit {
+    let _ = col.fill().padding(view::Live::Is((0.0, 20.0, 0.0, 0.0)))
+    for i = 0; i < 9; i = i + 1 {
+      let tone = tones[i % tones.length()]
+      let _ = col.box(fn(band : view::View) -> Unit {
+        let _ = band
+        .height(view::Live::Is(Some(88.0)))
+        .ground(view::Live::Is(tone))
+        .padding(view::Live::Is((mobile_tokens::page_x, mobile_tokens::sp_12, mobile_tokens::page_x, 0.0)))
+        .gap(view::Live::Is(mobile_tokens::sp_8))
+        let _ = mobile_ui::Label(
+          band,
+          text=fn() { if i % 2 == 0 { "Progressive Blur Sample #\{i + 1}" } else { "渐进模糊光学对比测试 #\{i + 1}" } },
+          style=mobile_tokens::TextStyle::Title2,
+          ink_by=fn() { 0xFFFFFFFFL },
+          shrinks=true,
+        )
+        let _ = band.box(fn(stripes : view::View) -> Unit {
+          let _ = stripes.row(view::Live::Is(true)).height(view::Live::Is(Some(14.0)))
+          for k = 0; k < 44; k = k + 1 {
+            let _ = stripes.box(fn(s : view::View) -> Unit {
+              let _ = s
+              .width(view::Live::Is(Some(6.0)))
+              .height(view::Live::Is(Some(14.0)))
+              .ground(view::Live::Is(if k % 2 == 0 { 0x000000FFL } else { 0xFFFFFFFFL }))
+            })
+          }
+        })
+      })
+      let _ = col.box(fn(row : view::View) -> Unit {
+        let _ = row
+        .height(view::Live::Is(Some(42.0)))
+        .padding(view::Live::Is((mobile_tokens::page_x, 0.0, mobile_tokens::page_x, 0.0)))
+        .row(view::Live::Is(true))
+        .lines_up(view::Live::Is(Some(view::Along::Middle)))
+        let _ = mobile_ui::Label(row, text=fn() { "Row #\{i + 1}: scrolled beneath top & bottom edges" }, style=mobile_tokens::TextStyle::Callout, shrinks=true)
+      })
+    }
+  })
+}
+
+///| Builds one phone frame comparing `effect` and `easing` on the exact same top & bottom `EasingEdge` + bar chrome + content + scroll offset.
+fn shots_progressive_blur_scene(
+  dir : String,
+  name : String,
+  dark : Bool,
+  effect : mobile_tokens::ScrollEdgeEffect,
+  easing : paint::ProgressiveEasing,
+) -> Bool {
+  shot(dir, name, phone_w, phone_h, dark, false, fn(root : view::View) {
+    phone(root, dark, false, fn(p : view::View) {
+      mobile_tokens::provide_scroll_edge(p, fn() { effect })
+      shots_progressive_blur_content(p)
+      let _ = mobile_ui::EasingEdge(
+        p,
+        top=true,
+        height=0.0,
+        reach=fn(v) { mobile_tokens::safe_top(v) + mobile_tokens::bar_h + mobile_tokens::navbar_edge_fade },
+        past=fn() { 120.0 },
+        easing~,
+      )
+      let _ = p.box(fn(bar : view::View) -> Unit {
+        let _ = bar
+        .over(view::Live::Is(true), edges=(Some(0.0), Some(mobile_tokens::safe_top(p)), Some(0.0), None))
+        .height(view::Live::Is(Some(mobile_tokens::bar_h)))
+        .row(view::Live::Is(true))
+        .lines_up(view::Live::Is(Some(view::Along::Middle)))
+        .padding(view::Live::Is((mobile_tokens::page_x, 0.0, mobile_tokens::page_x, 0.0)))
+        let _ = mobile_ui::IconButton(bar, icon=invar_icons::chevron_left(), label=fn() { "Back" }, on_press=fn() { () })
+        let _ = bar.box(fn(mid : view::View) -> Unit {
+          let _ = mid.grow(view::Live::Is(1.0)).row(view::Live::Is(true)).center()
+          let _ = mobile_ui::Label(mid, text=fn() { "Albums" }, style=mobile_tokens::TextStyle::Headline, shrinks=true)
+        })
+        let _ = mobile_ui::IconButton(bar, icon=invar_icons::plus(), label=fn() { "Add" }, on_press=fn() { () })
+      })
+      let _ = mobile_ui::EasingEdge(p, top=false, height=56.0, past=fn() { 120.0 }, easing~)
+    })
+  })
+}
+
+///| Renders light & dark 3× Metal shots comparing `Fade` default, `Soft` legacy curve, and `EaseOut` easing-gradient curve
+///| for both tinted `ProgressiveBlur` and untinted `PureProgressiveBlur`.
+pub fn shots_progressive_blur(dir : String) -> Int {
+  let mut failed = 0
+  for dark in [false, true] {
+    let tag = if dark { "dark" } else { "light" }
+    if !shots_progressive_blur_scene(dir, "progressive_blur_fade-\{tag}", dark, mobile_tokens::ScrollEdgeEffect::Fade, paint::ProgressiveEasing::EaseOut) {
+      failed = failed + 1
+    }
+    if !shots_progressive_blur_scene(dir, "progressive_blur_tinted_soft-\{tag}", dark, mobile_tokens::ScrollEdgeEffect::ProgressiveBlur, paint::ProgressiveEasing::Soft) {
+      failed = failed + 1
+    }
+    if !shots_progressive_blur_scene(dir, "progressive_blur_tinted_easeout-\{tag}", dark, mobile_tokens::ScrollEdgeEffect::ProgressiveBlur, paint::ProgressiveEasing::EaseOut) {
+      failed = failed + 1
+    }
+    if !shots_progressive_blur_scene(dir, "progressive_blur_pure_soft-\{tag}", dark, mobile_tokens::ScrollEdgeEffect::PureProgressiveBlur, paint::ProgressiveEasing::Soft) {
+      failed = failed + 1
+    }
+    if !shots_progressive_blur_scene(dir, "progressive_blur_pure_easeout-\{tag}", dark, mobile_tokens::ScrollEdgeEffect::PureProgressiveBlur, paint::ProgressiveEasing::EaseOut) {
+      failed = failed + 1
+    }
+  }
+  failed
+}

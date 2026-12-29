@@ -202,6 +202,8 @@ pub struct MobilePreset {
   pub row_dividers : Bool
   ///| Whose drawing its glyphs are.
   pub icons : MobileIcons
+  ///| How scroll edges under bars are softened (`ScrollEdgeEffect::Fade` by default).
+  pub scroll_edge : ScrollEdgeEffect
 }
 
 ///| The library's own look, light.
@@ -233,6 +235,7 @@ pub fn MobilePreset::default() -> MobilePreset {
     docked_tab: DockedTabSelection::InkTint,
     row_dividers: true,
     icons: MobileIcons::invar(),
+    scroll_edge: ScrollEdgeEffect::Fade,
   }
 }
 
@@ -349,6 +352,11 @@ pub fn MobilePreset::with_docked_tab(self : MobilePreset, docked_tab : DockedTab
 ///|
 pub fn MobilePreset::with_icons(self : MobilePreset, icons : MobileIcons) -> MobilePreset {
   { ..self, icons, }
+}
+
+///|
+pub fn MobilePreset::with_scroll_edge(self : MobilePreset, scroll_edge : ScrollEdgeEffect) -> MobilePreset {
+  { ..self, scroll_edge, }
 }
 
 ///| The look with Invar's own icons in this manner, and its motion with them.
@@ -905,6 +913,7 @@ pub fn provide_preset(v : view::View, preset : () -> MobilePreset, brand? : () -
   icon_style_ctx.provide_by(v, fn() { preset().icons })
   preset_face_ctx.provide_by(v, faces)
   provide_material(v, fn() { preset().material })
+  provide_scroll_edge(v, fn() { preset().scroll_edge })
 }
 
 ///| The faces a subtree's titles and other words are set in, where a preset says them (`provide_preset`): a label
@@ -972,7 +981,7 @@ pub fn provide_look(v : view::View, f : (MobilePreset) -> MobilePreset) -> Unit 
   // nothing round it, the system's light or dark of the library's own)
   let above = fn() -> MobilePreset {
     match v.context_parent() {
-      Some(p) => theme_ctx.get(p).preset
+      Some(p) => { ..theme_ctx.get(p).preset, scroll_edge: scroll_edge_ctx.get(p) }
       None => MobilePreset::default().with_dark(ui::system_dark())
     }
   }
@@ -1039,6 +1048,11 @@ pub fn MobilePreset::to_pion(self : MobilePreset) -> String {
     Phosphor => "Phosphor"
   }
   let weight = match self.display_weight { Semibold => "Semibold"; Bold => "Bold"; Black => "Black" }
+  let scroll_edge = match self.scroll_edge {
+    Fade => "Fade"
+    ProgressiveBlur => "ProgressiveBlur"
+    PureProgressiveBlur => "PureProgressiveBlur"
+  }
   "mobile_tokens::MobilePreset::{ accent: mobile_tokens::MobileAccent::" + accent + ", brand: " + brand +
   ", neutral: mobile_tokens::NeutralChroma::" + neutral + ", cta: mobile_tokens::MobileCta::" + cta +
   ", roundness: mobile_tokens::Roundness::" + roundness + ", finish: mobile_tokens::MobileFinish::" + finish +
@@ -1051,7 +1065,8 @@ pub fn MobilePreset::to_pion(self : MobilePreset) -> String {
   ", display_weight: mobile_tokens::DisplayWeight::" + weight + ", brand_ink: " + brand_ink + ", tones: " + tones +
   ", switch_tint: mobile_tokens::SwitchTint::" + switch_tint + ", brand_lip: " + hex(self.brand_lip) +
   ", docked_tab: mobile_tokens::DockedTabSelection::" + docked_tab + ", row_dividers: " +
-  (if self.row_dividers { "true" } else { "false" }) + ", icons: mobile_tokens::MobileIcons::" + icons + " }"
+  (if self.row_dividers { "true" } else { "false" }) + ", icons: mobile_tokens::MobileIcons::" + icons +
+  ", scroll_edge: mobile_tokens::ScrollEdgeEffect::" + scroll_edge + " }"
 }
 
 ///| `c` as upper-case hex digits (8 for untagged sRGB, 16 when Display P3 tagged).

@@ -101,6 +101,7 @@ fn showcase_settings_page(col : view::View, st : ShowcaseState) -> Unit {
   // (what the app's floating chrome is drawn of: the whole app turns at once)
   let _ = mobile_ui::WellGroup(col, label=fn() { "Material" }, children=fn(g) {
     let _ = mobile_ui::ToggleRow(g, title=fn() { "Liquid Glass" }, icon=invar_icons::blend(), on=fn() { st.glass.get() }, on_change=fn(on) { st.glass.set(on) })
+    let _ = mobile_ui::ToggleRow(g, title=fn() { "Progressive blur" }, icon=invar_icons::layers(), on=fn() { st.progressive_blur.get() }, on_change=fn(on) { st.progressive_blur.set(on) })
   })
   let _ = mobile_ui::SectionFooter(col, text=fn() { "The tab bar, the bars' buttons, menus and popovers drawn as glass." })
   // (the app's own)

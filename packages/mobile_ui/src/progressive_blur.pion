@@ -1,0 +1,115 @@
+///| Progressive blur overlay anchored to one edge of its parent (`Top`, `Bottom`, `Start`, or `End`).
+///|
+///| Renders a variable-radius frosted blur modulated across the edge's `fade` ramp (defaulting to the full `size`
+///| thickness). Emits zero glass instances when `size` is `<= 0.0`, and automatically falls back to a solid fade of
+///| `ground` when the system reduces transparency or forces solid glass. `Start` and `End` follow `View::dir_is_rtl`.
+///| When `shield` is true (default), the glass node itself keeps `points(false)` so it does not take hover directly; in
+///| the dense region (`alpha >= 0.38`) it blocks both clicks and hover from reaching underlying content, while where the
+///| fade ramp alpha drops below `0.38`, both pass through.
+
+import "mobile_tokens"
+import "paint"
+import "signals"
+import "view"
+
+///| Which logical edge of its parent a `ProgressiveBlur` band attaches to.
+#derive(Eq)
+pub enum BlurEdge {
+  Top
+  Bottom
+  Start
+  End
+}
+
+///| An overlay band of progressive blur along `edge` of `parent`.
+///| `size` sets the band thickness (logical pt); values `<= 0.0` emit zero glass instances.
+///| `fade` sets the ramp distance from the inner edge (defaults to `size`).
+///| `pure=true` removes the ground tint veil and keeps saturation neutral (`1.0`), suited for photos and media.
+///| `easing` selects the progressive blur falloff curve (defaults to `paint::ProgressiveEasing::EaseOut`).
+#render_thread
+pub fn ProgressiveBlur(
+  parent : view::View,
+  edge~ : BlurEdge = BlurEdge::Top,
+  size~ : (view::View) -> Double,
+  fade? : (view::View) -> Double,
+  blur~ : Double = mobile_tokens::progressive_blur,
+  pure~ : Bool = false,
+  shield~ : Bool = true,
+  ground? : (view::View) -> Int64,
+  easing~ : paint::ProgressiveEasing = paint::ProgressiveEasing::EaseOut,
+) -> view::View {
+  let fill_ground = match ground {
+    Some(f) => f
+    None => fn(v) { mobile_tokens::theme(v).canvas }
+  }
+  let fade_len = match fade {
+    Some(f) => f
+    None => size
+  }
+  parent.box(fn(band : view::View) -> Unit {
+    let host = band.layout_parent()
+    let thick = fn() -> Double {
+      let s = size(band)
+      if s <= 0.0 {
+        return 0.0
+      }
+      match host {
+        Some(h) =>
+        match h.laid_size_told() {
+          Some((pw, ph)) => {
+            let dim = match edge { Top | Bottom => ph; Start | End => pw }
+            if dim <= 0.0 { 0.0 } else { s.min(dim) }
+          }
+          None => s
+        }
+        None => s
+      }
+    }
+    let ramp = fn() -> Double {
+      let s = thick()
+      let f = fade_len(band)
+      if f <= 0.0 { 0.0 } else if f > s { s } else { f }
+    }
+    let edges = match edge {
+      Top => (Some(0.0), Some(0.0), None, Some(0.0))
+      Bottom => (None, Some(0.0), Some(0.0), Some(0.0))
+      Start => (Some(0.0), None, Some(0.0), Some(0.0))
+      End => (Some(0.0), Some(0.0), Some(0.0), None)
+    }
+    let _ = band.over(view::Live::Is(true)).over_logical(view::Live::Is(edges))
+    match edge {
+      Top | Bottom => { let _ = band.height(view::Live::By(fn() { Some(thick()) })) }
+      Start | End => { let _ = band.width(view::Live::By(fn() { Some(thick()) })) }
+    }
+    let _ = band.fades(view::Live::By(fn() {
+      let f = ramp()
+      let rtl = band.dir_is_rtl()
+      match edge {
+        Top => (0.0, 0.0, 0.0, f)
+        Bottom => (0.0, f, 0.0, 0.0)
+        Start => if rtl { (f, 0.0, 0.0, 0.0) } else { (0.0, 0.0, f, 0.0) }
+        End => if rtl { (0.0, 0.0, f, 0.0) } else { (f, 0.0, 0.0, 0.0) }
+      }
+    }))
+    if !shield {
+      let _ = band.points(view::Live::Is(false))
+    }
+    let _ = band.box(fn(fill : view::View) -> Unit {
+      let _ = fill
+      .over(view::Live::Is(true))
+      .over_logical(view::Live::Is((Some(0.0), Some(0.0), Some(0.0), Some(0.0))))
+      .points(view::Live::Is(false))
+      progressive_blur_fill(
+        fill,
+        ground=fill_ground,
+        active=fn() { thick() > 0.0 },
+        blur~,
+        pure~,
+        easing~,
+      )
+      if shield {
+        let _ = signals::untracked(fn() { fill.pointed() })
+      }
+    })
+  })
+}

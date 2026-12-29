@@ -18,6 +18,7 @@
 
 import "mobile_tokens"
 import "motion"
+import "paint"
 import "signals"
 import "ui"
 import "view"
@@ -118,21 +119,12 @@ fn easing_edge_drawn(v : view::View, rest : () -> Double, past : () -> Double, s
   }
 }
 
-///| The canvas easing in over what scrolls under the parent's top (or foot, `top=false`). The bar's line stands `fade`
-///| short of `height` past the safe area (or of `reach` from the parent's edge, when given): solid canvas from the
-///| parent's edge to the line, then a smooth ramp over what scrolls (`mobile_tokens::edge_soft_seen`), out of sight at the
-///| line. `fade` is how far what scrolls stands clear of the line at rest; `past`, how far it has gone on under it since
-///| (a page's scroll; a foot's: `scroll_past_foot`): the ramp is `fade` long at rest and grows to `edge_soft` as it goes
-///| under. `rest`, when given, is `fade` as it changes (read again as it does, as a type size changes it); else `fade`
-///| holds. `scroll`, when given, is what scrolls under it, and says `past` where that is not given: it goes with the finger as `past` does, and
-///| where what the scroll holds, or the room it has, grows or shrinks by itself (rows put in or taken out, the keyboard
-///| coming) it glides to its new length with the rows; another scroll (another tab's) is there at once. The band is laid
-///| out at its greatest reach. It clips its canvas with a negative `clips_past` to leave out the unused part of the ramp.
-///| At the foot it shifts down by that same amount, keeping the cut exactly at the parent's bottom. Neither end paints
-///| beyond the parent when embedded between other bars. It takes no press.
+///| Shared implementation of `EasingEdge` accepting an optional real layout viewport box `bounds` (used by `NavBar`
+///| and `SectionList` whose immediate edge host is only bar-tall rather than viewport-tall).
 #render_thread
-pub fn EasingEdge(
+fn easing_edge_bounded(
   parent : view::View,
+  bounds~ : Option[view::View] = None,
   top~ : Bool = true,
   height~ : Double,
   fade~ : Double = mobile_tokens::navbar_edge_fade,
@@ -140,6 +132,10 @@ pub fn EasingEdge(
   past? : () -> Double,
   rest? : () -> Double,
   scroll? : () -> Option[view::Scroll],
+  effect? : () -> mobile_tokens::ScrollEdgeEffect,
+  blur~ : Double = mobile_tokens::progressive_blur,
+  shield~ : Bool = false,
+  easing~ : paint::ProgressiveEasing = paint::ProgressiveEasing::EaseOut,
 ) -> view::View {
   let past = match scroll {
     Some(f) if past is None => Some(fn() {
@@ -156,6 +152,30 @@ pub fn EasingEdge(
   }
   let most = fn() { mobile_tokens::edge_soft_reach(fade(), mobile_tokens::edge_soft) }
   parent.box(fn(band : view::View) -> Unit {
+    let bound_box = match bounds {
+      Some(b) => Some(b)
+      None => band.layout_parent()
+    }
+    let bound_h = fn() -> Option[Double] {
+      match bound_box {
+        Some(b) =>
+        match b.laid_size_told() {
+          Some((_, ph)) => Some(ph)
+          None => None
+        }
+        None => None
+      }
+    }
+    let bound_open = fn() -> Bool {
+      match bound_h() {
+        Some(ph) => ph > 0.0
+        None => true
+      }
+    }
+    let eff = match effect {
+      Some(f) => f
+      None => fn() { mobile_tokens::scroll_edge(band) }
+    }
     let reach = fn() {
       match reach {
         Some(f) => f(band)
@@ -171,23 +191,172 @@ pub fn EasingEdge(
       Some(f) => easing_edge_drawn(band, fade, f, scroll)
       None => fade
     }
+    // Distinguish an explicitly collapsed edge (`reach <= 0 && fade > 0`, e.g. keyboard up) from
+    // `ScrollColumn(top_edge=true)` with `safe_top == 0 && top == 0 && fade == 0`.
+    let collapsed = fn() { reach() <= 0.0 && fade() > 0.0 }
+    let visible_h = fn() {
+      if collapsed() {
+        0.0
+      } else {
+        let h = tall() + soft() - most()
+        if h > 0.0 { h } else { 0.0 }
+      }
+    }
+    let shift_of = fn() {
+      if eff() != mobile_tokens::ScrollEdgeEffect::Fade && collapsed() {
+        tall()
+      } else {
+        most() - soft()
+      }
+    }
+    let halo = (if blur > 0.0 { 2.0 * blur } else { 0.0 })
     let _ = band
     .over(view::Live::Is(true), edges=if top { (Some(0.0), Some(0.0), Some(0.0), None) } else { (Some(0.0), None, Some(0.0), Some(0.0)) })
     .height(view::Live::By(fn() { Some(tall()) }))
     .clips(view::Live::Is(true))
-    .clips_past(view::Live::By(fn() { soft() - most() }))
+    .clips_past(view::Live::By(fn() {
+      if eff() == mobile_tokens::ScrollEdgeEffect::Fade { soft() - most() } else { 0.0 }
+    }))
     .fades(view::Live::By(fn() {
       if top { (0.0, 0.0, 0.0, soft()) } else { (0.0, soft(), 0.0, 0.0) }
     }), smooth=mobile_tokens::edge_soft_smooth)
-    .points(view::Live::Is(false))
-    if !top {
-      let _ = motion_owns(band).drawn_off(view::Live::By(fn() { (0.0, most() - soft()) }), exact=true)
+    if shield {
+      let _ = band.bounds_input(view::Live::Is(true))
+    } else {
+      let _ = band.points(view::Live::Is(false))
     }
+    let _ = motion_owns(band)
+    .drawn_off(view::Live::By(fn() {
+      if top {
+        if eff() == mobile_tokens::ScrollEdgeEffect::Fade { (0.0, 0.0) } else { (0.0, -shift_of()) }
+      } else {
+        (0.0, shift_of())
+      }
+    }), exact=true)
+    .ground_drawn(view::Live::By(fn() {
+      if eff() == mobile_tokens::ScrollEdgeEffect::Fade {
+        return view::ground_as_laid
+      }
+      let vis = visible_h()
+      if collapsed() || vis <= 0.0 || !bound_open() {
+        return view::GroundShape::{ dx: 0.0, dy: 0.0, dw: 0.0, dh: -tall(), corners: None }
+      }
+      let shift = shift_of()
+      if top {
+        let want = vis + halo
+        let clip_h = match bound_h() {
+          Some(ph) if ph < want => ph
+          _ => want
+        }
+        view::GroundShape::{ dx: 0.0, dy: shift, dw: 0.0, dh: clip_h - tall(), corners: None }
+      } else {
+        let dy = match bound_h() {
+          Some(ph) if ph >= 0.0 =>
+          if ph >= vis { -halo.min(ph - vis) } else { vis - ph }
+          _ => -halo
+        }
+        view::GroundShape::{ dx: 0.0, dy, dw: 0.0, dh: -dy - shift, corners: None }
+      }
+    }))
     let _ = band.box(fn(canvas : view::View) -> Unit {
       let _ = canvas
       .over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), Some(0.0)))
       .points(view::Live::Is(false))
-      let _ = surface(canvas, SurfaceKind::Canvas)
+      easing_edge_fill(
+        canvas,
+        effect=eff,
+        active=fn() { !collapsed() && visible_h() > 0.0 && bound_open() },
+        blur~,
+        ground=fn(v) { mobile_tokens::theme(v).canvas },
+        easing~,
+      )
+      if shield {
+        let _ = signals::untracked(fn() { canvas.pointed() })
+        let _ = canvas.takes(fn(w, h, _t) {
+          let is_fade = eff() == mobile_tokens::ScrollEdgeEffect::Fade
+          if !is_fade && collapsed() || visible_h() <= 0.0 || !bound_open() {
+            return []
+          }
+          let cut = shift_of().max(0.0).min(h)
+          if top {
+            let mut vis = h - cut
+            match bound_h() {
+              Some(ph) if ph >= 0.0 && vis > ph => { vis = ph }
+              _ => ()
+            }
+            if vis <= 0.0 {
+              []
+            } else if is_fade {
+              [(0.0, 0.0, w, vis)]
+            } else {
+              [(0.0, cut, w, cut + vis)]
+            }
+          } else {
+            let vis = h - cut
+            let top_in = match bound_h() {
+              Some(ph) if ph >= 0.0 && vis > ph => vis - ph
+              _ => 0.0
+            }
+            if vis <= top_in {
+              []
+            } else {
+              [(0.0, top_in, w, vis)]
+            }
+          }
+        })
+      }
     })
   })
+}
+
+///| The canvas easing in over what scrolls under the parent's top (or foot, `top=false`). The bar's line stands `fade`
+///| short of `height` past the safe area (or of `reach` from the parent's edge, when given): solid canvas from the
+///| parent's edge to the line, then a smooth ramp over what scrolls (`mobile_tokens::edge_soft_seen`), out of sight at the
+///| line. `fade` is how far what scrolls stands clear of the line at rest; `past`, how far it has gone on under it since
+///| (a page's scroll; a foot's: `scroll_past_foot`): the ramp is `fade` long at rest and grows to `edge_soft` as it goes
+///| under. `rest`, when given, is `fade` as it changes (read again as it does, as a type size changes it); else `fade`
+///| holds. `scroll`, when given, is what scrolls under it, and says `past` where that is not given: it goes with the finger as `past` does, and
+///| where what the scroll holds, or the room it has, grows or shrinks by itself (rows put in or taken out, the keyboard
+///| coming) it glides to its new length with the rows; another scroll (another tab's) is there at once. The band is laid
+///| out at its greatest reach. It clips its canvas with a negative `clips_past` to leave out the unused part of the ramp.
+///| At the foot it shifts down by that same amount, keeping the cut exactly at the parent's bottom. Neither end paints
+///| beyond the parent when embedded between other bars. `effect` selects between the default canvas `Fade` and
+///| progressive blur (omitted: reads `mobile_tokens::scroll_edge`); `blur` sets the progressive blur radius. Always keeps
+///| the original two-node (`band` + `canvas`) structure and returns `band`. In progressive blur modes, `band` keeps
+///| `clips(true)` with `clips_past = 0.0`, shifts off-edge with `drawn_off` (`tree_laid == 0`), and uses `ground_drawn`
+///| so the clip stays pinned to the parent's outer edge while leaving `2 * blur` of halo capture beyond the fade ramp
+///| (clamped to the enclosing layout box). With `shield=true`, the glass node itself keeps `points(false)` so it does not
+///| take hover directly; in the dense region (`alpha >= 0.38`) it blocks both clicks and hover from reaching underlying
+///| content, while where the fade ramp alpha drops below `0.38`, both pass through. `easing` selects the progressive blur
+///| falloff curve when progressive blur is active (defaults to `paint::ProgressiveEasing::EaseOut`).
+#render_thread
+pub fn EasingEdge(
+  parent : view::View,
+  top~ : Bool = true,
+  height~ : Double,
+  fade~ : Double = mobile_tokens::navbar_edge_fade,
+  reach? : (view::View) -> Double,
+  past? : () -> Double,
+  rest? : () -> Double,
+  scroll? : () -> Option[view::Scroll],
+  effect? : () -> mobile_tokens::ScrollEdgeEffect,
+  blur~ : Double = mobile_tokens::progressive_blur,
+  shield~ : Bool = false,
+  easing~ : paint::ProgressiveEasing = paint::ProgressiveEasing::EaseOut,
+) -> view::View {
+  easing_edge_bounded(
+    parent,
+    bounds=None,
+    top~,
+    height~,
+    fade~,
+    reach?=reach,
+    past?=past,
+    rest?=rest,
+    scroll?=scroll,
+    effect?=effect,
+    blur~,
+    shield~,
+    easing~,
+  )
 }

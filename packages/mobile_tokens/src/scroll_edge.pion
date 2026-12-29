@@ -2,6 +2,38 @@
 ///| edge below the bar's foot (above a foot bar's top), as iOS's soft scroll edge effect does. One edge for every bar:
 ///| the top bar, a large title going under it, a tab bar, a foot bar and a composer.
 
+import "ui_context"
+import "view"
+
+///| How a scroll edge softens content going under a bar. `Fade` (the default) eases the canvas over what scrolls;
+///| `ProgressiveBlur` applies a progressive variable blur with a veil of the ground; `PureProgressiveBlur` blurs with
+///| no veil, suited for photography and rich media.
+#derive(Eq)
+pub enum ScrollEdgeEffect {
+  Fade
+  ProgressiveBlur
+  PureProgressiveBlur
+}
+
+///| The scroll edge effect a subtree's bars use: the nearest `provide_scroll_edge` (or `provide_preset`) above them,
+///| else `Fade`.
+pub let scroll_edge_ctx : ui_context::Context[ScrollEdgeEffect] = ui_context::Context::new(
+  fn() { ScrollEdgeEffect::Fade },
+  same=fn(a : ScrollEdgeEffect, b : ScrollEdgeEffect) -> Bool { a == b },
+  broadcast=true,
+)
+
+///| `v`'s subtree's scroll edges drawn as `effect` says (read reactively: switching it while up updates every edge at
+///| once without laying out). Call before `v` holds anything.
+pub fn provide_scroll_edge(v : view::View, effect : () -> ScrollEdgeEffect) -> Unit {
+  scroll_edge_ctx.provide_by(v, effect)
+}
+
+///| The scroll edge effect `v`'s subtree uses now (tracked).
+pub fn scroll_edge(v : view::View) -> ScrollEdgeEffect {
+  scroll_edge_ctx.get(v)
+}
+
 ///| How far the soft edge reaches past a bar's line once something has scrolled under it: what scrolls is out of sight
 ///| at the line and whole this far past it.
 pub let edge_soft : Double = 40.0

@@ -103,6 +103,9 @@ Where a rule below names a colour, a shadow or a corner, it is Layer B's default
   copies of its own picture (a backdrop behind it, the card's foot blurring towards the foot), by `View::blur`, never by
   glass; where the system draws glass solid (`View::glass_solid`) there is none of it. `scripts/gates.sh` allows `.blur(` in
   those two files and `amount_display.pion` only.
+  Scroll-edge progressive blur (`ScrollEdgeEffect::ProgressiveBlur` / `PureProgressiveBlur`, `ProgressiveBlur`) is an
+  explicit opt-in via `provide_scroll_edge`, `MobilePreset::with_scroll_edge`, or `EasingEdge(effect=)`; the default
+  remains `ScrollEdgeEffect::Fade` (zero blur at rest), drawn only inside `a_liquid_glass.pion`.
 - No web idioms (`docs/mobile/CATALOG.md`, "Never"): no select dropdowns, no in-place disclosure instead of a push, no bordered inputs (a `MobileEdge::Crisp` look's one line aside) or boxes in boxes, nothing only hover reaches (a `Tooltip` repeats what a control already says), no nested vertical scrolling, no checkbox instead of a confirmation, no hit target under 44pt / 48dp, no `·`-joined metadata, no full-width bars, rules or color strips (a `TabBarStyle::Docked` look's system tab bar aside).
 - A button is as wide as its words beside others: a field beside it gives way, it never does. A row of several that may
   not fit a phone 320 wide wraps (`View::wraps`), or goes past its screen.

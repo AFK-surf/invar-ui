@@ -110,7 +110,7 @@ its subject. Is nothing here for it? `guide theme` makes a part of your own. (Th
 | **`MobileShell`** | The app's places as tabs at the foot, each a page whole: a `NavPage`, a `NavStack`, one long list. | What is modal (a `Sheet`, an `Alert`): that stands beside it. |
 | **`SwipeTabs`** | Faces of one thing, swiped across. | The app's places (`TabBar`); the same rows, fewer of them (`Segmented`). |
 | **`SplitView`** | A list of places and the one chosen beside it, in a wide window; on a phone one after the other. | An app for phones alone (`NavStack`). |
-| **`Screen`** `ScreenLayer` `FootBar` `EasingEdge` | A screen you put together yourself: its ground, a layer over all of it, what stands on its foot, how what scrolls fades out under a bar. For a hero, a picture up under the bar: `guide pages`. | A page (`NavPage` has them). |
+| **`Screen`** `ScreenLayer` `FootBar` `EasingEdge` `ProgressiveBlur` | A screen you put together yourself: its ground, a layer over all of it, what stands on its foot, how what scrolls fades or progressively blurs under a bar or edge (default easing `paint::ProgressiveEasing::EaseOut`, override via `easing~`). For a hero, a picture up under the bar: `guide pages`. | A page (`NavPage` has them). |
 | **`PullToRefresh`** | Pulled down, a list asks again. | A page that is no list. |
 | **`DisclosureGroup`** | A few settings that fold on their page, as an accordion does. | One step deeper (`NavRow`). |
 | **`SectionTransition`** | A part of a page that turns into another, what follows moving with it. | Other views (`Segmented` over them). |
