@@ -1115,6 +1115,18 @@ def test_icon_craft():
     assert not gen.interior_run(("G",0,0,[(5,5),(11,11)]),[diamond])
 
 
+def test_logos_in_colour():
+    from gen_invar_logos import faults
+    good=('<svg xmlns="http://www.w3.org/2000/svg" color="#000" data-dark="#fff" viewBox="0 0 16 16"><defs><linearGradient id="oak-a">'
+          '<stop stop-color="#fff"/></linearGradient></defs><path fill="currentColor" d="M1 1h9z"/><path fill="url(#oak-a)" d="M2 2h9z"/></svg>\n')
+    assert not list(faults("oak-logo",good))
+    for was,to in [(' viewBox="0 0 16 16"',' viewBox="0 0 16 12"'),(' viewBox',' onload="f()" viewBox'),("</defs>","</defs><script/>"),
+                   ("</defs>","</defs><path style=\"fill:red\"/>"),('id="oak-a"','id="a"'),("url(#oak-a)","url(#oak-b)"),
+                   ("url(#oak-a)","url(https://example.com/a.svg)"),(' color="#000" data-dark="#fff"',""),('"currentColor"','"#000"'),
+                   ("<path","words<path"),("<path",'<path color="#000"'),("</svg>\n","</svg>")]:
+        assert list(faults("oak-logo",good.replace(was,to,1))),(was,to)
+
+
 def test_icon_logos():
     from math import dist,pi
     import gen_invar_icons as gen
@@ -1638,6 +1650,7 @@ def main():
         ("icon list", test_icon_list),
         ("icon craft", test_icon_craft),
         ("icon logos", test_icon_logos),
+        ("logos in colour", test_logos_in_colour),
         ("icon circle cut", test_icon_cut),
         ("icon plates and air", test_icon_plates),
         ("icon ends, hinges and seats", test_icon_ends),

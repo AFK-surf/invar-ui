@@ -238,7 +238,13 @@ anything of it. What the set gives it is its size and its place.
 2. **Take the outline**, one colour, from the owner or from a set whose license lets it be passed on: a row in `scripts/icon_logos.txt` with where it is from.
    A new source takes its row in `THIRD_PARTY_NOTICES.md`. Leave out a `®`. Never mend, round or simplify a mark by hand; one that fails at 16 px stays out.
 3. **List it** as `name-logo` under `[Logos]` in `scripts/invar_icons.txt`. A name that ends so never turns right to left, which a test holds.
-4. Generate, check and look at it at 12, 16 and 24 px beside its neighbours.
+4. **Draw it in colour**: `packages/invar_logos/svg/name-logo.svg`, the same sign in its owner's colours, and its set in
+   `packages/invar_logos/SOURCES.md`. A sign of one colour is the outline of the second step filled in; one of several is taken from the owner or such a set as
+   above, of the same years as the outline, and made shorter with SVGO. Its `viewBox` is a square with the mark in its middle, 14 of 16 units long or 13 where it fills its
+   square, which a test holds. Where the owner shows it black on light and white on dark, that part is `currentColor`, and the root says both:
+   `color="#000" data-dark="#fff"`.
+5. Generate (`scripts/gen_invar_icons.py`, `scripts/gen_invar_logos.py`), check and look at it at 12, 16 and 24 px beside its neighbours, in colour on a light and on a
+   dark ground too: `INVAR_AUDIT=logos DESKTOP_SHOTS_ONLY=icons` of `packages/desktop_shots`.
 
 `shard_zzzz_logos` does the rest by one rule for all: the outline in lines and true circles, no further from the given one than about a tenth of a pixel at 80 px, its box in
 the middle, 14 units on its long side and 13 where it fills its square. `icon_quality.given` holds it to that. It is one plate, the same in the outline and in the

@@ -524,6 +524,7 @@ spawn_task "doc_colors" task_doc_colors
 guide_changed || spawn_task "guide_types" task_guide_types
 spawn_task "icon_treeshake" python3 scripts/check_icon_treeshake.py
 spawn_task "selftest_desktop" python3 scripts/selftest_gates.py --suite desktop
+spawn_task "logos" python3 scripts/gen_invar_logos.py --check
 spawn_task "icon_ir" python3 scripts/check_icon_ir.py --strict ${hygiene[@]+"${hygiene[@]}"}
 spawn_task "static_fast" task_static_fast
 spawn_task "hygiene" python3 scripts/check_hygiene.py ${hygiene[@]+"${hygiene[@]}"}

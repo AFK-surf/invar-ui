@@ -24,6 +24,7 @@ export const ui = {
   "{n} of {all}": "{n} von {all}",
   "No icons found": "Keine Icons gefunden",
   "Navigation": "Navigation", "Editing": "Bearbeiten", "State": "Status", "Communication": "Kommunikation", "Media": "Medien", "Files": "Dateien", "Interface": "Oberfläche", "Devices": "Geräte", "Development": "Entwicklung", "Typography": "Typografie", "Agent": "Agent", "Workspace": "Arbeitsplatz", "Commerce": "Handel", "Weather": "Wetter", "Nature": "Natur", "Food": "Essen", "Travel": "Reisen", "Health": "Gesundheit", "Faces": "Gesichter", "Play": "Freizeit", "Objects": "Dinge", "Shapes": "Formen", "Tools": "Werkzeug", "Home": "Zuhause", "Clothes": "Kleidung", "Logos": "Logos",
+  "Colour": "Farbe", "Original colours": "Originalfarben", "One colour": "Einfarbig",
   "Style": "Stil", "Custom": "Eigener",
   "Default": "Standard", "Playful": "Verspielt", "Athletic": "Sportlich", "Technical": "Technisch", "Soft": "Weich", "Editorial": "Editorial",
   "Stroke": "Strich", "Corner": "Ecke", "Fill": "Füllung", "Stance": "Haltung",

@@ -3,7 +3,7 @@
 `invar-ui` itself is licensed under the MIT License (see [`LICENSE`](LICENSE)).
 
 Invar's own icons (`packages/invar_icons/`) are original to this repository and under its license, all but those whose name ends in `-logo`.
-Those show the marks of companies, products and systems, to say whose something is. The marks belong to their owners; the license of this
+Those, and the same in colour (`packages/invar_logos/`), show the marks of companies, products and systems, to say whose something is. The marks belong to their owners; the license of this
 repository grants no right to them, and showing one says nothing of its owner's consent. Before you use one, read its owner's rules. Their
 outlines come from the sets in [Logos](#logos). The icon engines in `packages/desktop_icon_pack/` and `packages/mobile_icon_pack/` bundle vector glyph outlines
 extracted from permissively licensed open-source icon libraries (`scripts/gen_desktop_icons.py`,
@@ -367,8 +367,10 @@ SOFTWARE.
 ## Logos
 
 - **Files**: `scripts/icon_logos.txt`, from which the logos of `packages/invar_icons/` and of the npm package `@invar-ui/icons` are made. Each row says
-  which set its outline is from.
-- **Modifications**: each outline is written in lines and circles, brought to one size and to the middle of a 16×16 grid.
+  which set its outline is from. In colour: `packages/invar_logos/`, and from it the logos of the npm package; which set each is from is in
+  [`SOURCES.md`](packages/invar_logos/SOURCES.md).
+- **Modifications**: each outline is written in lines and circles, brought to one size and to the middle of a 16×16 grid. Each drawing in colour is made
+  shorter and brought to the same size and middle.
 - **Trademarks**: the marks belong to their owners. None of the licenses below, nor that of this repository, grants a right to them.
 
 | Set | License | Copyright |
@@ -377,12 +379,20 @@ SOFTWARE.
 | [Lobe Icons](https://github.com/lobehub/lobe-icons) (npm `@lobehub/icons-static-svg@1.107.0`) | MIT License, below | `Copyright (c) 2023 LobeHub` |
 | [TDesign Icons](https://github.com/Tencent/tdesign-icons) 0.4.8 | MIT License, below | `Copyright (c) 2021-present TDesign` |
 | [Remix Icon](https://github.com/Remix-Design/RemixIcon) (npm `remixicon@4.8.0`) | Apache License 2.0, [above](#4-remix-icon-remixicon480) | `Copyright (c) Remix Design` |
+| [SVG Logos](https://github.com/gilbarbara/logos) (npm `@iconify-json/logos@1.2.21`) | CC0 1.0 Universal | dedicated to the public domain by Gil Barbara |
+| [svgl](https://github.com/pheralb/svgl) 5.5.0 | MIT License, below | `Copyright (c) 2022 Pablo Hdez` |
+| [theSVG](https://github.com/glincker/thesvg) (npm `@iconify-json/thesvg-color@1.2.42`) | MIT License, below | `Copyright (c) 2025 thesvg.org` |
+| [Devicon](https://github.com/devicons/devicon) (npm `@iconify-json/devicon@1.2.96`) | MIT License, below | `Copyright (c) 2015 konpa` |
+| [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) | Apache License 2.0, [above](#4-remix-icon-remixicon480) | the authors of Dashboard Icons |
 
 ```text
 MIT License
 
 Copyright (c) 2023 LobeHub
 Copyright (c) 2021-present TDesign
+Copyright (c) 2022 Pablo Hdez
+Copyright (c) 2025 thesvg.org
+Copyright (c) 2015 konpa
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

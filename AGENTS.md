@@ -12,9 +12,10 @@ It houses two strictly isolated UI paradigms and a shared interactive playground
 - **Mobile** (`packages/mobile_{tokens,icon_pack,ui,audit,pages,shots,films,bench}`): detailed iOS/Android HIG, gesture,
   motion, preset, and audit rules live in [`packages/mobile_ui/AGENTS.md`](packages/mobile_ui/AGENTS.md) and
   [`docs/mobile/`](docs/mobile/CATALOG.md).
-- **Shared** (`packages/invar_{icons,long,audit}`). `packages/invar_icons`: Invar's own icons, drawn by the rules of
+- **Shared** (`packages/invar_{icons,logos,long,audit}`). `packages/invar_icons`: Invar's own icons, drawn by the rules of
   [`docs/invar-icons-spec.md`](docs/invar-icons-spec.md). Both paradigms draw from it; it imports neither. How one is added,
-  moved, styled and reviewed: [`skills/invar-icons`](skills/invar-icons/SKILL.md). `packages/invar_long`: how what is
+  moved, styled and reviewed: [`skills/invar-icons`](skills/invar-icons/SKILL.md). `packages/invar_logos`: the
+  marks of companies in their own colours, an SVG each, by the names they have there in one colour. `packages/invar_long`: how what is
   long costs what is seen of it (`rows_near`) and a text that grows what came (`LinesRead`, `markdown_reader`: one reading of
   Markdown for both), with no look of its own; neither paradigm writes one. `packages/invar_audit`: what a drawn
   page of either side is held to alike, and what of it is seen; it imports neither, and each side's own audit adds what is

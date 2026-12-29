@@ -1,7 +1,7 @@
 # @invar-ui/icons
 
 3,659 [Invar icons](https://afk-surf.github.io/invar-ui/#/icons) as tree-shakable ESM with TypeScript declarations.
-Those named `-logo` are the marks of companies: they belong to their owners, see [NOTICE.md](NOTICE.md).
+Those named `-logo` are the marks of companies, in one colour and [in their own](#logos-in-colour): they belong to their owners, see [NOTICE.md](NOTICE.md).
 The package draws each icon synchronously at the requested size. React and Vue are optional peers.
 
 ```sh
@@ -140,6 +140,29 @@ takes a design width on the 24-unit grid. The engine caches 256 geometry results
 For search, import `iconNames`, `iconWords`, `iconGroupOf`, `iconGroups` and
 `iconCovers` from `@invar-ui/icons/catalog`. For icon index i, its group name is
 `iconGroups[iconGroupOf[i]]`.
+
+## Logos in colour
+
+Every icon named `-logo` comes in its owner's colours too, as large as the icons beside it. The options of an icon do not apply to it.
+
+```tsx
+import { GithubLogo, GoogleLogo } from "@invar-ui/icons/logos";
+
+const signIn = <><GoogleLogo size={20} /> <GithubLogo size={20} dark title="GitHub" /></>;
+```
+
+`dark` is for a dark ground: a logo that is black, as GitHub's, is white there, and the others stay as they are.
+`@invar-ui/icons/logos/google-logo` holds one alone. Without React:
+
+```ts
+import { logo } from "@invar-ui/icons/logo-data/google-logo";
+import { renderLogoSvg } from "@invar-ui/icons/logo";
+
+const svg = renderLogoSvg(logo, { size: 20, dark: false, title: "Google" });
+```
+
+Where a page holds the same logo twice and hides one, give each a `prefix` of its own: the ids of its gradients begin with it.
+(The React components do so by themselves.)
 
 ## SVG sprite
 

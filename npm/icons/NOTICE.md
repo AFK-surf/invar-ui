@@ -1,7 +1,9 @@
 # Logos in Invar icons
 
-- **What**: the icons whose name ends in `-logo`. `scripts/icon_logos.txt` of the repository says for each which set its outline is from.
-- **Modifications**: each outline is written in lines and circles, brought to one size and to the middle of a 16×16 grid.
+- **What**: the icons whose name ends in `-logo`, and the same in colour (`@invar-ui/icons/logos`). `scripts/icon_logos.txt` and
+  `packages/invar_logos/SOURCES.md` of the repository say for each which set it is from.
+- **Modifications**: each outline is written in lines and circles, brought to one size and to the middle of a 16×16 grid; each drawing in colour is made
+  shorter and brought to the same size and middle.
 - **Trademarks**: the marks belong to their owners. None of the licenses below, nor that of this repository, grants a right to them.
 
 | Set | License | Copyright |
@@ -10,12 +12,20 @@
 | [Lobe Icons](https://github.com/lobehub/lobe-icons) (npm `@lobehub/icons-static-svg@1.107.0`) | MIT License, below | Copyright (c) 2023 LobeHub |
 | [TDesign Icons](https://github.com/Tencent/tdesign-icons) 0.4.8 | MIT License, below | Copyright (c) 2021-present TDesign |
 | [Remix Icon](https://github.com/Remix-Design/RemixIcon) (npm `remixicon@4.8.0`) | Apache License 2.0, <https://www.apache.org/licenses/LICENSE-2.0> | Copyright (c) Remix Design |
+| [SVG Logos](https://github.com/gilbarbara/logos) (npm `@iconify-json/logos@1.2.21`) | CC0 1.0 Universal | dedicated to the public domain by Gil Barbara |
+| [svgl](https://github.com/pheralb/svgl) 5.5.0 | MIT License, below | Copyright (c) 2022 Pablo Hdez |
+| [theSVG](https://github.com/glincker/thesvg) (npm `@iconify-json/thesvg-color@1.2.42`) | MIT License, below | Copyright (c) 2025 thesvg.org |
+| [Devicon](https://github.com/devicons/devicon) (npm `@iconify-json/devicon@1.2.96`) | MIT License, below | Copyright (c) 2015 konpa |
+| [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons) | Apache License 2.0, <https://www.apache.org/licenses/LICENSE-2.0> | the authors of Dashboard Icons |
 
 ```text
 MIT License
 
 Copyright (c) 2023 LobeHub
 Copyright (c) 2021-present TDesign
+Copyright (c) 2022 Pablo Hdez
+Copyright (c) 2025 thesvg.org
+Copyright (c) 2015 konpa
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

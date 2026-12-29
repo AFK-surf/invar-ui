@@ -1,6 +1,6 @@
 // Builds the page of the set: `npm run site` writes site/dist. index.html is the first screen, whole in itself, and the words
 // of the rest; it asks for rest.css and the faces, app.js, the drawings (set.js), the engine (acts.js) once
-// something is to move, and GSAP (gsap.js) near the part that follows the scroll. Every file but index.html is named by what is
+// something is to move, the logos in their own colours (logos.js) where one is shown, and GSAP (gsap.js) near the part that follows the scroll. Every file but index.html is named by what is
 // in it (`named`), and asked for by that name alone: a page that has stood open while the next one was published gets its own
 // files or none, never those of the other.
 import { createHash } from "node:crypto";
@@ -15,7 +15,7 @@ import { reel } from "./parts/film.js";
 import { turns } from "./parts/hero.js";
 import { suisse } from "./suisse.mjs";
 import { selectHtml } from "./ui.js";
-import { axes, install, manners, plain, solid, valuesOf, views, words } from "./views.js";
+import { axes, install, isLogo, manners, plain, solid, tints, valuesOf, views, words } from "./views.js";
 
 const here = new URL("./", import.meta.url);
 const packages = new URL("../../../packages/", here);
@@ -26,6 +26,9 @@ const catalog = await import(new URL("../dist/generated/catalog.js", here));
 const icons = await Promise.all(
   catalog.iconNames.map(async (name) => (await import(new URL(`../dist/generated/data/${name}.js`, here))).icon),
 );
+const logos = Object.fromEntries(await Promise.all(
+  catalog.iconNames.filter(isLogo).map(async (name) => [name, (await import(new URL(`../dist/generated/logo-data/${name}.js`, here))).logo]),
+));
 const set = { groups: catalog.iconGroups, icons: catalog.iconNames.map((name, i) => [name, catalog.iconGroupOf[i], catalog.iconWords[i]]) };
 // The drawings go once, as the engine has them: the still ones are cut out of them, and the motion is told them whole.
 const source = read("invar_icons/src/data.pion", packages).toString();
@@ -112,7 +115,7 @@ const start = {
   // (at the top of the page, and at its foot)
   ...Object.fromEntries(["lang", "tongue"].map((id) => [id, selectHtml({ id, label: "Language", value: "en", size: "small", options: [["en", "English", undefined, "en"], ...Object.entries(tongues).map(([to, { name }]) => [to, name, undefined, to])] })])),
   dock:
-    select("manner", "Style", [...manners.map(([id, ...both]) => [id, both]), ["", "Custom"]], "plain"),
+    select("manner", "Style", [...manners.map(([id, ...both]) => [id, both]), ["", "Custom"]], "plain") + select("tint", "Colour", Object.entries(tints), "own"),
   four: `<div class="d-four" id="d-four">${["corner", "stroke", "fill", "stance"].map((id) => select(id, axes[id], valuesOf(id).map((v) => [v, words[id][v]]), plain[id])).join("")}</div>`,
 };
 for (const [id, html] of Object.entries(start)) {
@@ -148,6 +151,7 @@ const few = [...new Set([...page.matchAll(/data-i="([^"]+)"/g)].map(([, name]) =
 const sent = (name, bytes) => `(self.sent??={}).${name}="${base64(bytes)}"`;
 const setFile = named("set.js", sent("set", gzipSync(JSON.stringify(packed), { level: 9 })));
 const actsFile = named("acts.js", sent("acts", acts));
+const logosFile = named("logos.js", sent("logos", gzipSync(JSON.stringify(logos), { level: 9 })));
 const gsapFile = named("gsap.js", (await build({ entryPoints: [new URL("gsap.js", here).pathname], bundle: true, format: "iife", target: "es2022", charset: "utf8", minify: true, legalComments: "eof", write: false })).outputFiles[0].text);
 // (what the first screen shows after its first icon)
 const turnsFile = named("turns.js", `(self.sent??={}).turns=${JSON.stringify(Object.fromEntries(turns.slice(1).map((name) => [name, motion(name, 48, plain)])))}`);
@@ -159,7 +163,7 @@ const script = await build({
   charset: "utf8",
   minify: true,
   write: false,
-  define: { FEW: JSON.stringify(few), READY: JSON.stringify({ [turns[0]]: motion(turns[0], 48, plain) }), FILES: JSON.stringify({ set: setFile, acts: actsFile, gsap: gsapFile, turns: turnsFile }) },
+  define: { FEW: JSON.stringify(few), READY: JSON.stringify({ [turns[0]]: motion(turns[0], 48, plain) }), FILES: JSON.stringify({ set: setFile, acts: actsFile, logos: logosFile, gsap: gsapFile, turns: turnsFile }) },
 });
 
 const lang = await transform(read("lang.js").toString(), {

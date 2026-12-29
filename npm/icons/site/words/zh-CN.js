@@ -24,6 +24,7 @@ export const ui = {
   "{n} of {all}": "{n} / {all}",
   "No icons found": "没有找到",
   "Navigation": "导航", "Editing": "编辑", "State": "状态", "Communication": "通讯", "Media": "媒体", "Files": "文件", "Interface": "界面", "Devices": "设备", "Development": "开发", "Typography": "排版", "Agent": "智能体", "Workspace": "工作区", "Commerce": "商务", "Weather": "天气", "Nature": "自然", "Food": "食物", "Travel": "出行", "Health": "健康", "Faces": "表情", "Play": "娱乐", "Objects": "物品", "Shapes": "形状", "Tools": "工具", "Home": "家居", "Clothes": "服饰", "Logos": "品牌标志",
+  "Colour": "颜色", "Original colours": "官方原色", "One colour": "单色",
   "Style": "风格", "Custom": "混搭",
   "Default": "默认", "Playful": "活泼", "Athletic": "运动", "Technical": "科技", "Soft": "柔和", "Editorial": "杂志",
   "Stroke": "线宽", "Corner": "转角", "Fill": "填充", "Stance": "姿态",

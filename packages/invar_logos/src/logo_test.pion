@@ -1,0 +1,45 @@
+import "invar_icons"
+import "svg"
+
+///| Where the ink of a drawing 160 pixels wide is: its box, and the sum of its red, green and blue (each weighed by how much there is).
+fn logo_ink(name : String, text : String) -> (Int, Int, Int, Int, Int64) {
+  guard svg::rasterize_premul(text.to_bytes(), 160) is Some((160, 160, dots)) else { abort("\{name}: not drawn") }
+  let mut left = 160
+  let mut top = 160
+  let mut right = 0
+  let mut foot = 0
+  let mut light = 0L
+  for y in 0..<160 {
+    for x in 0..<160 {
+      let at = (y * 160 + x) * 4
+      if dots[at + 3].to_int() < 128 { continue }
+      left = if x < left { x } else { left }
+      right = if x + 1 > right { x + 1 } else { right }
+      top = if y < top { y } else { top }
+      foot = y + 1
+      for c in 0..<3 { light = light + dots[at + c].to_int().to_int64() }
+    }
+  }
+  (left, top, right, foot, light)
+}
+
+test "every logo is drawn by Invar in the middle of its square, as large as its neighbours, and one that turns is lighter on dark" {
+  for logo in invar_logos() {
+    let (left, top, right, foot, light) = logo_ink(logo.name, logo.svg())
+    let (across, down) = (right - left, foot - top)
+    // 13 to 14 of 16 units are 130 to 140 of 160 pixels, and two more for a thin end.
+    let long = if across > down { across } else { down }
+    debug_assert(long >= 128 && long <= 142, "\{logo.name}: \{across} by \{down} of 160")
+    debug_assert((left + right - 160).abs() <= 2 && (top + foot - 160).abs() <= 2, "\{logo.name}: off the middle: \{left} \{top} \{right} \{foot}")
+    let (_, _, _, _, dark) = logo_ink(logo.name, logo.svg(dark=true))
+    debug_assert(if logo.turns() { dark > light } else { dark == light }, "\{logo.name}: \{light} on light, \{dark} on dark")
+  }
+}
+
+test "the logos in colour are those in one colour, by the same names" {
+  let mut plain : Array[String] = []
+  for name in invar_icons::invar_names() { if name.ends_with("-logo") { plain.push(name) } }
+  let coloured = invar_logos()
+  for logo in coloured { debug_assert(plain.contains(logo.name), "\{logo.name} has no icon") }
+  debug_assert(coloured.length() == plain.length(), "\{coloured.length()} in colour, \{plain.length()} in one")
+}

@@ -4,6 +4,7 @@ import json
 import re
 from pathlib import Path
 
+import gen_invar_logos
 import icon_codec
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -162,6 +163,31 @@ def generate():
         'export type { Variant, IconOptions, IconData, IconPath, IconRenderResult } from "../svg.js";\n' +
         "".join(f'export {{ {sym} }} from "../vue/{name}.js";\n'
                 for sym, name in exports.items()))
+    logos = {}
+    for name, ink, pale, rest in gen_invar_logos.drawings():
+        if name not in exports.values():
+            raise ValueError(f"a logo in colour without its icon: {name}")
+        root, body = re.fullmatch(r"((?: [a-zA-Z]+=\"[^\"]*\")*)>(.*)</svg>", rest, re.S).groups()
+        root = dict(re.findall(r' ([a-zA-Z]+)="([^"]*)"', root))
+        if not {"viewBox"} <= set(root) <= {"viewBox", "fill"}:
+            raise ValueError(f"{name}: its root has {sorted(root)}")
+        logo = dict(name=name, **root, **(dict(ink=ink, pale=pale) if ink else {}), body=body)
+        symbol = component(name)
+        yield f"generated/logo-data/{name}.ts", (
+            'import type { LogoData } from "../../logo.js";\n'
+            f'export const logo: LogoData = {json.dumps(logo)};\n')
+        yield f"logos/{name}.ts", (
+            'import { createLogo, type LogoComponent } from "../react-logo.js";\n'
+            f'import {{ logo }} from "../generated/logo-data/{name}.js";\n'
+            'export { logo };\n'
+            f'export const {symbol}: LogoComponent = /* @__PURE__ */ createLogo(logo);\n')
+        logos[symbol] = name
+    if len(logos) != sum(name.endswith("-logo") for name in exports.values()):
+        raise ValueError("a logo without its drawing in colour")
+    yield "generated/logos.ts", (
+        'export type { LogoProps, LogoComponent } from "../react-logo.js";\n'
+        'export type { LogoData, LogoOptions } from "../logo.js";\n' +
+        "".join(f'export {{ {sym} }} from "../logos/{name}.js";\n' for sym, name in logos.items()))
     words, groups = array("words"), array("group_of")
     catalog = dict(iconNames=list(exports.values()), iconGroups=array("groups"),
                    iconCovers=array("covers"), iconGroupOf=[groups[i] for i in public],
@@ -184,7 +210,7 @@ def main():
             raise SystemExit(f"missing or stale: {path}")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
-    for folder in ("icons", "vue", "generated"):
+    for folder in ("icons", "vue", "logos", "generated"):
         for path in (OUT / folder).rglob("*.ts"):
             if path not in expected:
                 if check:
