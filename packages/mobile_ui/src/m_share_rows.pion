@@ -284,13 +284,13 @@ pub fn CompactShareRow(
     }
     // (the line between this row and the one before it in a separated group)
     text_column_ctx.provide_is(item, row_side(item))
-    separated_over(item, inset=SeparatorInset::Text, tone=if surface_on_ctx.untracked(item) == Some(SurfaceKind::Well) { SeparatorTone::Cut } else { SeparatorTone::Rule })
+    separated_over(item, inset=SeparatorInset::Text, tone=if surface_in_well(item) { SeparatorTone::Cut } else { SeparatorTone::Rule })
   })
 }
 
 ///| How tall a row in `v` is with its name on one line.
 fn m_share_tall(v : view::View) -> Double {
-  let density = if surface_on_ctx.untracked(v) == Some(SurfaceKind::Well) { RowDensity::Well } else { RowDensity::Plain }
+  let density = if surface_in_well(v) { RowDensity::Well } else { RowDensity::Plain }
   let name = m_row_one(v, density).max(m_row_lines(v, false) + 2.0 * mobile_tokens::row_title_pad_least)
   name + mobile_tokens::style_line_of(v, mobile_tokens::TextStyle::Footnote) + mobile_tokens::share_row_foot
 }

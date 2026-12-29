@@ -1178,8 +1178,8 @@ fn morph_tray_test_told(v : view::View) -> String {
     }
   }
   signals::untracked(fn() {
-    let (under, beneath) = surface_under_ctx.get(v)
-    "on \{kind(surface_on_ctx.get(v))} on \{kind(under)} on \{kind(beneath)}, glass \{surface_on_glass(v)}, toned \{surface_tone_here(v) != mobile_tokens::SurfaceTone::Kind}, laid in \{edge_taken(v) > 0.0}, rows said \{row_side_ctx.get(v) is Some(_)} \{row_lane_ctx.get(v) is Some(_)}, on a page \{page_ctx.get(v) is Some(_)}, over a ground \{page_behind_ctx.get(v) is Some(_)}"
+    let p = surface_place_ctx.get(v)
+    "on \{kind(p.on)} on \{kind(p.under)} on \{kind(p.beneath)}, glass \{surface_on_glass(v)}, toned \{surface_tone_here(v) != mobile_tokens::SurfaceTone::Kind}, laid in \{edge_taken(v) > 0.0}, rows said \{row_side_ctx.get(v) is Some(_)} \{row_lane_ctx.get(v) is Some(_)}, on a page \{page_ctx.get(v) is Some(_)}, over a ground \{page_behind_ctx.get(v) is Some(_)}"
   })
 }
 

@@ -154,9 +154,7 @@ pub fn surface_tone_here(v : view::View) -> Option[desktop_tokens::Tone] {
 ///| What `v` holds told it stands on no solid tone (a control with a ground of its own: its words read on that ground,
 ///| in the theme's inks). Call before `v` holds anything.
 pub fn surface_tone_reset(v : view::View) -> Unit {
-  if surface_tone_ctx.untracked(v) is Some(_) {
-    surface_tone_ctx.provide_is(v, None)
-  }
+  surface_tone_ctx.provide_is(v, None)
 }
 
 ///| `ink` as it reads on the solid tone `v` stands on (tracked), or `None` where it stands on none: the primary and the
@@ -244,14 +242,17 @@ pub fn provide_fill_under(v : view::View, fill : () -> Int64) -> Unit {
 pub fn surface_fill_here(v : view::View) -> Int64 {
   match fill_under_ctx.get(v) {
     Some(fill) => fill
-    None => surface_fill_on(desktop_tokens::theme(v), surface_on(v), surface_under(v))
+    None => {
+      let p = surface_place_ctx.get(v)
+      surface_fill_on(desktop_tokens::theme(v), p.on.unwrap_or(SurfaceKind::Canvas), p.under.unwrap_or(SurfaceKind::Sheet))
+    }
   }
 }
 
 ///| The colour drawn round `v`, under it (tracked): `surface_fill_here` of what holds it. What `v`'s own fill is worked
 ///| out from, where `v` says that fill to what it holds.
 pub fn surface_fill_round(v : view::View) -> Int64 {
-  match v.parent() {
+  match v.context_parent() {
     Some(p) => surface_fill_here(p)
     None => desktop_tokens::theme(v).canvas
   }
@@ -259,7 +260,7 @@ pub fn surface_fill_round(v : view::View) -> Int64 {
 
 ///| The fill said to lie round `v` (`provide_fill_under`, tracked); none where what holds it stands on a surface's own.
 fn surface_fill_said_round(v : view::View) -> Option[Int64] {
-  match v.parent() {
+  match v.context_parent() {
     Some(p) => fill_under_ctx.get(p)
     None => None
   }
@@ -366,13 +367,25 @@ pub fn surface_radius_of(kind : SurfaceKind) -> SurfaceRadius {
   }
 }
 
-///| The surface a node stands on (`None`: none said, the canvas).
-let surface_on_ctx : ui_context::Context[Option[SurfaceKind]] = ui_context::Context::new(fn() { None })
+///| Where a node stands in the surface stack: the surface directly under it and the surface round that one. Held as one
+///| context so each surface allocates one slot instead of two.
+#derive(Eq)
+struct SurfacePlace {
+  on : Option[SurfaceKind]
+  under : Option[SurfaceKind]
+}
 
-///| The surface round the one a node stands on (`None`: none said).
-let surface_under_ctx : ui_context::Context[Option[SurfaceKind]] = ui_context::Context::new(fn() { None })
+let surface_place_default : SurfacePlace = SurfacePlace::{ on: None, under: None }
 
-///| Whether a node stands inside a regular liquid glass surface (`surface(..., liquid=LiquidLook::Regular(_))`).
+let surface_place_ctx : ui_context::Context[SurfacePlace] = ui_context::Context::new(
+  fn() { surface_place_default },
+  same=fn(a : SurfacePlace, b : SurfacePlace) -> Bool { a == b },
+  broadcast=true,
+)
+
+///| Whether a node stands inside a regular liquid glass surface (`surface(..., liquid=LiquidLook::Regular(_))`). Kept
+///| sparse (not provided by inheriting layers such as a plain `Well`, `Selection`, `Lens`, or `part_of`) so dynamic
+///| `inherit_context_from` and `clear_context_origin` transitions across glass boundaries propagate live.
 let surface_on_glass_ctx : ui_context::Context[Bool] = ui_context::Context::new(fn() { false })
 
 ///| The corner of the surface a node stands in and how far in from its sides it lays what it holds, where it says so
@@ -410,15 +423,69 @@ pub fn surface_on_glass(v : view::View) -> Bool {
   surface_on_glass_ctx.untracked(v)
 }
 
+///| Whether what holds `v` stands on regular liquid glass (tracked: goes on as `v`, or what holds it, is linked elsewhere
+///| by `inherit_context_from` or let go by `clear_context_origin`, whatever look is said between them). Asked before
+///| `liquid_drawn`: what stands on no glass never follows the material, so nothing of it is drawn as that turns.
+fn surface_on_glass_round(v : view::View) -> Bool {
+  match v.context_parent() {
+    Some(p) => surface_on_glass_ctx.get(p)
+    None => false
+  }
+}
+
 ///| The surface `v` stands on: the nearest one round it, else the canvas (tracked).
 pub fn surface_on(v : view::View) -> SurfaceKind {
-  surface_on_ctx.get(v).unwrap_or(SurfaceKind::Canvas)
+  surface_place_ctx.get(v).on.unwrap_or(SurfaceKind::Canvas)
 }
 
 ///| The surface round the one `v` stands on, what shows through a cut in it (tracked). Where none is said, a sheet:
 ///| the only surface a well stands in.
 pub fn surface_under(v : view::View) -> SurfaceKind {
-  surface_under_ctx.get(v).unwrap_or(SurfaceKind::Sheet)
+  surface_place_ctx.get(v).under.unwrap_or(SurfaceKind::Sheet)
+}
+
+///| Single source of truth for declaring surface context on `v`'s subtree after `prev` has been read once.
+fn surface_tell_at(
+  v : view::View,
+  prev : SurfacePlace,
+  kind : SurfaceKind,
+  liquid? : LiquidLook,
+  tone~ : SurfaceTone = SurfaceTone::Kind,
+  part_of~ : Bool = false,
+  keep_rows~ : Bool = false,
+  has_fill_by~ : Bool = false,
+) -> Unit {
+  let held_on = prev.on
+  let is_part = part_of && held_on == Some(kind)
+  let next_under = if is_part { prev.under } else { held_on }
+  let next = SurfacePlace::{ on: Some(kind), under: next_under }
+  surface_place_ctx.provide_is(v, next)
+  match liquid {
+    Some(LiquidLook::Regular(_)) => surface_on_glass_ctx.provide_is(v, true)
+    // (a well in glass is a clear step over it, `liquid_pill_on_glass`: its words still stand on the glass; left
+    // unprovided so inheriting across `inherit_context_from` and `clear_context_origin` stays live)
+    None if kind == SurfaceKind::Well && !has_fill_by => ()
+    None if !is_part => surface_on_glass_ctx.provide_is(v, false)
+    _ => ()
+  }
+  // (what it holds measures its insets from its sides; unconditional so dynamic `provide_by` or
+  // `inherit_context_from` on an ancestor never leaks past an independent surface)
+  edge_from_here(v)
+  // (nor are its corners those of a card round it, whatever its kind)
+  surface_room_ctx.provide_is(v, None)
+  // (a surface of its own, not a piece of the one it stands on (a well's row lifted out of it, a swiped row's face
+  // keeping its holder's corners): rows in it stand in by their own density again, whatever stood them on its line
+  // round it, so a grey group in a tray or a disclosure keeps its rows off its sides)
+  if !(held_on == Some(kind) && (part_of || keep_rows)) {
+    row_place_end(v)
+    // (a card in a tinted notice or a chosen row: what it holds stands on the card, no more on what is under it)
+    fill_under_ctx.provide_is(v, None)
+  }
+  // (the words it holds read on its solid tone; a surface of its own fill inside one takes the theme's inks back)
+  match tone {
+    Solid(t) => surface_tone_ctx.provide_is(v, Some(t))
+    _ => surface_tone_ctx.provide_is(v, None)
+  }
 }
 
 ///| `v` drawn as a surface of `kind`: its fill (`fill_by`, followed: another than its kind's, as a switch's track
@@ -484,115 +551,112 @@ fn surface_drawn(
   edge? : desktop_tokens::EdgeStyle,
   wash_extent~ : desktop_tokens::WashExtent = desktop_tokens::WashExtent::Full,
 ) -> view::View {
-  let held_on = surface_on_ctx.untracked(v)
+  let prev = surface_place_ctx.untracked(v)
+  let held_on = prev.on
   let on = held_on.unwrap_or(SurfaceKind::Canvas)
   // (what the surface it stands on stands on: a flat fill is told apart from its holder as that one is drawn there)
-  let held_under = surface_under_ctx.untracked(v).unwrap_or(SurfaceKind::Canvas)
-  let on_glass = surface_on_glass_ctx.untracked(v)
-  // (its fill, whole)
-  let own_fill = fn() -> Int64 {
-    match fill_by {
-      Some(f) => f()
-      None => {
-        let th = desktop_tokens::theme(v)
-        if on_glass && liquid is None && (kind == SurfaceKind::Well || kind == SurfaceKind::Pill) && liquid_drawn(v) {
-          desktop_tokens::liquid_pill_on_glass(th.dark)
-        } else {
-          let own = surface_fill_in(th, kind, on, held_under, part_of=part_of && held_on == Some(kind))
-          // (on a fill said to lie under it, a chosen row's: told apart from that as from a surface's, never lost in it)
-          let flat = (kind == SurfaceKind::Well || kind == SurfaceKind::Pill) && !part_of
-          let own = match surface_fill_said_round(v) {
-            Some(under) if flat && !desktop_tokens::fill_apart(th, own, under) => desktop_tokens::fill_step(th, under)
+  let held_under = prev.under.unwrap_or(SurfaceKind::Canvas)
+  let is_part = part_of && held_on == Some(kind)
+  // (a well or a pill lies flat whatever material it may be drawn of: its solid fill is told apart from what is said to
+  // lie under it; only one that says no glass of its own lets the glass round it show)
+  let flat_fill = kind == SurfaceKind::Well || kind == SurfaceKind::Pill
+  let flat_kind = liquid is None && flat_fill
+  let flat = flat_fill && !part_of
+  if tells {
+    surface_tell_at(v, prev, kind, liquid?=liquid, tone~, part_of~, keep_rows=radius == Keep, has_fill_by=fill_by is Some(_))
+  }
+  // (fast path: static solid surface with no fade, custom fill, tone or liquid look; flat Well/Pill surfaces always
+  // track `surface_on_glass_round(v)` and `surface_fill_said_round(v)` reactively so dynamic `provide_by`,
+  // `provide_fill_under`, `inherit_context_from`, and `clear_context_origin` stay live)
+  let solid_fast = liquid is None && fill_by is None && shown is None && tone == SurfaceTone::Kind
+  let solid_fill = if solid_fast && !flat_kind {
+    let _ = v.ground(view::Live::By(fn() { surface_fill_in(desktop_tokens::theme(v), kind, on, held_under, part_of=is_part) }))
+    None
+  } else if solid_fast {
+    let _ = v.ground(view::Live::By(fn() {
+      let th = desktop_tokens::theme(v)
+      if surface_on_glass_round(v) && liquid_drawn(v) {
+        desktop_tokens::liquid_pill_on_glass(th.dark)
+      } else {
+        let own = surface_fill_in(th, kind, on, held_under, part_of=is_part)
+        if flat {
+          match surface_fill_said_round(v) {
+            Some(under) if !desktop_tokens::fill_apart(th, own, under) => desktop_tokens::fill_step(th, under)
             _ => own
           }
-          match tone {
-            Kind | Wash(_) => own
-            Tinted(t) => desktop_tokens::tinted(th, own, t.mark(th))
-            Solid(t) => t.fill(th)
+        } else {
+          own
+        }
+      }
+    }))
+    None
+  } else {
+    // (its fill, whole)
+    let own_fill = fn() -> Int64 {
+      match fill_by {
+        Some(f) => f()
+        None => {
+          let th = desktop_tokens::theme(v)
+          if flat_kind && surface_on_glass_round(v) && liquid_drawn(v) {
+            desktop_tokens::liquid_pill_on_glass(th.dark)
+          } else {
+            let own = surface_fill_in(th, kind, on, held_under, part_of=is_part)
+            // (on a fill said to lie under it, a chosen row's: told apart from that as from a surface's, never lost in it)
+            let own = if flat {
+              match surface_fill_said_round(v) {
+                Some(under) if !desktop_tokens::fill_apart(th, own, under) => desktop_tokens::fill_step(th, under)
+                _ => own
+              }
+            } else {
+              own
+            }
+            match tone {
+              Kind | Wash(_) => own
+              Tinted(t) => desktop_tokens::tinted(th, own, t.mark(th))
+              Solid(t) => t.fill(th)
+            }
           }
         }
       }
     }
-  }
-  if tells {
-    if !(part_of && held_on == Some(kind)) {
-      surface_under_ctx.provide_is(v, held_on)
-    }
-    surface_on_ctx.provide_is(v, Some(kind))
-    match liquid {
-      Some(LiquidLook::Regular(_)) => surface_on_glass_ctx.provide_is(v, true)
-      // (a well in glass is a clear step over it, `liquid_pill_on_glass`: its words still stand on the glass)
-      None if on_glass && kind == SurfaceKind::Well && fill_by is None => ()
-      None if !(part_of && held_on == Some(kind)) => surface_on_glass_ctx.provide_is(v, false)
-      _ => ()
-    }
-    // (what it holds measures its insets from its sides)
-    edge_from_here(v)
-    // (nor are its corners those of a card round it, whatever its kind)
-    if surface_room_ctx.untracked(v) is Some(_) {
-      surface_room_ctx.provide_is(v, None)
-    }
-    // (a surface of its own, not a piece of the one it stands on (a well's row lifted out of it, a swiped row's face
-    // keeping its holder's corners): rows in it stand in by their own density again, whatever stood them on its line
-    // round it, so a grey group in a tray or a disclosure keeps its rows off its sides)
-    if !(held_on == Some(kind) && (part_of || radius == Keep)) {
-      row_place_end(v)
-      // (a card in a tinted notice or a chosen row: what it holds stands on the card, no more on what is under it)
-      if fill_under_ctx.untracked(v) is Some(_) {
-        fill_under_ctx.provide_is(v, None)
-      }
-    }
-    // (a surface in a tone or in a fill of its own: what it holds stands on that, whole, however far it is faded in; one
-    // that is not solid shows what it stands on through it)
-    if fill_by is Some(_) || tone is Tinted(_) || tone is Solid(_) {
+    if tells && (fill_by is Some(_) || tone is Tinted(_) || tone is Solid(_)) {
+      // (a surface in a tone or in a fill of its own: what it holds stands on that, whole, however far it is faded in;
+      // one that is not solid shows what it stands on through it)
       provide_fill_under(v, fn() {
         let fill = own_fill()
         if (fill & 0xFFL) == 0xFFL { fill } else { desktop_tokens::over(surface_fill_round(v), fill) }
       })
     }
-    // (the words it holds read on its solid tone; a surface of its own fill inside one takes the theme's inks back)
-    match tone {
-      Solid(t) => surface_tone_ctx.provide_is(v, Some(t))
-      _ => if surface_tone_ctx.untracked(v) is Some(_) { surface_tone_ctx.provide_is(v, None) }
+    let compute_solid = match shown {
+      Some(f) => fn() -> Int64 { desktop_tokens::with_alpha(own_fill(), f()) }
+      None => own_fill
     }
-  }
-  let faded = fn(c : Int64) -> Int64 {
-    match shown {
-      Some(f) => desktop_tokens::with_alpha(c, f())
-      None => c
-    }
-  }
-  let solid_fill = fn() -> Int64 { faded(own_fill()) }
-  // (glass only where a look is said: its material followed as it is drawn, solid otherwise)
-  let glassy = fn() -> Bool {
     match liquid {
-      Some(_) => liquid_drawn(v)
-      None => false
+      Some(look) => {
+        let can_frost = look is LiquidLook::Regular(_)
+        let _ = v.ground(view::Live::By(fn() {
+          if liquid_drawn(v) {
+            liquid_ground(v, look, compute_solid())
+          } else if can_frost && liquid_frosted(v) {
+            desktop_tokens::with_alpha(compute_solid(), 0.0)
+          } else {
+            compute_solid()
+          }
+        }))
+      }
+      None => { let _ = v.ground(view::Live::By(compute_solid)) }
     }
+    Some(compute_solid)
   }
-  // (frosted glass, a subtree's material, only where a regular sheet of glass is said: clear over its blur, its rim and
-  // its solid shadow kept)
-  let frosty = fn() -> Bool {
-    match liquid {
-      Some(LiquidLook::Regular(_)) => liquid_frosted(v)
-      _ => false
-    }
-  }
-  let _ = v.ground(view::Live::By(fn() {
-    match liquid {
-      Some(look) if glassy() => liquid_ground(v, look, solid_fill())
-      Some(_) if frosty() => desktop_tokens::with_alpha(solid_fill(), 0.0)
-      _ => solid_fill()
-    }
-  }))
   match (corners_by, radius_by) {
     (Some(f), _) => { let _ = v.corners(view::Live::By(fn() { Some(f()) })) }
     (None, Some(f)) => { let _ = v.radius(view::Live::By(f)) }
     (None, None) => surface_corners(v, kind, radius)
   }
   if surface_rim_of(kind) != SurfaceNoRim || edge is Some(_) {
+    let has_liquid = liquid is Some(_)
     let _ = v.edge(view::Live::By(fn() {
-      if glassy() {
+      if has_liquid && liquid_drawn(v) {
         (0.0, 0L)
       } else {
         let th = desktop_tokens::theme(v)
@@ -600,12 +664,16 @@ fn surface_drawn(
           Some(style) => desktop_tokens::edge_paint(th, style)
           None => surface_rim(th, kind)
         }
-        (w, faded(c))
+        match shown {
+          Some(f) => (w, desktop_tokens::with_alpha(c, f()))
+          None => (w, c)
+        }
       }
     }))
   }
   let up = lift.unwrap_or(surface_lift_of(kind))
   if up != Flat || liquid is Some(_) || shadow_by is Some(_) {
+    let has_fade = shown is Some(_) || lift_shown is Some(_)
     let fade_k = fn() -> Double {
       match (shown, lift_shown) {
         (Some(f), Some(g)) => f() * g()
@@ -621,43 +689,49 @@ fn surface_drawn(
           Some(f) => f(th)
           None => if up == SurfaceLift::Switch { surface_shadow(th, up) } else { desktop_tokens::Shadow::none() }
         }
-        let solid : desktop_tokens::Shadow = { ..s, ink: desktop_tokens::with_alpha(s.ink, fade_k()) }
+        let solid : desktop_tokens::Shadow = if has_fade { { ..s, ink: desktop_tokens::with_alpha(s.ink, fade_k()) } } else { s }
         match liquid {
-          Some(look) if glassy() => liquid_shadow_of(v, look, solid)
+          Some(look) if liquid_drawn(v) => liquid_shadow_of(v, look, solid)
           _ => solid
         }
       })
     }
     if !single_only {
+      let has_liquid = liquid is Some(_)
       let _ = elevate(v, fn(th) {
-        if glassy() {
+        if has_liquid && liquid_drawn(v) {
           return desktop_tokens::Elevation::none()
         }
-        let k = fade_k()
-        if up == SurfaceLift::Crisp {
-          return desktop_tokens::Elevation::crisp(th.dark).faded(k)
+        let el = if up == SurfaceLift::Crisp {
+          desktop_tokens::Elevation::crisp(th.dark)
+        } else {
+          let base_layers = match up {
+            Raised => th.shadow_layers(desktop_tokens::ShadowStep::Xs)
+            Float => th.shadow_layers(desktop_tokens::ShadowStep::Lg)
+            Overlay => th.shadow_layers(desktop_tokens::ShadowStep::Xl)
+            Knob => th.shadow_knob_layers()
+            Step(step) => th.shadow_layers(step)
+            _ => []
+          }
+          let extra = match up {
+            Float | Step(.Lg) => th.elevation_float
+            Overlay | Step(.Xl) | Step(.X2l) | Step(.X3l) => th.elevation_overlay
+            _ => desktop_tokens::Elevation::none()
+          }
+          if extra.drops.is_empty() {
+            desktop_tokens::Elevation::{ drops: base_layers, insets: extra.insets }
+          } else {
+            let drops : Array[desktop_tokens::DropShadowLayer] = Array::with_capacity(base_layers.length() + extra.drops.length())
+            for d in base_layers {
+              drops.push(d)
+            }
+            for d in extra.drops {
+              drops.push(d)
+            }
+            desktop_tokens::Elevation::{ drops, insets: extra.insets }
+          }
         }
-        let base_layers = match up {
-          Raised => th.shadow_layers(desktop_tokens::ShadowStep::Xs)
-          Float => th.shadow_layers(desktop_tokens::ShadowStep::Lg)
-          Overlay => th.shadow_layers(desktop_tokens::ShadowStep::Xl)
-          Knob => th.shadow_knob_layers()
-          Step(step) => th.shadow_layers(step)
-          _ => []
-        }
-        let extra = match up {
-          Float | Step(.Lg) => th.elevation_float
-          Overlay | Step(.Xl) | Step(.X2l) | Step(.X3l) => th.elevation_overlay
-          _ => desktop_tokens::Elevation::none()
-        }
-        let drops : Array[desktop_tokens::DropShadowLayer] = Array::with_capacity(base_layers.length() + extra.drops.length())
-        for d in base_layers {
-          drops.push(d)
-        }
-        for d in extra.drops {
-          drops.push(d)
-        }
-        desktop_tokens::Elevation::{ drops, insets: extra.insets }.faded(k)
+        if has_fade { el.faded(fade_k()) } else { el }
       })
     }
   }
@@ -665,17 +739,21 @@ fn surface_drawn(
     Some(f) => { let _ = motion_owns(v, placed=false).ground_drawn(view::Live::By(f)) }
     None => ()
   }
-  match liquid {
-    Some(look) => liquid_glass(v, look, solid_fill)
-    None => ()
+  match (liquid, solid_fill) {
+    (Some(look), Some(sf)) => liquid_glass(v, look, sf)
+    _ => ()
   }
   // (a wash of a tone over its ground, within its corners: the one place a gradient is drawn; over its whole height, or
   // a band at its top (`wash_extent`) drawn over its ground and under what it holds, within its top corners)
-  match tone {
-    Wash(t) => {
+  match (tone, solid_fill) {
+    (Wash(t), Some(sf)) => {
       let wash = fn() -> Option[paint::LinearGradient] {
         let th = desktop_tokens::theme(v)
-        let top = faded(desktop_tokens::surface_wash(th, solid_fill() | 0xFFL, t.fill(th)))
+        let raw_top = desktop_tokens::surface_wash(th, sf() | 0xFFL, t.fill(th))
+        let top = match shown {
+          Some(f) => desktop_tokens::with_alpha(raw_top, f())
+          None => raw_top
+        }
         Some(paint::linear_gradient(from=top, to=desktop_tokens::with_alpha(top, 0.0), angle=desktop_tokens::surface_wash_angle))
       }
       match wash_extent.height() {
@@ -752,7 +830,9 @@ fn surface_round(v : view::View, d : Double) -> Unit {
 ///| `v`'s corners as `radius` says for `kind`.
 fn surface_corners(v : view::View, kind : SurfaceKind, radius : SurfaceRadius) -> Unit {
   match (radius, kind) {
-    (Auto, Canvas) | (Keep, _) => ()
+    (Auto, Canvas) | (Auto, Sidebar) | (Keep, _) => ()
+    (R(r), _) if r <= 0.0 => { let _ = v.radius(view::Live::Is(0.0)) }
+    (Step(desktop_tokens::Radius::None), _) => { let _ = v.radius(view::Live::Is(0.0)) }
     (Auto, _) => surface_corners(v, kind, surface_radius_of(kind))
     // (as the suite's style and density say, followed: drawn again, nothing laid out)
     _ => { let _ = v.radius(view::Live::By(fn() { surface_corner_now(desktop_tokens::theme(v), kind, radius) })) }

@@ -246,6 +246,30 @@ test "tokens: the fills climb the ladder in every base and look, so no flat fill
   }
 }
 
+test "tokens: fill_apart holds exact 7 vs 8 channel levels in dark and handles Display P3 tagged colours" {
+  let dark = Theme::dark()
+  let light = Theme::light()
+  let base = 0x202020FFL
+  let diff7_r = 0x272020FFL
+  let diff8_r = 0x282020FFL
+  let diff7_g = 0x202720FFL
+  let diff8_g = 0x202820FFL
+  let diff7_b = 0x202027FFL
+  let diff8_b = 0x202028FFL
+  assert_true(!fill_apart(dark, base, diff7_r))
+  assert_true(fill_apart(dark, base, diff8_r))
+  assert_true(!fill_apart(dark, base, diff7_g))
+  assert_true(fill_apart(dark, base, diff8_g))
+  assert_true(!fill_apart(dark, base, diff7_b))
+  assert_true(fill_apart(dark, base, diff8_b))
+  assert_true(fill_apart(light, base, diff7_r))
+  assert_true(!fill_apart(light, base, base))
+  let p3_a = from_oklch(0.32, 0.08, 250.0)
+  let p3_b = from_oklch(0.42, 0.08, 250.0)
+  assert_true(!fill_apart(dark, p3_a, p3_a))
+  assert_true(fill_apart(dark, p3_a, p3_b))
+}
+
 test "tokens: every accent's words read on it, in both looks" {
   for a in accent_colors {
     for dark in [false, true] {

@@ -51,16 +51,17 @@ fn separator_rule(v : view::View) -> Int64 {
 ///| The colour of a `tone` separator where `v` stands (tracked).
 pub fn separator_ink(v : view::View, tone : SeparatorTone) -> Int64 {
   let th = desktop_tokens::theme(v)
+  let place = surface_place_ctx.get(v)
   match tone {
     Rule | RuleHair =>
-    match surface_on(v) {
+    match place.on.unwrap_or(SurfaceKind::Canvas) {
       // (a card whose own fill is the rule's colour in a look: the press over the card, as a menu's and a dialog's are)
       Menu => desktop_tokens::over(surface_fill(th, SurfaceKind::Menu), th.press)
       Dialog => desktop_tokens::over(surface_fill(th, SurfaceKind::Dialog), th.press)
       _ => separator_rule(v)
     }
-    Cut => surface_fill(th, surface_under(v))
-    Hair => desktop_tokens::lerp_color(surface_fill(th, surface_on(v)), th.ink, desktop_tokens::separator_hair_share)
+    Cut => surface_fill(th, place.under.unwrap_or(SurfaceKind::Sheet))
+    Hair => desktop_tokens::lerp_color(surface_fill(th, place.on.unwrap_or(SurfaceKind::Canvas)), th.ink, desktop_tokens::separator_hair_share)
   }
 }
 

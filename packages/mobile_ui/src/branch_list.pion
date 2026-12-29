@@ -171,7 +171,7 @@ fn branch_list_side(v : view::View, holder : view::View, lane : Option[(Double) 
   match (row_side_ctx.untracked(v), lane) {
     (Some(x), _) => x
     (None, Some(line)) => lane_pad(holder, line)
-    (None, None) => if surface_on_ctx.untracked(v) == Some(SurfaceKind::Well) { mobile_tokens::row_well_pad } else { edge_x(v, mobile_tokens::page_x) }
+    (None, None) => if surface_in_well(v) { mobile_tokens::row_well_pad } else { edge_x(v, mobile_tokens::page_x) }
   }
 }
 

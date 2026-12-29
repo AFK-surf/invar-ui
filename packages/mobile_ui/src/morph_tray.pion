@@ -598,7 +598,7 @@ pub fn TrayPane(
   parent.box(fn(col : view::View) -> Unit {
     let pad = mobile_tokens::dialog_pad
     let gap = if rule { mobile_tokens::float_head_rule_gap } else { mobile_tokens::sp_12 }
-    if on_card && !whole && surface_on_ctx.untracked(col) != Some(SurfaceKind::Dialog) {
+    if on_card && !whole && surface_on_now(col) != Some(SurfaceKind::Dialog) {
       // (laid on the card's own fill, and told so: what it holds (wells, rules) takes the card's colours and lines up
       // with its sides; the same colour as the card under it, so nothing of it shows as it fades; told already, as in a
       // tray, it lies on the card as it is, and lays no second one over its rim)
