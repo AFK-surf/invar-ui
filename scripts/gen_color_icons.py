@@ -16,15 +16,16 @@ from color_icons.paints import PAINTS
 import gen_invar_icons as mono
 
 GROUPS = talk, papers, hours, make, money, devices, foldable, tools, travel, nature, signs, logos
+OWN = "foldable-phone-", "music-album"
 OUT = HERE.parent/"packages/invar_icons_color/src/data.pion"
 
 
 def drawings():
-    """The layers of every icon, by its name: that of its outline. The ways a folding phone is held and a mark in colour have none each."""
+    """The layers of every icon, by its name: that of its outline. What `OWN` begins or a company's mark is has none."""
     outlines, art = set(mono.names()), {}
 
     def add(name, *layers):
-        if (name not in outlines and not (name.startswith("foldable-phone-") or "-logo" in name)) or name in art:
+        if (name not in outlines and not (name.startswith(OWN) or "-logo" in name)) or name in art:
             raise ValueError(f"{name}: " + ("drawn twice" if name in art else "no icon of the outline set"))
         art[name] = layers
     for group in GROUPS:

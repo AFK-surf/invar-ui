@@ -1,7 +1,24 @@
 """What things are made with."""
+from math import cos, hypot, pi, sin
+
 from icon_cut import box, disc, grow, poly, round_, turn
 
-from .kit import HAIR, Layer, Rim, cast, common, crown, cut, fine, glow, join, lit, master, plate, seam, thing
+from .kit import HAIR, Layer, Rim, cast, common, crown, cut, fine, glow, join, lit, master, oval, plate, seam, sized, thing
+
+
+def note(x=8, y=8.05, k=1, n=4):
+    """Two notes under one beam, in the middle of (x, y) and `k` times 13.5 high: the beam with its stems, and the two heads. The outside of a stem
+    runs into the round of its head."""
+    a, b, stem, deep, apart, rise, top, foot = 2.55, 2.15, 1.95, 3, 7.3, 1.5, 1.2, 14.9
+    c, s = cos(24*pi/180), sin(24*pi/180)
+    out, tall = hypot(a*c, b*s), hypot(a*s, b*c)
+    left = 8-apart/2, foot-tall
+    right = left[0]+apart, left[1]-rise
+    p, q, up = left[0]+out-.002, right[0]+out-.002, (a*a-b*b)*s*c/out
+    edge = lambda x: top+(q-x)*rise/apart
+    beam = poly([(p-stem, edge(p-stem)), (q, top), (q, right[1]-up), (q-stem, right[1]-up), (q-stem, edge(q-stem)+deep), (p, edge(p)+deep), (p, left[1]-up), (p-stem, left[1]-up)],
+                [.65, .65, 0, 0, .25, .25, 0, 0])
+    return [sized(part, k, ((left[0]-out+q)/2, (top+foot)/2), (x, y)) for part in (beam, *(turn(oval(*h, a, b, n), -24, h) for h in (left, right)))]
 
 
 def draw(add):
@@ -22,9 +39,17 @@ def draw(add):
         *cast(lens(4), hull), *plate(lens(4), "chrome"), Layer(lens(3.25), "slot"), Layer(lens(2.7), "lens"), *fine(Layer(cut(lens(2.7), lens(2.7-HAIR)), "gleam")),
         Layer(lens(1.35), "pupil"), Layer(disc(6.95, 7.6, .5), "spark"), *fine(Layer(disc(9.15, 9.95, .25), "glint")))
 
-    heads = [round_((3.4, 12.7, 2.1), (4.5, 12.1, 2.1)), round_((11.3, 10.9, 2.1), (12.4, 10.3, 2.1))]
-    frame = poly([(4.9, 3.5), (14.5, 1.1), (14.5, 10.4), (12.8, 10.4), (12.8, 5.43), (6.6, 6.98), (6.6, 12.2), (4.9, 12.2)], [1, 1, 0, 0, .3, .3, 0, 0])
-    add("music", *thing(frame, "pink"), *[l for h in heads for l in (*plate(h, "pink"), crown(h))])
+    # (a note weighs more on its right: it stands a little to the left of the middle, by itself and on the sleeve)
+    beam, *heads = note(7.7)
+    add("music", *thing(beam, "pink"), *[l for h in heads for l in (*cast(h, beam, "pink", .1, (.02, .05, .08)), *plate(h, "pink"), crown(h))])
+
+    # A record half out of its sleeve, and the same note on it.
+    record, sleeve, label = disc(9.95, 8, 5.05), box(1, 2.5, 11.4, 13.5, .9), disc(9.95, 8, 2.35)
+    sheen = lambda a, b: cut(common(record, poly([(9.95, 8), (9.95+20*cos(a), 8+20*sin(a)), (9.95+20*cos(b), 8+20*sin(b))], 0)), label)
+    # (its shadow of fewer circles: where the short ones of a head meet a stem they do not grow)
+    sign, under = (join(*note(5.8, 7.97, .58, n)) for n in (4, 2))
+    add("music-album", *thing(record, "graphite"), *fine(*[Layer(sheen(-1.12+i*.05, -.42-i*.05), "glow_white") for i in range(4)], *plate(label, "yellow")),
+        *cast(sleeve, record, "graphite"), *thing(sleeve, "pink"), *cast(under, sleeve, "pink", .13, (.02, .05, .08, .11)), Layer(sign, "white"))
 
     board = cut(master("palette"), disc(6.9, 11.8, 1.3))
     blobs = [(4.1, 8.2, "red"), (5.9, 4.7, "yellow"), (9.7, 4.1, "green"), (12.1, 7, "blue")]
