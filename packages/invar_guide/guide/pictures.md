@@ -48,6 +48,20 @@ pub fn on_picture(p : view::View, words : (view::View) -> Unit) -> Unit {
 
 The library's words are white with `ink=.OnMedia`.
 
+**The logo of a company** is an icon like any other in one colour (`invar_icons::google_logo()`), and in its owner's colours a picture. `invar_logos` stands in
+`pion.toml` as `invar_icons` does, `ui_svg` as `view`:
+
+```pion
+import "invar_logos"
+import "ui_svg"
+import "view"
+
+///| `dark`: whether the ground is. A logo that is black, as Apple's, is white there.
+pub fn apple_mark(v : view::View, dark : () -> Bool) -> Unit {
+  let _ = ui_svg::Svg(v, xml_by=fn() { invar_logos::apple_logo().svg(dark=dark()) }, size=20.0)
+}
+```
+
 **From an address**: `picture(v, fn() { "https://example.com/harbour.jpg" }, …)`. `ui::image_state(name)` is 0 till it is there, then 1; -1 where none comes. In a
 browser another server's picture comes only if that server lets your page read it (`Access-Control-Allow-Origin`).
 

@@ -18,7 +18,7 @@ const asked = new Set();
 for (const name of ["index.html", ...own.filter((name) => /^(app|rest)\./.test(name))]) {
   const text = read(name).toString();
   for (const [file] of text.matchAll(/(?<![\w./-])[\w-]+\.[0-9a-f]{12}\.\w+/g)) asked.add(file);
-  assert.doesNotMatch(text, /["'(](app|set|acts|gsap|turns|rest|mono|zh-CN|zh-TW|ja|ko|es|fr|de)\.(js|css|woff2)\b/, `${name} asks for a file by a name that every version has`);
+  assert.doesNotMatch(text, /["'(](app|set|acts|logos|gsap|turns|rest|mono|zh-CN|zh-TW|ja|ko|es|fr|de)\.(js|css|woff2)\b/, `${name} asks for a file by a name that every version has`);
 }
 assert.deepEqual([...asked].sort(), own.sort());
 console.log("Site", own.length, "files, each asked for by what is in it");

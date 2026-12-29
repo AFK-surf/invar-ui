@@ -3,6 +3,8 @@
 import "desktop_tokens"
 import "desktop_icon_pack"
 import "invar_icons"
+import "invar_logos"
+import "ui_svg"
 import "desktop_ui"
 import "film"
 import "paint"
@@ -276,6 +278,48 @@ fn shots_icons_overview(dir : String) -> Int {
   0
 }
 
+///| Every logo in its own colours, large and at 16 px, with its number and name: `logos-light.png`, `logos-dark.png` and the pages after.
+///| `INVAR_CHAPTER` picks names and their order.
+fn shots_icons_logos(dir : String) -> Int {
+  let mut logos=invar_logos::invar_logos()
+  let chapter=hostapi::process_env("INVAR_CHAPTER")
+  if chapter!="" {
+    let all=logos
+    logos=[]
+    for n in chapter.split(" ") {for logo in all {if logo.name==n.to_string() {logos.push(logo)}}}
+  }
+  let (across,down)=(12,8)
+  for dark in [false,true] {
+    for page in 0..<((logos.length()+across*down-1)/(across*down)) {
+      let rest=logos.length()-page*across*down
+      let rows=if rest>=across*down {down}else{(rest+across-1)/across}
+      if !film::picture(fn(p){
+        let _=p.fill().ground(view::Live::Is(if dark {0x111214FFL}else{0xFFFFFFFFL})).padding(view::Live::Is((16.0,16.0,16.0,16.0)))
+        for i in 0..<rows {
+          let _=p.box(fn(r){
+            let _=r.as_row().fixed(across.to_double()*124.0,98.0)
+            for j in 0..<across {
+              let k=(page*down+i)*across+j
+              if k>=logos.length(){break}
+              let logo=logos[k]
+              let _=r.box(fn(c){
+                let _=c.as_col().fixed(124.0,98.0)
+                let _=c.box(fn(both){
+                  let _=both.as_row().gap(view::Live::Is(8.0)).align_items(.Middle)
+                  let _=ui_svg::Svg(both,xml=logo.svg(dark~),size=60.0)
+                  let _=ui_svg::Svg(both,xml=logo.svg(dark~),size=16.0)
+                })
+                let _=c.box(fn(w){let _=w.words(view::Live::Is("\{k+1} \{logo.name.slice(0,logo.name.length()-5).to_string()}"),look=view::WordsLook::of(11.0),ink=if dark {0xA0A0A0FFL}else{0x666666FFL},one_line=true)})
+              })
+            }
+          })
+        }
+      },path="\{dir}/logos-\{if dark {"dark"}else{"light"}}\{if page==0 {""}else{"-\{page+1}"}}.png",w=32.0+across.to_double()*124.0,h=32.0+98.0*rows.to_double(),scale=2.0,dark~,platform=0){return 1}
+    }
+  }
+  0
+}
+
 ///| How many icons stand in one row of the grid, as `scripts/check_icon_motion.py` counts them. A picture is no taller than
 ///| 16,384 pixels, so the grid holds 4,096 icons.
 let shots_icons_columns : Int = 32
@@ -354,6 +398,7 @@ fn shots_icons_bench(dir : String) -> Int {
     return 0
   }
   if hostapi::process_env("INVAR_AUDIT")=="overview" {return shots_icons_overview(dir)}
+  if hostapi::process_env("INVAR_AUDIT")=="logos" {return shots_icons_logos(dir)}
   if hostapi::process_env("INVAR_AUDIT")=="frames" {return shots_icons_frames(dir)}
   if hostapi::process_env("INVAR_AUDIT")=="motions" {
     for name in invar_icons::invar_names() {

@@ -1,5 +1,5 @@
 // The set, one group at a time, or what is searched for in all of it; at its foot what is chosen, its look, and its SVG.
-import { code, meanings, opens, said } from "../views.js";
+import { code, isLogo, meanings, opens, said } from "../views.js";
 
 /** As many as are drawn at a time: more than the largest group. */
 const LOT = 200;
@@ -36,10 +36,18 @@ export function start(page, el) {
   let list = []; // the icons of it, by their place in the set
   let drawn = 0; // how many of them are there yet
   let look = "";
-  const cell = (i) => `<button type="button" role="option" data-n="${icons[i][0]}" aria-label="${icons[i][0]}" aria-selected="${icons[i][0] === page.of.name}" tabindex="-1">${see.draw(icons[i][0], 24, page.of.look)}</button>`;
+  // (the chosen one stands on black)
+  const pic = (name) => (page.logo(name) ? see.mark(page.logo(name), 24, name === page.of.name) : see.draw(name, 24, page.of.look));
+  const cell = (i) => `<button type="button" role="option" data-n="${icons[i][0]}" aria-label="${icons[i][0]}" aria-selected="${icons[i][0] === page.of.name}" tabindex="-1">${pic(icons[i][0])}</button>`;
   function more() {
     if (drawn >= list.length) return;
-    cells.insertAdjacentHTML("beforeend", list.slice(drawn, (drawn += LOT)).map(cell).join(""));
+    const lot = list.slice(drawn, (drawn += LOT));
+    cells.insertAdjacentHTML("beforeend", lot.map(cell).join(""));
+    if (!page.marks && lot.some((i) => isLogo(icons[i][0]))) page.logos().then(() => paint(isLogo), () => {});
+  }
+  /** Draws those anew that `which` names. */
+  function paint(which) {
+    for (const b of cells.children) if (which(b.dataset.n)) (b.innerHTML = pic(b.dataset.n)), (b.until = 0);
   }
   const taken = () => cells.querySelector("[aria-selected=true]");
   function show(of) {
@@ -123,7 +131,7 @@ export function start(page, el) {
   /* One of them: named at the foot and moving as it is pointed at, chosen by a press */
   const of = (e) => e.target.closest("[data-n]");
   const tell = (b) => (name.textContent = b?.dataset.n ?? page.of.name);
-  const stir = (b) => page.calm.matches || page.play(b, b.dataset.n, 24, page.of.look);
+  const stir = (b) => page.calm.matches || page.logo(b.dataset.n) || page.play(b, b.dataset.n, 24, page.of.look);
   cells.addEventListener("pointerover", (e) => {
     const b = of(e);
     if (e.pointerType === "touch" || !b || b.contains(e.relatedTarget)) return;
@@ -158,11 +166,13 @@ export function start(page, el) {
   search();
   reach(side.children[group], "instant");
   page.onLang(() => (learn(), title()));
+  let { name: chosen, tint } = page.of;
   page.wear(el, () => {
-    if (look !== code(page.of.look)) {
-      look = code(page.of.look);
-      for (const b of cells.children) (b.innerHTML = see.draw(b.dataset.n, 24, page.of.look)), (b.until = 0);
-    }
+    const [was, now] = [chosen, page.of.name];
+    if (look !== code(page.of.look)) paint(() => true);
+    else if (tint !== page.of.tint) paint(isLogo);
+    else paint((name) => isLogo(name) && (name === was || name === now));
+    [look, tint, chosen] = [code(page.of.look), page.of.tint, now];
     for (const b of cells.children) b.ariaSelected = b.dataset.n === page.of.name;
     tell();
   });

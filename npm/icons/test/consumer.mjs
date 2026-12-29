@@ -61,11 +61,12 @@ try {
   console.log(pack.size, pack.unpackedSize, pack.entryCount);
   const { iconNames } = await import("../dist/generated/catalog.js");
   const files = new Set(pack.files.map((f) => f.path));
-  for (const folder of ["icons", "vue", "generated/data"])
+  const logoNames = iconNames.filter((name) => name.endsWith("-logo"));
+  for (const [folder, of] of [["icons", iconNames], ["vue", iconNames], ["generated/data", iconNames], ["logos", logoNames], ["generated/logo-data", logoNames]])
     for (const ext of ["js", "d.ts"]) {
       assert.equal(
         [...files].filter((f) => f.startsWith("dist/" + folder + "/") && f.endsWith("." + ext)).length,
-        iconNames.length,
+        of.length,
       );
     }
   writeFileSync(join(cwd, "package.json"), '{"private":true,"type":"module"}');
@@ -81,6 +82,10 @@ try {
  renderIconSvg(icon,{size:16})
  import {renderIconSprite,type IconSpriteOptions} from '@invar-ui/icons/svg'
  import {defineInvarIcon,renderIconElement} from '@invar-ui/icons/web-component'
+ import {renderLogoSvg,type LogoData} from '@invar-ui/icons/logo'
+ import {logo} from '@invar-ui/icons/logo-data/google-logo'
+ const google:LogoData=logo
+ renderLogoSvg(google,{size:20,dark:true,title:"Google",prefix:"a-"})
  const spriteOptions:IconSpriteOptions={prefix:"ui-"}
  renderIconSprite([icon],spriteOptions)
  renderIconElement(document,icon,{title:"Next"})
@@ -99,7 +104,7 @@ try {
     "node",
     "--input-type=module",
     "-e",
-    `
+    String.raw`
  import assert from 'node:assert/strict'
  import {renderIconSvg,invarPen,renderIconData,resolveVariant} from '@invar-ui/icons/svg'
  import {icon} from '@invar-ui/icons/data/arrow-right'
@@ -115,6 +120,20 @@ try {
  assert.match(renderIconSvg(icon),/stroke-width="1.84"/)
  assert.ok(renderIconSvg(icon,{color:'"<'}).includes('&quot;&lt;'))
  assert.throws(()=>import.meta.resolve('react'))
+ const {renderLogoSvg}=await import('@invar-ui/icons/logo')
+ const logoOf=async(name)=>(await import('@invar-ui/icons/logo-data/'+name)).logo
+ const [apple,music]=[await logoOf('apple-logo'),await logoOf('apple-music-logo')]
+ assert.match(renderLogoSvg(apple),/^<svg xmlns="[^"]+" width="24" height="24" viewBox="[^"]+" fill="currentColor" color="#000">/)
+ assert.match(renderLogoSvg(apple,{dark:true,size:NaN}),/height="24".* color="#fff">/)
+ const [all,ids]=[renderLogoSvg(music,{title:'A & B',prefix:'"x-',dark:true}),/(?: id="|url\(#)([^")]+)/g]
+ assert.ok(all.includes('<title>A &amp; B</title>'))
+ assert.ok([...all.matchAll(ids)].every(([,id])=>id.startsWith('&quot;x-apple-music-')),all)
+ assert.equal(renderLogoSvg(music,{dark:true}),renderLogoSvg(music))
+ for(const name of iconNames.filter(n=>n.endsWith('-logo'))){
+  const svg=renderLogoSvg(await logoOf(name))
+  const [own,asked]=[/ id="([^"]+)"/g,/url\(#([^)]+)\)| href="#([^"]+)"/g].map(re=>new Set([...svg.matchAll(re)].map(m=>m[1]??m[2])))
+  assert.deepEqual([...own].sort(),[...asked].sort(),name)
+ }
  `,
   );
   const ssr = String.raw`
@@ -139,6 +158,17 @@ try {
   assert.match(symbol,/^[A-Z][A-Za-z0-9]*$/)
   assert.equal(icons[symbol].iconName,name)
  }
+ const logos=await import('@invar-ui/icons/logos')
+ const {GithubLogo,logo}=await import('@invar-ui/icons/logos/github-logo')
+ assert.equal(GithubLogo,logos.GithubLogo)
+ assert.deepEqual(Object.values(logos).map(c=>c.logoName).sort(),iconNames.filter(n=>n.endsWith('-logo')).sort())
+ assert.ok(render(h(GithubLogo,{size:20})).includes(logo.body))
+ assert.match(render(h(GithubLogo)),/width="24".*aria-hidden="true"/)
+ assert.match(render(h(logos.AppleLogo,{dark:true,title:'A & B',className:'mark'})),/color="#fff" role="img" class="mark"><title>A &amp; B<.title><path/)
+ const twice=render(h('p',null,h(logos.InstagramLogo),h(logos.InstagramLogo)))
+ const ids=[...twice.matchAll(/ id="([^"]+)"/g)].map(m=>m[1])
+ assert.ok(ids.length>2&&new Set(ids).size===ids.length,'the ids of one logo shown twice')
+ assert.ok([...twice.matchAll(/url\(#([^)]+)\)/g)].every(m=>ids.includes(m[1])))
  assert.match(render(h(ArrowRight,{ref:createRef()})),/aria-hidden="true"/)
  assert.doesNotMatch(render(h(icons.Bell,{'aria-label':'Alarm'})),/aria-hidden/)
  for(const manner of ['plain','playful','athletic','technical','soft','editorial']){
@@ -154,6 +184,10 @@ try {
       const p:IconProps={corner:'r0-sharp',stroke:'1.5',fill:'toned',stance:'leaning'}
       const view=<ArrowRight {...p} title={Direct.iconName} ref={createRef<SVGSVGElement>()}/>
       const bell=<Bell/>
+      import {GoogleLogo,type LogoProps} from '@invar-ui/icons/logos'
+      import {AppleLogo,logo as apple} from '@invar-ui/icons/logos/apple-logo'
+      const l:LogoProps={size:20,dark:true,className:'mark'}
+      const marks=<p><GoogleLogo {...l} title={apple.name} ref={createRef<SVGSVGElement>()}/><AppleLogo aria-label="Apple"/></p>
     `;
   fixture("csstype");
   for (const major of [18, 19]) {
@@ -277,6 +311,7 @@ try {
   await check("React + Vue", pure + react + vue);
   for (const [label, folder, contents] of [
     ["react", "icons", 'export {ArrowRight,Bell,Search} from "@invar-ui/icons"'],
+    ["react", "logos", 'export {AppleLogo,GoogleLogo,XLogo} from "@invar-ui/icons/logos"'],
     ["vue", "vue", 'export {ArrowRight,Bell,Search} from "@invar-ui/icons/vue"'],
     [
       "web-component",
@@ -302,15 +337,14 @@ try {
     const bytes = result.outputFiles[0].contents;
     console.log(label, "minified", bytes.length, "gzip", gzipSync(bytes).length);
     const inputs = Object.values(result.metafile.outputs)[0].inputs;
-    for (const dir of ["icons", "vue", "generated/data"]) {
+    for (const dir of ["icons", "vue", "generated/data", "logos", "generated/logo-data"]) {
       const kept = Object.entries(inputs)
         .filter(([path, info]) => info.bytesInOutput && path.includes("/dist/" + dir + "/"))
         .map(([path]) => path.split("/").pop())
         .sort();
-      assert.deepEqual(
-        kept,
-        dir === folder || dir === "generated/data" ? ["arrow-right.js", "bell.js", "search.js"] : [],
-      );
+      const logos = folder === "logos";
+      const three = logos ? ["apple-logo.js", "google-logo.js", "x-logo.js"] : ["arrow-right.js", "bell.js", "search.js"];
+      assert.deepEqual(kept, dir === folder || dir === (logos ? "generated/logo-data" : "generated/data") ? three : []);
     }
     assert.doesNotMatch(Buffer.from(bytes).toString(), /["'](anchor|rocket)["']|useContext|use client/);
   }

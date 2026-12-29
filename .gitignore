@@ -17,6 +17,7 @@ mobile_films-*
 /npm/icons/dist/
 /npm/icons/src/generated/
 /npm/icons/src/icons/
+/npm/icons/src/logos/
 /npm/icons/src/vue/
 /npm/icons/*.tgz
 /npm/icons/site/dist/

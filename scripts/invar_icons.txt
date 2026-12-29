@@ -1541,9 +1541,6 @@ laptop-cast           remote mirror screen share wireless
 laptop-down           download transfer update computer notebook
 laptop-clean          wipe screen dust
 laptop-x              close failed error disconnected computer
-apple-logo            mac macos ios os system platform
-windows-logo          microsoft pc os system platform
-linux-logo            tux penguin ubuntu os system platform
 smartphone            phone mobile cell device iphone
 smartphone-check      verified mobile phone ready done
 smartphone-alert      warning mobile phone error problem
@@ -3534,9 +3531,507 @@ polo-shirt            collar casual knit short sleeve
 long-sleeve-shirt     casual tee cotton crew garment
 shirt-sparkle         clean fresh laundry shiny garment
 
-
-
-
-
-
-
+[Logos] google-logo
+google-logo           search company account login
+apple-logo            mac macos ios os system platform
+microsoft-logo        company brand office
+windows-logo          microsoft pc os system platform
+linux-logo            tux penguin ubuntu os system platform
+amazon-logo           shop store retail company
+meta-logo             company brand social
+nvidia-logo           gpu chip graphics company
+adobe-logo            creative design company
+oracle-logo           database cloud company
+salesforce-logo       crm sales cloud company
+hp-logo               printer computer hardware
+qualcomm-logo         chip snapdragon mobile
+tesla-logo            car electric vehicle
+alibaba-logo          shop cloud company china
+baidu-logo            search paw company china
+bytedance-logo        douyin company china
+huawei-logo           phone hardware company china
+xiaomi-logo           mi phone hardware china
+youtube-logo          video play stream channel
+gmail-logo            google mail email inbox
+google-drive-logo     files cloud storage
+google-docs-logo      document text writing
+google-sheets-logo    spreadsheet table office cells
+google-slides-logo    presentation deck office slideshow
+google-calendar-logo  date schedule event
+google-meet-logo      video call conference
+google-photos-logo    pictures gallery images
+google-maps-logo      location place route
+google-play-logo      store apps android
+google-cloud-logo     gcp hosting platform
+android-logo          google robot phone os
+app-store-logo        apple download ios
+apple-music-logo      songs streaming player itunes
+apple-podcasts-logo   audio show episode
+microsoft-word-logo   document text office
+microsoft-excel-logo  spreadsheet table office
+microsoft-powerpoint-logo  slides deck office
+microsoft-outlook-logo  mail calendar office
+microsoft-teams-logo  chat meeting call
+onedrive-logo         microsoft cloud files storage
+azure-logo            microsoft cloud hosting
+aws-logo              amazon cloud hosting services
+facebook-logo         social meta network
+instagram-logo        social meta photos camera
+messenger-logo        facebook chat message
+whatsapp-logo         chat phone message meta
+threads-logo          social meta posts
+x-logo                twitter social posts tweet
+tiktok-logo           douyin video social music
+snapchat-logo         ghost social camera chat
+linkedin-logo         jobs work network social
+pinterest-logo        pins social ideas
+reddit-logo           forum social snoo community
+discord-logo          chat voice community game
+telegram-logo         chat message channel
+signal-logo           private chat message
+line-logo             chat message japan
+kakaotalk-logo        chat message korea
+mastodon-logo         social fediverse posts
+bluesky-logo          social butterfly posts
+quora-logo            questions answers forum
+tumblr-logo           blog social posts
+vk-logo               social network russia
+wechat-logo           weixin chat message china
+qq-logo               tencent penguin chat china
+weibo-logo            social posts china
+zhihu-logo            questions answers china
+douban-logo           film book reviews china
+bilibili-logo         video anime stream china
+spotify-logo          music streaming songs
+netflix-logo          film series streaming tv
+twitch-logo           live stream game video
+soundcloud-logo       music audio tracks
+netease-music-logo    songs streaming china
+shazam-logo           song music recognize
+vimeo-logo            video film player
+patreon-logo          creator support membership
+substack-logo         newsletter blog writer
+chrome-logo           google browser web
+safari-logo           apple browser web compass
+firefox-logo          mozilla browser web
+edge-logo             microsoft browser web
+brave-logo            browser web lion private
+opera-logo            browser web internet
+arc-logo              browser web internet
+openai-logo           chatgpt gpt ai model
+anthropic-logo        ai model company
+claude-logo           anthropic ai assistant model
+gemini-logo           google ai assistant model
+copilot-logo          microsoft ai assistant
+github-copilot-logo   ai code assistant
+perplexity-logo       ai search answers
+grok-logo             xai ai assistant model
+mistral-logo          ai model france
+deepseek-logo         ai model whale china
+qwen-logo             tongyi alibaba ai model
+kimi-logo             moonshot ai model assistant
+ollama-logo           ai local model llama
+runway-logo           ai video generation
+cursor-logo           ai code editor ide
+replit-logo           code ide online ai
+github-logo           git code repository
+gitlab-logo           git code repository ci
+bitbucket-logo        git atlassian repository
+vscode-logo           visual studio code editor
+jetbrains-logo        ide code editor intellij
+docker-logo           container whale deploy
+npm-logo              node package javascript
+postman-logo          api request testing
+stack-overflow-logo   questions code answers
+vercel-logo           deploy hosting nextjs
+netlify-logo          deploy hosting web
+cloudflare-logo       cdn dns network
+digitalocean-logo     cloud hosting server
+firebase-logo         google backend database
+supabase-logo         database backend postgres
+snowflake-logo        data warehouse cloud
+databricks-logo       data lake analytics
+sentry-logo           errors monitoring crash
+twilio-logo           sms phone api
+slack-logo            chat work channel team
+dingtalk-logo         alibaba chat work china
+wecom-logo            wechat tencent work chat
+tencent-meeting-logo  voov video call
+notion-logo           notes docs wiki workspace
+linear-logo           issues tasks tracker
+atlassian-logo        jira company software
+jira-logo             issues tasks tracker atlassian
+confluence-logo       wiki docs atlassian
+trello-logo           board cards kanban
+asana-logo            tasks projects work
+clickup-logo          tasks projects work
+miro-logo             whiteboard canvas team
+airtable-logo         database table base
+todoist-logo          tasks list todo
+evernote-logo         notes elephant memo
+obsidian-logo         notes markdown vault
+dropbox-logo          files cloud storage
+1password-logo        passwords vault security
+hubspot-logo          crm marketing sales
+zendesk-logo          support tickets help
+intercom-logo         support chat help
+mailchimp-logo        email newsletter marketing
+figma-logo            design interface prototype
+sketch-logo           design diamond mac
+framer-logo           design website prototype
+webflow-logo          website builder design
+wordpress-logo        blog website cms
+behance-logo          portfolio design adobe
+dribbble-logo         portfolio design shots
+product-hunt-logo     launch startup vote
+y-combinator-logo     startup hacker news yc
+shopify-logo          shop store bag ecommerce
+stripe-logo           payment checkout card
+paypal-logo           payment checkout wallet
+mastercard-logo       payment credit card
+alipay-logo           payment wallet china
+wechat-pay-logo       payment wallet china
+klarna-logo           payment installments checkout
+square-logo           payment block pos
+cash-app-logo         payment dollar transfer
+wise-logo             transfer money bank
+revolut-logo          bank money card
+robinhood-logo        stocks trading invest
+etsy-logo             shop handmade crafts store
+airbnb-logo           travel home stay booking
+doordash-logo         food delivery order
+instacart-logo        grocery delivery carrot
+yelp-logo             reviews restaurants local
+tripadvisor-logo      travel reviews owl
+strava-logo           running cycling fitness
+nike-logo             shoes sport swoosh
+adidas-logo           shoes sport stripes
+mcdonalds-logo        food burger restaurant
+steam-logo            game valve pc store
+playstation-logo      game sony console ps5
+xbox-logo             game microsoft console
+nintendo-switch-logo  game console joycon
+epic-games-logo       fortnite store launcher
+unity-logo            game engine 3d
+unreal-engine-logo    game 3d epic
+roblox-logo           game blocks play
+ubisoft-logo          game studio swirl
+ea-logo               game electronic arts sports
+mercury-logo          bank banking startup account
+brex-logo             bank cards spend
+ramp-logo             bank cards spend
+chase-logo            bank jpmorgan card banking
+bank-of-america-logo  bofa card banking money
+citi-logo             bank citibank citigroup
+goldman-sachs-logo    bank investment finance
+hsbc-logo             bank banking card money
+barclays-logo         bank banking card uk
+santander-logo        bank banking card spain
+standard-chartered-logo bank banking card money
+deutsche-bank-logo    banking german finance
+commerzbank-logo      bank banking german
+postbank-logo         bank banking german
+bnp-paribas-logo      bank banking france
+credit-agricole-logo  bank banking france
+dbs-logo              bank banking singapore
+unionpay-logo         card payment china yinlian
+icici-bank-logo       banking india card
+hdfc-bank-logo        banking india card
+monzo-logo            bank banking card uk
+starling-bank-logo    banking card uk
+nubank-logo           bank banking card brazil
+n26-logo              bank banking card german
+plaid-logo            bank accounts connect finance
+coinbase-logo         crypto exchange bitcoin wallet
+binance-logo          crypto exchange bitcoin bnb
+kraken-logo           crypto exchange bitcoin
+okx-logo              crypto exchange bitcoin okex
+metamask-logo         crypto wallet fox
+phantom-logo          crypto wallet ghost
+afterpay-logo         pay later instalments clearpay
+rippling-logo         payroll hr people
+quickbooks-logo       accounting intuit invoices
+lemon-squeezy-logo    payments checkout store
+venmo-logo            pay payment money transfer
+zelle-logo            pay payment money transfer
+razorpay-logo         payments checkout india
+phonepe-logo          pay payment upi india
+mercado-pago-logo     pay payment wallet latin
+bitcoin-logo          crypto coin btc
+ethereum-logo         crypto coin eth
+solana-logo           crypto coin sol
+tether-logo           crypto coin usdt
+usdc-logo             crypto coin circle
+trading-view-logo     charts stocks market
+xai-logo              ai grok model chat
+cohere-logo           ai model llm
+elevenlabs-logo       ai voice speech
+groq-logo             ai inference fast chip
+replicate-logo        ai model hosting run
+stability-ai-logo     image diffusion model
+together-ai-logo      inference model hosting
+fireworks-ai-logo     inference model hosting
+langchain-logo        ai agent framework llm
+llamaindex-logo       ai rag framework llm
+pinecone-logo         ai vector database
+poe-logo              ai chat quora
+udio-logo             ai music song
+luma-logo             ai video dream machine
+pika-logo             ai video generate
+black-forest-labs-logo ai image flux
+minimax-logo          ai model hailuo llm
+zai-logo              ai model glm zhipu
+doubao-logo           ai chat bytedance
+hunyuan-logo          ai model tencent
+yuanbao-logo          ai chat tencent
+baichuan-logo         ai model llm china
+stepfun-logo          ai model llm china
+wenxin-logo           ai model ernie baidu
+spark-logo            ai model iflytek
+gemini-notebook-logo  ai notes notebooklm google
+v0-logo               ai code vercel
+bolt-logo             ai code builder app
+lovable-logo          ai code builder app
+devin-logo            ai code agent windsurf
+cline-logo            ai code agent
+manus-logo            ai agent assistant
+cerebras-logo         ai chip inference
+openrouter-logo       ai api router
+dify-logo             ai workflow agent app
+coze-logo             ai agent bot
+n8n-logo              workflow automation nodes
+comfyui-logo          ai image workflow
+sora-logo             ai video openai
+jina-logo             ai search embeddings
+deepl-logo            translate translator language
+grammarly-logo        writing spelling proofread
+krea-logo             ai image generate
+civitai-logo          ai image models
+heygen-logo           ai video avatar
+kling-logo            ai video kuaishou
+hailuo-logo           ai video minimax
+vidu-logo             ai video generate
+jimeng-logo           ai image video
+lmstudio-logo         lm studio ai local models
+vllm-logo             ai inference serving llm
+exa-logo              ai search api
+tavily-logo           ai search api agent
+firecrawl-logo        ai web scrape
+assembly-ai-logo      speech transcribe voice
+modal-logo            ai cloud compute
+liquid-logo           ai model llm
+trae-logo             ai code editor
+qoder-logo            ai code editor
+kiro-logo             ai code editor aws
+warp-logo             terminal shell console
+zed-logo              code editor ide
+augment-logo          ai code agent
+sourcegraph-logo      code search cody
+datadog-logo          monitoring logs metrics
+grafana-logo          monitoring dashboards metrics
+new-relic-logo        monitoring metrics observability
+pagerduty-logo        alerts on call
+posthog-logo          analytics product events
+mixpanel-logo         analytics product events
+auth0-logo            login identity sso
+okta-logo             login identity sso
+clerk-logo            login identity auth users
+mongodb-logo          database nosql documents
+redis-logo            database cache memory
+postgresql-logo       database sql postgres
+mysql-logo            database sql dolphin
+elastic-logo          search database elasticsearch
+kubernetes-logo       containers k8s cluster
+hashicorp-logo        infrastructure terraform vault
+terraform-logo        infrastructure hashicorp iac
+circleci-logo         ci builds pipeline
+heroku-logo           hosting deploy cloud
+render-logo           hosting deploy cloud
+railway-logo          hosting deploy cloud
+fly-io-logo           hosting deploy cloud
+neon-logo             database postgres serverless
+planetscale-logo      database mysql serverless
+prisma-logo           database orm schema
+convex-logo           database backend realtime
+upstash-logo          database redis serverless
+resend-logo           email mail api
+algolia-logo          search api index
+contentful-logo       cms content headless
+sanity-logo           cms content headless
+storybook-logo        components design ui
+raycast-logo          launcher shortcuts mac
+jupyter-logo          notebook python data
+cloudinary-logo       images cdn media
+launchdarkly-logo     feature flags release
+tailscale-logo        vpn network wireguard
+expo-logo             react native mobile app
+codepen-logo          code playground css
+stackblitz-logo       code playground ide
+gitee-logo            git code repository china
+bun-logo              javascript runtime js
+deno-logo             javascript runtime js
+nodejs-logo           javascript runtime js server
+react-logo            javascript framework js ui
+vue-logo              javascript framework js ui
+angular-logo          javascript framework js ui
+svelte-logo           javascript framework js ui
+nextjs-logo           react framework vercel
+nuxt-logo             vue framework javascript
+astro-logo            web framework javascript
+tailwind-css-logo     styles framework utility
+python-logo           language code programming
+rust-logo             language code programming
+typescript-logo       language javascript ts code
+swift-logo            language apple code ios
+kotlin-logo           language android code jetbrains
+flutter-logo          mobile framework google
+vite-logo             build tool bundler javascript
+nginx-logo            web server proxy
+clickhouse-logo       database analytics columns
+power-bi-logo         charts microsoft reports
+ubuntu-logo           linux os system
+debian-logo           linux os system
+red-hat-logo          linux os enterprise
+raspberry-pi-logo     computer board electronics
+arduino-logo          electronics board maker
+akamai-logo           cdn cloud network
+alibaba-cloud-logo    aliyun hosting server
+tencent-cloud-logo    hosting server china
+graphql-logo          api query schema
+godot-logo            game engine 3d
+blender-logo          3d modeling render
+make-logo             automation workflow integromat
+calendly-logo         meetings scheduling calendar
+loom-logo             video recording screen
+coda-logo             docs documents tables
+basecamp-logo         projects team tasks
+monday-logo           projects team tasks work
+typeform-logo         forms survey questions
+docusign-logo         signature contract sign
+canva-logo            design graphics templates
+attio-logo            crm sales customers
+superhuman-logo       email mail inbox
+pitch-logo            slides presentation deck
+google-chat-logo      messages team workspace
+google-forms-logo     survey questions workspace
+google-keep-logo      notes lists reminders
+google-tasks-logo     todo list checklist
+google-translate-logo language translator words
+google-analytics-logo statistics charts traffic
+google-ads-logo       advertising adwords campaign
+youtube-music-logo    songs streaming audio
+microsoft-onenote-logo notes office notebook
+microsoft-sharepoint-logo files office sites
+photoshop-logo        adobe images photo editing
+illustrator-logo      adobe vector drawing
+premiere-pro-logo     adobe video editing
+after-effects-logo    adobe motion video
+indesign-logo         adobe layout print
+lightroom-logo        adobe photos editing
+creative-cloud-logo   adobe apps design
+buffer-logo           social scheduling posts
+wetransfer-logo       file transfer send share
+bitwarden-logo        passwords vault manager
+dashlane-logo         passwords vault manager
+nordvpn-logo          vpn privacy security
+proton-logo           email vpn privacy
+proton-mail-logo      email privacy inbox
+fastmail-logo         email mail inbox
+feishu-logo           chat docs work lark
+yuque-logo            docs notes wiki china
+wps-logo              office documents kingsoft
+excalidraw-logo       whiteboard drawing sketch
+lottiefiles-logo      animation motion lottie
+penpot-logo           design figma prototype
+affinity-logo         design photo publisher
+capcut-logo           video editor jianying
+obs-logo              video recording streaming
+vlc-logo              video player media cone
+deliveroo-logo        food delivery takeaway
+just-eat-logo         food delivery takeaway
+swiggy-logo           food delivery india
+booking-logo          travel hotel stay
+expedia-logo          travel hotel flights
+skyscanner-logo       travel flights airline
+walmart-logo          shop store retail
+target-logo           shop store retail
+aliexpress-logo       shop store alibaba
+taobao-logo           shop store alibaba china
+shopee-logo           shop store marketplace
+rakuten-logo          shop store japan
+bigcommerce-logo      shop store checkout
+meituan-logo          food delivery china
+didi-logo             ride taxi car china
+kuaishou-logo         video short kwai china
+juejin-logo           developers blog articles china
+tencent-video-logo    films series streaming
+crunchyroll-logo      anime video streaming
+apple-tv-logo         films video streaming
+tidal-logo            songs music streaming
+deezer-logo           songs music streaming
+pandora-logo          songs radio music
+audible-logo          books audiobooks listen
+bandcamp-logo         songs music artists
+last-fm-logo          songs music scrobble
+letterboxd-logo       films movies reviews
+medium-logo           blog writing articles
+dianping-logo         food reviews restaurants china
+dev-to-logo           developers blog articles
+flickr-logo           photos pictures sharing
+unsplash-logo         photos pictures stock
+deviantart-logo       art drawing artists
+matrix-logo           chat element messages
+viber-logo            chat calls messages
+imessage-logo         chat messages apple
+feedly-logo           news rss reader
+starbucks-logo        coffee cafe drink
+burger-king-logo      food restaurant fast
+dominos-logo          food pizza delivery
+taco-bell-logo        food restaurant fast
+puma-logo             sport shoes clothes
+new-balance-logo      sport shoes clothes
+under-armour-logo     sport clothes shoes
+audi-logo             car auto vehicle
+bmw-logo              car auto vehicle
+mercedes-logo         car benz auto vehicle
+volkswagen-logo       car vw auto vehicle
+toyota-logo           car auto vehicle japan
+honda-logo            car auto vehicle japan
+hyundai-logo          car auto vehicle korea
+mazda-logo            car auto vehicle japan
+renault-logo          car auto vehicle france
+lexus-logo            car auto vehicle toyota
+chevrolet-logo        car chevy auto vehicle
+rivian-logo           car electric truck ev
+polestar-logo         car electric ev
+nio-logo              car electric ev china
+delta-logo            airline flight travel plane
+american-airlines-logo flight travel plane
+lufthansa-logo        airline flight travel plane
+shell-logo            petrol fuel gas station
+battle-net-logo       games blizzard launcher
+itch-io-logo          games indie store
+rockstar-games-logo   gta studio play
+riot-games-logo       league legends valorant
+valorant-logo         games riot shooter
+chess-com-logo        games board play
+lichess-logo          games chess board
+coursera-logo         courses learning education
+udemy-logo            courses learning education
+khan-academy-logo     courses learning school
+leetcode-logo         coding practice interview
+peloton-logo          fitness bike workout
+beats-logo            headphones sound music
+motorola-logo         phone mobile android
+oneplus-logo          phone mobile android
+tinder-logo           dating match love
+bumble-logo           dating match love
+ko-fi-logo            tips donate support
+buy-me-a-coffee-logo  tips donate support
+kickstarter-logo      funding crowdfunding projects
+eventbrite-logo       events tickets booking
+duckduckgo-logo       search browser privacy
+yandex-logo           search browser russia
+wikipedia-logo        encyclopedia articles knowledge
+internet-archive-logo library wayback web
+ups-logo              parcel delivery shipping

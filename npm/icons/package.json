@@ -5,7 +5,8 @@
   "type": "module",
   "sideEffects": false,
   "files": [
-    "dist"
+    "dist",
+    "NOTICE.md"
   ],
   "repository": {
     "type": "git",
@@ -49,6 +50,22 @@
     "./data/*": {
       "types": "./dist/generated/data/*.d.ts",
       "default": "./dist/generated/data/*.js"
+    },
+    "./logo": {
+      "types": "./dist/logo.d.ts",
+      "default": "./dist/logo.js"
+    },
+    "./logos": {
+      "types": "./dist/generated/logos.d.ts",
+      "default": "./dist/generated/logos.js"
+    },
+    "./logos/*": {
+      "types": "./dist/logos/*.d.ts",
+      "default": "./dist/logos/*.js"
+    },
+    "./logo-data/*": {
+      "types": "./dist/generated/logo-data/*.d.ts",
+      "default": "./dist/generated/logo-data/*.js"
     },
     "./package.json": "./package.json",
     "./vue": {

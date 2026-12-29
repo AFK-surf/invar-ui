@@ -1091,6 +1091,7 @@ def test_icon_list():
     late=lambda text: ' '.join(check_icon_ir.listed(now,icons(fruit+wear),icons(text)))
     assert '[Clothes]: 9 new icons stand here' in late(fruit+wear+new(9))
     assert 'stand here' not in late(fruit+wear+new(8)) and 'stand here' not in late(fruit+new(9)+wear)
+    assert 'stand here' not in late(fruit+wear+new(9).replace('\n','-logo\n'))
 
 
 def test_icon_craft():
@@ -1113,6 +1114,57 @@ def test_icon_craft():
     assert gen.interior_run(("G",0,0,[(6,8),(10,8)]),[plate])
     diamond=("B",0,8,[(8,1),(15,8),(8,15),(1,8)])
     assert not gen.interior_run(("G",0,0,[(5,5),(11,11)]),[diamond])
+
+
+def test_logos_in_colour():
+    from gen_invar_logos import faults
+    good=('<svg xmlns="http://www.w3.org/2000/svg" color="#000" data-dark="#fff" viewBox="0 0 16 16"><defs><linearGradient id="oak-a">'
+          '<stop stop-color="#fff"/></linearGradient></defs><path fill="currentColor" d="M1 1h9z"/><path fill="url(#oak-a)" d="M2 2h9z"/></svg>\n')
+    assert not list(faults("oak-logo",good))
+    for was,to in [(' viewBox="0 0 16 16"',' viewBox="0 0 16 12"'),(' viewBox',' onload="f()" viewBox'),("</defs>","</defs><script/>"),
+                   ("</defs>","</defs><path style=\"fill:red\"/>"),('id="oak-a"','id="a"'),("url(#oak-a)","url(#oak-b)"),
+                   ("url(#oak-a)","url(https://example.com/a.svg)"),(' color="#000" data-dark="#fff"',""),('"currentColor"','"#000"'),
+                   ("<path","words<path"),("<path",'<path color="#000"'),("</svg>\n","</svg>"),
+                   ("</defs>",'</defs><svg viewBox="0 0 1 1"/>'),('stop-color="#fff"','stop-color="color(display-p3 1 1 1)"')]:
+        assert list(faults("oak-logo",good.replace(was,to,1))),(was,to)
+
+
+def test_icon_logos():
+    from math import dist,pi
+    import gen_invar_icons as gen
+    import icon_quality as quality
+    import icon_trace as trace
+    # A circle said in many small curves is two circles, a side said in many pieces one line, and a corner stays one.
+    k=.5523*6
+    round_=f"M14 8C14 {8+k} {8+k} 14 8 14S2 {8+k} 2 8 {8-k} 2 8 2 14 {8-k} 14 8Z"
+    way=trace.fewer(trace.loops(round_)[0],.02)
+    assert len(way)<=4 and all(s[0]=="A" and dist(s[1],(8,8))<.02 and abs(s[2]-6)<.02 for s in way)
+    way=trace.fewer(trace.loops("M2 2L5 2.01 9 2 14 2V14H2Z")[0],.02)
+    assert [s[0] for s in way]==["L"]*4
+    # A mark is one plate at every pen, of the size and in the place of the others.
+    plate=lambda x0,x1,side=quality.HOLDS: dict(parts=[("P",0,side,[(x0,x0),(x1,x0),(x1,x1),(x0,x1)])],solid=[],given=True)
+    assert not list(quality.faults("probe",plate(1,15)))
+    for wrong in (plate(3,13),plate(1.5,15.5),plate(1,15,side=0)):
+        assert list(quality.faults("probe",wrong))
+    # What is written down of a mark is the same on every machine: the last digits of a number turn none of its steps.
+    from icon_shards import shard_zzzz_logos as logos
+    loops=logos.loops
+    def seen(off):
+        logos.loops=lambda d,scale=1,*at: loops(d,scale*(1+off),*at)
+        found={}
+        try:
+            logos.draw(lambda name,*_,**__: found.update({name:gen.icon_tones.mark({name:gen.drawing(name,*_,**__)})}))
+        finally:
+            logos.loops=loops
+        return found
+    plain=seen(0)
+    for off in (1e-13,-1e-12):
+        turned=[name for name,was in seen(off).items() if was!=plain[name]]
+        assert not turned, f"the last digit of a number decides how these are drawn: {turned}"
+    # A sign counts 88 sides. A drawing of more says the rest as curves.
+    many=[(i/40,0) for i in range(3*100+1)]
+    said=gen.straights("Cubic",many)
+    assert len(said)==100 and sum(said)==88
 
 
 def test_icon_cut():
@@ -1599,6 +1651,8 @@ def main():
         ("corners of drawn curves", test_icon_corners),
         ("icon list", test_icon_list),
         ("icon craft", test_icon_craft),
+        ("icon logos", test_icon_logos),
+        ("logos in colour", test_logos_in_colour),
         ("icon circle cut", test_icon_cut),
         ("icon plates and air", test_icon_plates),
         ("icon ends, hinges and seats", test_icon_ends),
