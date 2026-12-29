@@ -364,7 +364,7 @@ fn media_picker_render_item(
             Some(it) => it.state is MediaUploadState::MediaFailed(_)
             None => false
           }
-          ink_of(mobile_tokens::theme(cap), if is_failed { Ink::Danger } else { Ink::Secondary })
+          ink_on(cap, if is_failed { Ink::Danger } else { Ink::Secondary })
         },
         lines=Lines::One,
         tabular=true,

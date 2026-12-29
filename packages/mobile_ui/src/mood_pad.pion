@@ -208,7 +208,7 @@ pub fn MoodPad(
           .fills_across(view::Live::Is(true))
           .lines_up(view::Live::Is(Some(view::Along::Middle)))
           // (the mood word in the secondary ink, the sentence round it in the primary)
-          let word_ink = fn() { mobile_tokens::theme(line2).ink2 }
+          let word_ink = fn() { ink_on(line2, .Secondary) }
           match motion.word_row {
             Some(render_row) => render_row(line2, fn() { resolved() }, word_ink)
             None => mood_pad_word_row(line2, fn() { resolved() }, word_ink)

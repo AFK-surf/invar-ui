@@ -571,14 +571,22 @@ there is no density on a phone. A look changes a button's corners (`MobileButton
 no blur at rest. `LiquidGlass` is a material a subtree switches its floating chrome to
 (`mobile_tokens::provide_material(v, fn() { … })`, or a preset's `material`, which `provide_preset` provides). Which
 of the two is the look's choice (Layer B); the rules under the table are Layer A. Only chrome that floats over what scrolls under it turns to
-glass: the tab bar, a page's round buttons and their capsules, a sheet's head, a menu, a popover, and the knob a
-finger lifts. Content stays solid. Glass the system draws solid (less transparency asked for, a device slowed by
+glass, including the tab bar, a page's round buttons and their capsules, a sheet's head, a menu, a popover, a
+tray and the knob a finger lifts. A well or a pill on a glass card lets that same glass show through. Red words take the lightness they
+need on the glass, on each wash over it or on a tinted button's own ground. A coloured
+card or a row covering a neighbour keeps its own ground. Glass the system draws solid (less transparency asked for, a device slowed by
 heat) is drawn as `Solid`, so the two never mix on one screen.
 
 | Liquid glass | Value | Token |
 |---|---|---|
 | Regular glass's veil, light / dark | `#FDFCFD` 40% / `#121212` 52% | `liquid_veil_light/dark` |
-| A panel's and a words-holding card's veil | 50% / 65% | `liquid_veil_panel_*`, `liquid_veil_words_*` |
+| A panel's veil | 50% / 65% | `liquid_veil_panel_*` |
+| A card's veil under words | 80% / 77% | `liquid_veil_words_*` |
+| A well on glass | white 76% / black 50% | `liquid_well_on_glass` |
+| A pill on glass or in that well | black 5.5% / white 10% | `liquid_pill_on_glass` |
+| Secondary words on glass | black 72% / white 78% | `liquid_ink_secondary` |
+| Placeholders on glass | black 50% / white 63% | `liquid_ink_tertiary` |
+| Accent and danger on glass, including on tinted buttons | at least Lc 45 and Lc 60 respectively | `liquid_tone_ink` |
 | Band that bends along the outline | `min(side / 4, 20)` | `liquid_bezel_share`, `liquid_bezel_most` |
 | How far it bends | `min(side / 2, 60)` | `liquid_bend_share`, `liquid_bend_most` |
 | A control (sharp) becomes a panel (blurred) | from 64 to 160 across | `liquid_panel_from`, `liquid_panel_span` |

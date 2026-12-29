@@ -602,7 +602,7 @@ fn copy_check_glyph(
   weight~ : icons::IconWeight = icons::IconWeight::Medium,
   optical~ : Bool = false,
 ) -> view::View {
-  let ink_by = match ink_by { Some(f) => f; None => fn() { ink_of(mobile_tokens::theme(parent), ink) } }
+  let ink_by = match ink_by { Some(f) => f; None => fn() { ink_on(parent, ink) } }
   icon_morph_glyph(parent, (invar_icons::copy(), invar_icons::check()), icon_morph_swap, copied, size, ink_by, weight, optical)
 }
 

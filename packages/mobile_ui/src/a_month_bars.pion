@@ -303,12 +303,11 @@ fn month_bars_cell(
     // (the name's ink turned as the month is chosen or let go, with its bar's)
     let named = mobile_tokens::way_on(face, on, spec=mobile_tokens::m_choose_now(), tint_by=fn() {
       let th = mobile_tokens::theme(face)
-      mobile_tokens::turn_tint(th.canvas, ink_of(th, Ink::Secondary), ink_of(th, Ink::Primary))
+      mobile_tokens::turn_tint(th.canvas, ink_on(face, .Secondary), ink_on(face, .Primary))
     })
     let pressed = choice_pressed(face, on, by=cell)
     let ink = fn() {
-      let th = mobile_tokens::theme(face)
-      mobile_tokens::lerp_color(ink_of(th, Ink::Secondary), ink_of(th, Ink::Primary), named.shown(face).max(pressed.shown(face)))
+      mobile_tokens::lerp_color(ink_on(face, .Secondary), ink_on(face, .Primary), named.shown(face).max(pressed.shown(face)))
     }
     let _ = face.box(fn(n : view::View) -> Unit {
       // (no wider than its month's column, less the room between two names: a long one cut at its end, said whole)

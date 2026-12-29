@@ -544,7 +544,7 @@ fn question_card_write_row(
         label_by=placeholder,
         colors_by=fn() {
           let th = mobile_tokens::theme(w)
-          (th.ink, th.ink3, th.accent)
+          (th.ink, ink_on(w, Ink::Tertiary), th.accent)
         },
       )
       let _ = f.fills_across(view::Live::Is(true))

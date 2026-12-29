@@ -33,14 +33,13 @@ pub let liquid_veil_panel_light : Int64 = at_alpha(grey_cast(0.992, 0.002, 325.6
 ///|
 pub let liquid_veil_panel_dark : Int64 = at_alpha(grey(0.182), 0.651)
 
-///| The veil of glass that holds words to read (a menu's card, a popover's, a floating search/composer/toolbar), light
-///| and dark: iOS 27's panel glass density (`0x80` light / `0xA6` dark, matching `liquid_veil_panel_*`), staying well
-///| below the shader's prominent-opaque threshold (`0.81`) so cards keep the same liquid-glass refraction and rim
-///| highlight as the floating buttons beside them while `liquid_overlay_blur` softens busy stripes underneath.
-pub let liquid_veil_words_light : Int64 = at_alpha(grey_cast(0.992, 0.002, 325.6), 0.502)
+///| A denser veil under words (menus, popovers, trays and floating toolbars). The page still shows through,
+///| even over stripes. Both densities stay below the shader's opaque threshold of 0.81 so refraction and the
+///| rim are those of the regular glass beside it.
+pub let liquid_veil_words_light : Int64 = at_alpha(grey_cast(0.975, 0.002, 325.6), 0.80)
 
 ///|
-pub let liquid_veil_words_dark : Int64 = at_alpha(grey(0.182), 0.651)
+pub let liquid_veil_words_dark : Int64 = at_alpha(grey(0.182), 0.77)
 
 ///| The veil of glass holding words to read, in `dark` or light.
 pub fn liquid_veil_words(dark : Bool) -> Int64 {
@@ -161,37 +160,81 @@ pub fn liquid_selection(dark : Bool) -> Int64 {
   if dark { liquid_selection_dark } else { liquid_selection_light }
 }
 
-///| A flat pill or well standing on a liquid glass surface (`MetaChip` on `MarkdownToolbar`, the lit row capsule inside
+///| A well on glass borrows some of the page's colour but brings the ground under its words back towards
+///| paper in light, charcoal in dark. A pill in it takes the opposite wash so the two remain distinct.
+pub fn liquid_well_on_glass(dark : Bool) -> Int64 {
+  if dark { 0x00000080L } else { 0xFFFFFFC2L }
+}
+
+///| A flat pill standing on a liquid glass surface (`MetaChip` on `MarkdownToolbar`, the lit row capsule inside
 ///| `ComposerPluginPopover`): translucent black in light and translucent white in dark so its outline stays distinct
 ///| over any refracted colour under the glass.
-pub let liquid_pill_on_glass_light : Int64 = 0x0000001AL
+pub let liquid_pill_on_glass_light : Int64 = 0x0000000EL
 
 ///|
-pub let liquid_pill_on_glass_dark : Int64 = 0xFFFFFF29L
+pub let liquid_pill_on_glass_dark : Int64 = 0xFFFFFF19L
 
-///| The fill of a flat pill or well standing on a liquid glass surface, in `dark` or light.
+///| The fill of a flat pill standing on a liquid glass surface, in `dark` or light.
 pub fn liquid_pill_on_glass(dark : Bool) -> Int64 {
   if dark { liquid_pill_on_glass_dark } else { liquid_pill_on_glass_light }
 }
 
-///| Secondary ink standing on a liquid glass surface: translucent black on light glass (`60%`) and translucent white on
-///| dark glass (`72%`) so labels and glyphs keep steady contrast over any refracted backdrop hue.
-pub let liquid_ink_secondary_light : Int64 = 0x00000099L
+///| Secondary ink standing on a liquid glass surface: translucent black on light glass (`72%`) and translucent white on
+///| dark glass (`78%`) so labels and glyphs keep steady contrast over any refracted backdrop hue.
+pub let liquid_ink_secondary_light : Int64 = 0x000000B8L
 
 ///|
-pub let liquid_ink_secondary_dark : Int64 = 0xFFFFFFB8L
+pub let liquid_ink_secondary_dark : Int64 = 0xFFFFFFC7L
 
 ///| Secondary ink on a liquid glass surface, in `dark` or light.
 pub fn liquid_ink_secondary(dark : Bool) -> Int64 {
   if dark { liquid_ink_secondary_dark } else { liquid_ink_secondary_light }
 }
 
-///| Tertiary / placeholder ink standing on a liquid glass surface: translucent black on light glass (`48%`) and
-///| translucent white on dark glass (`60%`) so placeholders and section headers never wash out over vivid refraction.
-pub let liquid_ink_tertiary_light : Int64 = 0x0000007AL
+///| Bound the page showing through a card of words in light and dark. The darkest light sample is over blue
+///| or black, the brightest dark sample over green or magenta. A well on it gives red words room to keep
+///| their colour. Each wash over the glass is worked into these two grounds as it is laid down.
+pub let liquid_words_ground : (Int64, Int64) = (grey(0.84), grey(0.425))
+
+///| Keep the same accent from glass to a key on it, including the wash of the key.
+fn liquid_link(th : Theme) -> Int64 {
+  ensure_lc(th.tone_words.accent, if th.dark { grey(0.48) } else { grey(0.8) }, accent_least)
+}
+
+///| Work out the usual inks once. A control reads them even while a finger moves its colour.
+fn liquid_words(dark : Bool) -> (Int64, Int64) {
+  let th = Theme::of(dark)
+  let ground = if dark { liquid_words_ground.1 } else { liquid_words_ground.0 }
+  (liquid_link(th), ensure_lc(th.danger, ground, lc_text))
+}
 
 ///|
-pub let liquid_ink_tertiary_dark : Int64 = 0xFFFFFF99L
+let liquid_words_light : (Int64, Int64) = liquid_words(false)
+
+///|
+let liquid_words_dark : (Int64, Int64) = liquid_words(true)
+
+///| A link or a destructive action on glass. Red reads on the panel itself unless a group or a key
+///| gives it a ground of its own (`on`). Lift or darken it only as far as it needs there.
+pub fn liquid_tone_ink(th : Theme, tone : Tone, on? : Int64) -> Int64 {
+  let usual = Theme::of(th.dark)
+  let pair = if th.dark { liquid_words_dark } else { liquid_words_light }
+  match tone {
+    Accent => if th.tone_words.accent == usual.tone_words.accent { pair.0 } else { liquid_link(th) }
+    Danger => {
+      let panel = if th.dark { liquid_words_ground.1 } else { liquid_words_ground.0 }
+      let ground = on.unwrap_or(panel)
+      if ground == panel && th.danger == usual.danger { pair.1 } else { ensure_lc(th.danger, ground, lc_text) }
+    }
+    _ => tone_ink(th, tone)
+  }
+}
+
+///| A mark or placeholder on glass, black at 50% in light and white at 63% in dark.
+pub let liquid_ink_tertiary_light : Int64 = 0x00000080L
+
+///|
+pub let liquid_ink_tertiary_dark : Int64 = 0xFFFFFFA1L
 
 ///| Tertiary / placeholder ink on a liquid glass surface, in `dark` or light.
 pub fn liquid_ink_tertiary(dark : Bool) -> Int64 {

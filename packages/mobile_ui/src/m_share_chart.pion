@@ -159,7 +159,7 @@ fn m_share_chart_legend_row_body(
   let dimmed = mobile_tokens::way_on(row, is_dimmed, tint=1.0 - mobile_tokens::share_chart_dim_alpha)
   let ink = fn(v : view::View) -> Int64 {
     let th = mobile_tokens::theme(v)
-    mobile_tokens::lerp_color(th.ink, th.ink2, dimmed.shown(v))
+    mobile_tokens::lerp_color(th.ink, ink_on(v, .Secondary), dimmed.shown(v))
   }
   // (the pill of a chosen one, washed under the finger like any row)
   pressable_wash(row, by=row, feel=PressFeel::Wash(SurfaceKind::Pill), shown=fn() { chosen.shown(row) }, radius=SurfaceRadius::R(mobile_tokens::r_s))

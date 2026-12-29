@@ -136,7 +136,7 @@ pub fn LineItem(
             col,
             text=title,
             style=mobile_tokens::line_item_title_style,
-            ink_by=fn() { ink_of(mobile_tokens::theme(col), if unavailable() { Ink::Secondary } else { Ink::Primary }) },
+            ink_by=fn() { ink_on(col, if unavailable() { Ink::Secondary } else { Ink::Primary }) },
             lines=Lines::Wrap,
           )
 
@@ -253,7 +253,7 @@ pub fn LineItem(
         foot,
         text=total_price,
         style=mobile_tokens::line_item_total_style,
-        ink_by=fn() { ink_of(mobile_tokens::theme(foot), if unavailable() { Ink::Secondary } else { Ink::Primary }) },
+        ink_by=fn() { ink_on(foot, if unavailable() { Ink::Secondary } else { Ink::Primary }) },
         end=true,
       )
       // (told by the item, else, where the item is a button and its price, by itself)

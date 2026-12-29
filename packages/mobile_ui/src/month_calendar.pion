@@ -559,7 +559,7 @@ fn month_calendar_list(gv : view::View, g : headless::CalendarGrid, core : headl
             let _ = gives_way(t).hides(view::Live::Is(true))
             // (a day that cannot be picked: its weekday as grey as its number)
             let _ = Label(t, text=fn() { words().weekday_long[day.date().weekday()] }, style=mobile_tokens::TextStyle::Callout, ink_by=fn() {
-              ink_of(mobile_tokens::theme(t), if day.disabled() { Ink::Tertiary } else { Ink::Primary })
+              ink_on(t, if day.disabled() { Ink::Tertiary } else { Ink::Primary })
             }, shrinks=true)
           })
           let _ = Label(dv, text=fn() {

@@ -1401,7 +1401,7 @@ test "media_picker_reorder: a tile lifted over its neighbour on glass has an opa
     ]
     let t = morph_tray_test_panel(dark, fn(p) {
       let _ = MediaPickerField(p, title=fn() { "Media" }, items=fn() { items }, on_pick=fn() { () }, on_remove=fn(_) { () }, on_move=fn(_, _) { () })
-    })
+    }, tray=false)
     let (x, y) = media_picker_test_tile_mid(t, "Alpine sunrise")
     let (next, _) = media_picker_test_tile_mid(t, "Forest trail")
     t.touch(0, x, y)

@@ -127,10 +127,7 @@ fn change_summary_value_row(
         slot,
         name=name.untracked(),
         size=mobile_tokens::change_card_icon,
-        ink_by=fn() {
-          let th = mobile_tokens::theme(slot)
-          if fresh { th.accent } else { th.ink3 }
-        },
+        ink=if fresh { Ink::Accent } else { Ink::Tertiary },
       )
       // (on the middle of the title's first line, as a row's leading icon)
       let _ = g.margin(view::Live::By(fn() {
@@ -145,10 +142,7 @@ fn change_summary_value_row(
         c,
         text=fn() { value().title },
         style=mobile_tokens::TextStyle::Body,
-        ink_by=fn() {
-          let th = mobile_tokens::theme(c)
-          if fresh { th.ink } else { th.ink2 }
-        },
+        ink=if fresh { Ink::Primary } else { Ink::Secondary },
         weight=if fresh { mobile_tokens::w_semibold } else { mobile_tokens::w_regular },
         lines=Lines::Wrap,
       )
@@ -624,10 +618,7 @@ fn summary_section_row_content(
             slot,
             text=fn() { row_snap().0 },
             style=mobile_tokens::TextStyle::Footnote,
-            ink_by=fn() {
-              let th = mobile_tokens::theme(slot)
-              if row_snap().3 { th.ink } else { th.ink2 }
-            },
+            ink_by=fn() { ink_on(slot, if row_snap().3 { .Primary } else { .Secondary }) },
             weight_by=fn() { if row_snap().3 { mobile_tokens::w_semibold } else { mobile_tokens::w_regular } },
             lines=Lines::Wrap,
           )
@@ -635,10 +626,7 @@ fn summary_section_row_content(
             slot,
             text=fn() { row_snap().1 },
             style=mobile_tokens::TextStyle::Callout,
-            ink_by=fn() {
-              let th = mobile_tokens::theme(slot)
-              if row_snap().4 { th.accent } else { th.ink }
-            },
+            ink_by=fn() { ink_on(slot, if row_snap().4 { .Accent } else { .Primary }) },
             weight_by=fn() { if row_snap().3 { mobile_tokens::w_semibold } else { mobile_tokens::w_regular } },
             tabular=true,
             lines=Lines::Wrap,
@@ -652,10 +640,7 @@ fn summary_section_row_content(
             slot,
             text=fn() { row_snap().0 },
             style=mobile_tokens::TextStyle::Callout,
-            ink_by=fn() {
-              let th = mobile_tokens::theme(slot)
-              if row_snap().3 { th.ink } else { th.ink2 }
-            },
+            ink_by=fn() { ink_on(slot, if row_snap().3 { .Primary } else { .Secondary }) },
             weight_by=fn() { if row_snap().3 { mobile_tokens::w_semibold } else { mobile_tokens::w_regular } },
             lines=Lines::One,
           )
@@ -664,10 +649,7 @@ fn summary_section_row_content(
             slot,
             text=fn() { row_snap().1 },
             style=mobile_tokens::TextStyle::Callout,
-            ink_by=fn() {
-              let th = mobile_tokens::theme(slot)
-              if row_snap().4 { th.accent } else { th.ink }
-            },
+            ink_by=fn() { ink_on(slot, if row_snap().4 { .Accent } else { .Primary }) },
             weight_by=fn() { if row_snap().3 { mobile_tokens::w_semibold } else { mobile_tokens::w_regular } },
             tabular=true,
             lines=Lines::Clip,

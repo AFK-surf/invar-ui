@@ -201,7 +201,7 @@ fn tx_row_amounts(
         text=fn() { if masked() { words().mask } else { amount() } },
         style=mobile_tokens::tx_primary_style,
         weight=mobile_tokens::tx_primary_weight,
-        ink_by=fn() { ink_of(mobile_tokens::theme(amt_wrap), tx_row_amount_ink(kind(), state(), masked())) },
+        ink_by=fn() { ink_on(amt_wrap, tx_row_amount_ink(kind(), state(), masked())) },
         tabular=true,
         lines=Lines::Wrap,
         shrinks=true,
@@ -341,7 +341,7 @@ pub fn TransactionRow(
           style=mobile_tokens::tx_primary_style,
           weight=mobile_tokens::tx_primary_weight,
           ink_by=fn() {
-            ink_of(mobile_tokens::theme(left), if state() == TxState::TxCanceled { Ink::Secondary } else { Ink::Primary })
+            ink_on(left, if state() == TxState::TxCanceled { Ink::Secondary } else { Ink::Primary })
           },
           lines=Lines::Max(2),
           shrinks=true,

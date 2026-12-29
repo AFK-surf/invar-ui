@@ -201,7 +201,7 @@ pub fn AgendaRow(
           text=title,
           style=mobile_tokens::agenda_title_style,
           ink_by=fn() {
-            ink_of(mobile_tokens::theme(col), if agenda_status_is_canceled(status()) { Ink::Secondary } else { Ink::Primary })
+            ink_on(col, if agenda_status_is_canceled(status()) { Ink::Secondary } else { Ink::Primary })
           },
           lines=Lines::Wrap,
         ))
@@ -321,7 +321,7 @@ pub fn AgendaDetailHead(
       text=title,
       style=mobile_tokens::TextStyle::Title2,
       ink_by=fn() {
-        ink_of(mobile_tokens::theme(h), if agenda_status_is_canceled(status()) { Ink::Secondary } else { Ink::Primary })
+        ink_on(h, if agenda_status_is_canceled(status()) { Ink::Secondary } else { Ink::Primary })
       },
       lines=Lines::Wrap,
     )

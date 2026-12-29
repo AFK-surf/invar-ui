@@ -67,14 +67,26 @@ pub fn liquid_drawn(v : view::View) -> Bool {
   mobile_tokens::glass_drawn(v)
 }
 
-///| Translucent glass ink override for `Secondary` and `Tertiary` inks when `v` stands on a regular liquid glass
-///| surface (`surface_on_glass(v) && liquid_drawn(v)`); `None` for all other inks and surfaces.
+///| The inks that change on regular glass, through a translucent well or pill too. A solid control
+///| carries its own ground, so the words on it keep their colour.
 pub fn liquid_ink_on(v : view::View, ink : Ink) -> Option[Int64] {
-  if surface_on_glass(v) && liquid_drawn(v) {
-    let dark = mobile_tokens::theme(v).dark
+  if surface_on_glass_ctx.untracked(v) is Some((light, dark)) && liquid_drawn(v) {
+    let th = mobile_tokens::theme(v)
+    let ground = if th.dark { dark } else { light }
     match ink {
-      Secondary => Some(mobile_tokens::liquid_ink_secondary(dark))
-      Tertiary => Some(mobile_tokens::liquid_ink_tertiary(dark))
+      Secondary => Some(mobile_tokens::liquid_ink_secondary(th.dark))
+      Tertiary => Some(mobile_tokens::liquid_ink_tertiary(th.dark))
+      Accent => Some(mobile_tokens::liquid_tone_ink(th, .Accent))
+      Danger => Some(mobile_tokens::liquid_tone_ink(th, .Danger, on=ground))
+      Control(s) if s.tone == mobile_tokens::Tone::Danger && s.emphasis != mobile_tokens::Emphasis::Solid => {
+        let base = match s.emphasis {
+          Tinted => mobile_tokens::tinted(th, surface_fill_here(v), th.danger)
+          Quiet => mobile_tokens::over(ground, key_quiet_fill(v, th))
+          _ => ground
+        }
+        Some(mobile_tokens::liquid_tone_ink(th, .Danger, on=base))
+      }
+      Control(s) if s.tone == mobile_tokens::Tone::Accent && s.emphasis != mobile_tokens::Emphasis::Solid => Some(mobile_tokens::liquid_tone_ink(th, .Accent))
       _ => None
     }
   } else {

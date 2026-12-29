@@ -471,7 +471,7 @@ pub fn TokenField(
             label_by=label,
             colors_by=fn() {
               let th = mobile_tokens::theme(input)
-              (ink_of(th, Ink::Primary), ink_of(th, Ink::Tertiary), ink_of(th, Ink::Accent))
+              (th.ink, ink_on(input, Ink::Tertiary), th.accent)
             },
           )
           entry_told(f, named=fn() { label() != "" })

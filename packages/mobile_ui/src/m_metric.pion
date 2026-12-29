@@ -80,8 +80,7 @@ pub fn metric(
   figure? : (view::View, () -> Int64) -> Unit,
 ) -> view::View {
   let ink = fn() {
-    let th = mobile_tokens::theme(m)
-    if chosen() { ink_of(th, Ink::Primary) } else { ink_of(th, Ink::Secondary) }
+    ink_on(m, if chosen() { Ink::Primary } else { Ink::Secondary })
   }
   let _ = Label(m, text=title, style=.Subheadline, weight=mobile_tokens::w_semibold, ink_by=ink, lines_by=label_lines)
   match figure {
@@ -116,7 +115,10 @@ fn metric_change_line(m : view::View, change : () -> MetricChange, up_is_good : 
     .lines_up(view::Live::Is(Some(view::Along::Middle)))
     .laid_nowhere(view::Live::By(fn() { change() == MetricChange::NoCompare }))
     .points(view::Live::Is(false))
-    let tone = fn() { metric_change_color(mobile_tokens::theme(c), change(), up_is_good) }
+    let tone = fn() {
+      let now = change()
+      if metric_change_good(now, up_is_good) is None { ink_on(c, .Secondary) } else { metric_change_color(mobile_tokens::theme(c), now, up_is_good) }
+    }
     // (the mark grows with its words under Dynamic Type, as said when it is built)
     let mark = mobile_tokens::metric_change_glyph * signals::untracked(mobile_tokens::type_scale)
     // (one arrow, turned half round for down; none for no change)

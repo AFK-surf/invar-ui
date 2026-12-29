@@ -75,9 +75,9 @@ pub fn ink_of(th : mobile_tokens::Theme, ink : Ink) -> Int64 {
   }
 }
 
-///| `ink` as drawn on `v`'s surface (tracked): on a regular liquid glass surface, secondary and tertiary inks switch to
-///| translucent black (light) / translucent white (dark) so labels, glyphs and placeholders stay legible over any
-///| refracted hue; on a surface drawn in a tone's solid ground (`Surface`'s `tone`, `SurfaceTone::Solid`) the primary
+///| `ink` as drawn on `v`'s surface (tracked). On regular liquid glass, secondary and tertiary inks turn to
+///| translucent black or white, and links and destructive actions take the look's colours made to read on glass.
+///| On a surface drawn in a tone's solid ground (`Surface`'s `tone`, `SurfaceTone::Solid`) the primary
 ///| and accent inks turn to that ground's own words and the secondary and tertiary to them seen at
 ///| `surface_tone_secondary` / `surface_tone_tertiary` over it, never under `on_color_least` (`tone_on_color_at`); a
 ///| control with a ground of its own in it (`surface_tone_reset`) reads as anywhere else; everywhere else, `ink_of(theme(v), ink)` unchanged.

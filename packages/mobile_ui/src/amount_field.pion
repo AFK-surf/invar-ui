@@ -338,7 +338,7 @@ fn amount_field_in(
           label_by=title,
           colors_by=fn() {
             let th = mobile_tokens::theme(held)
-            (ink_of(th, Ink::Primary), ink_of(th, Ink::Tertiary), ink_of(th, Ink::Accent))
+            (th.ink, ink_on(held, Ink::Tertiary), th.accent)
           },
         )
       }))

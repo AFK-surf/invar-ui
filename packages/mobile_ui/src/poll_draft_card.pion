@@ -167,7 +167,7 @@ pub fn PollDraftCard(
         },
         colors_by=fn() {
           let th = mobile_tokens::theme(row)
-          (th.ink, th.ink3, th.accent)
+          (th.ink, ink_on(row, Ink::Tertiary), th.accent)
         },
       )
       let _ = gives_way(f)

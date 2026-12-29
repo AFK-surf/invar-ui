@@ -96,7 +96,7 @@ fn align_is_cut(tree : view::Tree, grounds : Array[view::Drawn], cards : Array[(
   guard on is Some(under) else { return false }
   guard tree.view_of(d.id) is Some(v) else { return false }
   let th = signals::untracked(fn() { mobile_tokens::theme(v) })
-  if under.ground == mobile_tokens::liquid_pill_on_glass(th.dark) && d.ground == th.press {
+  if d.ground == th.press && (under.ground == mobile_tokens::liquid_well_on_glass(th.dark) || under.ground == mobile_tokens::liquid_pill_on_glass(th.dark)) {
     return true
   }
   if under.ground >> 8 == d.ground >> 8 {

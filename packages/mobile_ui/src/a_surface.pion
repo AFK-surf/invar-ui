@@ -308,12 +308,18 @@ pub fn surface_toned(th : mobile_tokens::Theme, tone : mobile_tokens::SurfaceTon
   }
 }
 
-///| Whether a node stands on regular glass, including through the flat fills that leave that glass showing.
-let surface_on_glass_ctx : ui_context::Context[Bool] = ui_context::Context::new(fn() { false })
+///| A group and the keys in it, also where a pressable draws the same fill.
+fn surface_flat_glass(kind : SurfaceKind, dark : Bool) -> Int64 {
+  if kind == SurfaceKind::Well { mobile_tokens::liquid_well_on_glass(dark) } else { mobile_tokens::liquid_pill_on_glass(dark) }
+}
+
+///| On regular glass, the light and dark grounds words must read on, including the washes over it.
+///| Tell both once so a change of look needs no rebuilding.
+let surface_on_glass_ctx : ui_context::Context[Option[(Int64, Int64)]] = ui_context::Context::new(fn() { None })
 
 ///| Whether `v` stands on a regular liquid glass surface (untracked, structural).
 pub fn surface_on_glass(v : view::View) -> Bool {
-  surface_on_glass_ctx.untracked(v)
+  surface_on_glass_ctx.untracked(v) is Some(_)
 }
 
 ///| The surface `v` stands on: the nearest one round it, else the canvas (tracked).
@@ -390,8 +396,16 @@ fn surface_tells(
     surface_tone_ctx.provide_is(v, tone)
   }
   match liquid {
-    Some(LiquidLook::Regular(_)) => surface_on_glass_ctx.provide_is(v, true)
-    None if !flat_on_glass && !(part_of && held_on == Some(kind)) => surface_on_glass_ctx.provide_is(v, false)
+    Some(LiquidLook::Regular(_)) => surface_on_glass_ctx.provide_is(v, Some(mobile_tokens::liquid_words_ground))
+    None if flat_on_glass => {
+      if surface_on_glass_ctx.untracked(v) is Some((light, dark)) {
+        surface_on_glass_ctx.provide_is(v, Some((
+          mobile_tokens::over(light, surface_flat_glass(kind, false)),
+          mobile_tokens::over(dark, surface_flat_glass(kind, true)),
+        )))
+      }
+    }
+    None if !(part_of && held_on == Some(kind)) => surface_on_glass_ctx.provide_is(v, None)
     _ => ()
   }
   // (what it holds measures its insets from its sides)
@@ -435,7 +449,7 @@ fn surface_drawn(
   let on = held_on.unwrap_or(SurfaceKind::Canvas)
   // (what the surface it stands on stands on: a flat fill is told apart from its holder as that one is drawn there)
   let held_under = surface_under_ctx.untracked(v).0.unwrap_or(SurfaceKind::Canvas)
-  let on_glass = surface_on_glass_ctx.untracked(v)
+  let on_glass = surface_on_glass(v)
   // (only a plain well or pill lets the glass show. A piece that goes over other content must cover it, and a
   // surface in a tone keeps the ground its words are drawn for. The material itself is followed at draw time)
   let flat_on_glass = on_glass && !part_of && tone == mobile_tokens::SurfaceTone::Kind && liquid is None && fill_by is None && (kind == SurfaceKind::Well || kind == SurfaceKind::Pill)
@@ -457,7 +471,7 @@ fn surface_drawn(
         None => {
           let th = mobile_tokens::theme(v)
           if flat_on_glass && liquid_drawn(v) {
-            mobile_tokens::liquid_pill_on_glass(th.dark)
+            surface_flat_glass(kind, th.dark)
           } else if tone != mobile_tokens::SurfaceTone::Kind {
             surface_toned(th, tone, surface_fill_in(th, kind, on, held_under, part_of=part_of && held_on == Some(kind)))
           } else {

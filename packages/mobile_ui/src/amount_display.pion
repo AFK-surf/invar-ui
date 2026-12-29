@@ -420,8 +420,7 @@ pub fn AmountDisplay(
         let _ = v.box(fn(ink : view::View) -> Unit {
           let _ = ink.shrink(view::Live::Is(0.0)).blur(view::Live::By(fn() { amount_display_blur(way()) }))
           let _ = Label(ink, text=fn() { c }, style~, lines=Lines::Clip, ink_by=fn() {
-            let th = mobile_tokens::theme(ink)
-            if grey() { th.ink3 } else { th.ink }
+            ink_on(ink, if grey() { Ink::Tertiary } else { Ink::Primary })
           })
         })
       }
