@@ -37,12 +37,13 @@ and `packages/playground_window`, its native entry, through it.
 
 ## Packages
 
-### Shared (4 packages)
+### Shared (5 packages)
 
 | Package | What it holds |
 |---|---|
 | `packages/invar_guide` | [What those who write apps read](packages/invar_guide/SKILL.md), and the commands they run (`ui.py`). It comes with either half as a dependency; what is a half's own lies in that half: `guide/` and `start/`, the app that `new` copies |
 | `packages/invar_icons` | [Invar's own icons](docs/invar-icons-spec.md), the default of Desktop and of Mobile: the drawings and what draws them at any size and in any style, from a work tool's to a game's ([styles](skills/invar-icons/STYLES.md)). It imports neither paradigm |
+| `packages/invar_icons_color` | [The same things in colour](docs/invar-icons-color.md), a style of its own for an empty page, a card or a list of apps: small real things with volume, material and light. It imports neither paradigm |
 | `packages/invar_long` | What is long at the cost of what is seen of it: `rows_near`, a column as tall as all its rows that makes those in sight alone, in a page or in what scrolls it. No look of its own; it imports neither paradigm |
 | `packages/invar_audit` | What a drawn page of either side is held to alike (`page_faults`), and how what is seen of it is told; `desktop_audit` and `mobile_audit` each add their own. It imports neither paradigm |
 

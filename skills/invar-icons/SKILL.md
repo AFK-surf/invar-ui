@@ -9,6 +9,7 @@ The set is drawn in code: Python describes each icon once on a 16-unit square, a
 `packages/invar_icons/src/data.pion`, and the renderer draws it in every style (eight corners, three strokes, three bodies, two stances)
 and moves its parts. The bar is Linear's icon set: calm, abstract, exact at the edge, readable at
 12 px. The full specification is [docs/invar-icons-spec.md](../../docs/invar-icons-spec.md). This skill is how to work.
+The set in colour is another style, with rules of its own: [docs/invar-icons-color.md](../../docs/invar-icons-color.md).
 
 | You want to | Read |
 |---|---|

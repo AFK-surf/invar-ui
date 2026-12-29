@@ -1,0 +1,47 @@
+import "paint"
+
+///| The four measures of what a layer covers: left, top, right and bottom.
+fn color_test_box(sh : paint::Shape) -> Array[Double] {
+  let out = [1000.0, 1000.0, -1000.0, -1000.0]
+  for run in sh.outlines {
+    for j, v in run.0 {
+      debug_assert(v.is_finite())
+      if v < out[j % 2] { out[j % 2] = v }
+      if v > out[j % 2 + 2] { out[j % 2 + 2] = v }
+    }
+  }
+  out
+}
+
+test "color_shapes: every icon stays on its square, stands in its middle, and fills it as its neighbours do" {
+  let names : Array[String] = []
+  for icon in color_icons() {
+    debug_assert(!names.contains(icon.name), "\{icon.name} twice")
+    names.push(icon.name)
+    for size in [16.0, 24.0, 160.0] {
+      let all = [size, size, 0.0, 0.0]
+      for sh in color_shapes(icon, size) {
+        let b = color_test_box(sh)
+        for i in 0..<2 {
+          if b[i] < all[i] { all[i] = b[i] }
+          if b[i + 2] > all[i + 2] { all[i + 2] = b[i + 2] }
+        }
+      }
+      let edge = size * 0.053
+      debug_assert(all[0] >= edge && all[1] >= edge && all[2] <= size - edge && all[3] <= size - edge, "\{icon.name} at \{size}: \{all[0]}, \{all[1]}, \{all[2]}, \{all[3]}")
+      let (w, h) = (all[2] - all[0], all[3] - all[1])
+      debug_assert((if w > h { w } else { h }) >= size * 0.8, "\{icon.name} at \{size}: \{w} by \{h}")
+      debug_assert((all[0] + all[2] - size).abs() < size * 0.045 && (all[1] + all[3] - size).abs() < size * 0.045, "\{icon.name} at \{size}: \{all[0]}, \{all[1]}, \{all[2]}, \{all[3]}")
+    }
+  }
+}
+
+test "color_shapes: a small icon has no more to it than a large one, and a dark ground turns paints alone" {
+  for icon in color_icons() {
+    let (small, large) = (color_shapes(icon, 23.0), color_shapes(icon, 24.0))
+    debug_assert(small.length() <= large.length(), icon.name)
+    let dark = color_shapes(icon, 24.0, dark=true)
+    debug_assert(dark.length() == large.length(), icon.name)
+    for i, sh in dark { debug_assert(sh.outlines == large[i].outlines, icon.name) }
+  }
+}

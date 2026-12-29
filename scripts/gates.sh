@@ -290,13 +290,13 @@ check_glass_and_blur() {
 tested=()
 case "$scope" in
   desktop)
-    tested=(-p invar_icons -p invar_long -p invar_audit -p desktop_tokens -p desktop_icon_pack -p desktop_ui -p desktop_audit)
+    tested=(-p invar_icons -p invar_icons_color -p invar_long -p invar_audit -p desktop_tokens -p desktop_icon_pack -p desktop_ui -p desktop_audit)
     if [ -d packages/desktop_pages ]; then
       tested+=(-p desktop_pages)
     fi
     ;;
   mobile)
-    tested=(-p invar_icons -p invar_long -p invar_audit -p mobile_tokens -p mobile_icon_pack -p mobile_ui -p mobile_audit -p mobile_pages)
+    tested=(-p invar_icons -p invar_icons_color -p invar_long -p invar_audit -p mobile_tokens -p mobile_icon_pack -p mobile_ui -p mobile_audit -p mobile_pages)
     ;;
 esac
 
@@ -525,6 +525,7 @@ guide_changed || spawn_task "guide_types" task_guide_types
 spawn_task "icon_treeshake" python3 scripts/check_icon_treeshake.py
 spawn_task "selftest_desktop" python3 scripts/selftest_gates.py --suite desktop
 spawn_task "icon_ir" python3 scripts/check_icon_ir.py --strict ${hygiene[@]+"${hygiene[@]}"}
+spawn_task "color_icons" python3 scripts/gen_color_icons.py --check
 spawn_task "static_fast" task_static_fast
 spawn_task "hygiene" python3 scripts/check_hygiene.py ${hygiene[@]+"${hygiene[@]}"}
 spawn_task "doc_names" python3 scripts/check_doc_names.py

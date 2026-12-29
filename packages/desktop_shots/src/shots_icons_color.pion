@@ -1,0 +1,46 @@
+///| The icons in colour, on light and dark: all of them large, then at the sizes they are used at.
+///|
+///|   INVAR_COLOR_ICONS=<name,name>   these alone, for a look at a few (default: all)
+
+import "invar_icons_color"
+import "ui"
+import "view"
+
+///| How many stand in a row of large ones, and in a row of those as they are used.
+let icons_color_wide : Int = 10
+
+let icons_color_close : Int = 25
+
+///| Each of `icons`, `size` points square, in rows of `wide`, `pitch` apart.
+fn icons_color_rows(p : view::View, icons : Array[invar_icons_color::ColorIcon], size : Double, wide : Int, pitch : (Double, Double), dark : Bool) -> Unit {
+  let _ = p.box(fn(rows : view::View) -> Unit {
+    let _ = rows.fixed(wide.to_double() * pitch.0, ((icons.length() + wide - 1) / wide).to_double() * pitch.1)
+    for i, icon in icons {
+      let _ = rows.box(fn(v : view::View) -> Unit {
+        let _ = v.over_xy((i % wide).to_double() * pitch.0 + (pitch.0 - size) / 2.0, (i / wide).to_double() * pitch.1 + (pitch.1 - size) / 2.0).fixed(size, size)
+        let _ = v.shapes(view::Live::Is(invar_icons_color::color_shapes(icon, size, dark~)))
+      })
+    }
+  })
+}
+
+///|
+pub fn shots_icons_color(dir : String) -> Int {
+  let asked = ui::env("INVAR_COLOR_ICONS")
+  let icons : Array[invar_icons_color::ColorIcon] = []
+  for icon in invar_icons_color::color_icons() {
+    if asked == "" || ",\{asked},".contains(",\{icon.name},") { icons.push(icon) }
+  }
+  let rows = fn(wide : Int) { ((icons.length() + wide - 1) / wide).to_double() }
+  let mut failed = 0
+  for look in [(false, "light"), (true, "dark")] {
+    let (dark, tag) = look
+    let large = fn(p : view::View) { icons_color_rows(p, icons, 80.0, icons_color_wide, (114.0, 114.0), dark) }
+    let used = fn(p : view::View) {
+      for size in [32.0, 24.0, 20.0, 16.0] { icons_color_rows(p, icons, size, icons_color_close, (46.0, size + 16.0), dark) }
+    }
+    if !shot(dir, "icons-color-\{tag}", 1140.0, 114.0 * rows(icons_color_wide), dark, fn(root : view::View) { desktop_frame(root, dark, large) }) { failed = failed + 1 }
+    if !shot(dir, "icons-color-used-\{tag}", 1150.0, 156.0 * rows(icons_color_close), dark, fn(root : view::View) { desktop_frame(root, dark, used) }) { failed = failed + 1 }
+  }
+  failed
+}

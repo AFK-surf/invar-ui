@@ -1,0 +1,125 @@
+import "dmath"
+import "paint"
+
+///| One icon in colour: layers from the back to the front, each a shape and its paint. Drawn once for light and dark
+///| grounds; only the line inside its edges differs.
+pub struct ColorIcon {
+  /// Its name, that of its outline in `invar_icons`.
+  pub name : String
+  /// Its record, written by `scripts/gen_color_icons.py`.
+  priv rail : String
+}
+
+///| The side of the square the icons are drawn on.
+let color_side : Double = 16.0
+
+///| Under this many points the steps of a shadow and other fine layers are no whole pixel, and are left out.
+let color_fine_from : Double = 24.0
+
+///| Two printable digits.
+fn color_word(b : String, i : Int) -> Int {
+  (b[i] - 35) * 89 + b[i + 1] - 35
+}
+
+fn color_at(b : String, i : Int, k : Double) -> Double {
+  (color_word(b, i).to_double() / 256.0 - 6.0) * k
+}
+
+///| The points of an arc from (`x`, `y`) to (`u`, `v`), after the first. `t` is the tangent of a quarter of its sweep.
+fn color_arc(out : Array[Double], x : Double, y : Double, u : Double, v : Double, t : Double) -> Unit {
+  let sweep = 4.0 * dmath::atan2(t, 1.0)
+  let chord = ((u - x) * (u - x) + (v - y) * (v - y)).sqrt()
+  let sine = dmath::sin(sweep / 2.0)
+  if chord < 1.0e-6 || sine.abs() < 1.0e-6 {
+    out.push(u)
+    out.push(v)
+    return
+  }
+  let r = chord / 2.0 / sine
+  let h = r * dmath::cos(sweep / 2.0)
+  let (nx, ny) = (-(v - y) / chord, (u - x) / chord)
+  let (cx, cy) = ((x + u) / 2.0 + nx * h, (y + v) / 2.0 + ny * h)
+  let n = paint::curve_pieces(r.abs(), sweep.abs(), color_tol)
+  let a = dmath::atan2(y - cy, x - cx)
+  for k in 1..<n {
+    let q = a + sweep * k.to_double() / n.to_double()
+    out.push(cx + r.abs() * dmath::cos(q))
+    out.push(cy + r.abs() * dmath::sin(q))
+  }
+  out.push(u)
+  out.push(v)
+}
+
+///| How far, in points, a chord may lie from its arc: a tenth of a pixel at 3x.
+let color_tol : Double = 0.03
+
+///| The shapes of `icon`, `size` points square, from the back to the front. `dark`: it stands on a dark ground.
+pub fn color_shapes(icon : ColorIcon, size : Double, dark~ : Bool = false) -> Array[paint::Shape] {
+  let b = icon.rail
+  let k = size / color_side
+  let out : Array[paint::Shape] = []
+  let mut at = 2
+  for _ in 0..<color_word(b, 0) {
+    let kind = b[at] - 35
+    let row = 5 * color_word(b, at + 1)
+    let side = if dark { 3 } else { 1 }
+    let (angle, from, to) = (color_paints[row].to_double(), color_paints[row + side], color_paints[row + side + 1])
+    let put = fn(outlines : Array[(Array[Double], Bool)]) {
+      out.push(if from == to {
+        paint::shape_of(outlines, fill=from)
+      } else {
+        paint::shape_of(outlines, fill_gradient=Some(paint::linear_gradient(from~, to~, angle~)))
+      })
+    }
+    let (body, next) = color_loops(b, at + 3, k)
+    at = next
+    // 0 at every size, 1 from `color_fine_from`, 2 only under it; 3 more, a rim.
+    let when = kind % 3
+    let shown = when == 0 || (when == 1) == (size >= color_fine_from)
+    if kind >= 3 {
+      let bands = b[at] - 35
+      at = at + 1
+      for _ in 0..<bands {
+        let (inner, next) = color_loops(b, at, k)
+        at = next
+        if shown {
+          let ring = body.copy()
+          for loop in inner { ring.push(loop) }
+          put(ring)
+        }
+      }
+    } else if shown {
+      put(body)
+    }
+  }
+  out
+}
+
+///| The loops of a layer that begin at `at`, and where what follows them begins.
+fn color_loops(b : String, at : Int, k : Double) -> (Array[(Array[Double], Bool)], Int) {
+  let outlines : Array[(Array[Double], Bool)] = []
+  let mut i = at + 1
+  for _ in 0..<(b[at] - 35) {
+    let n = color_word(b, i)
+    let mut x = color_at(b, i + 2, k)
+    let mut y = color_at(b, i + 4, k)
+    i = i + 6
+    let pts = [x, y]
+    for _ in 0..<n {
+      let round = b[i] != 35
+      let (u, v) = (color_at(b, i + 1, k), color_at(b, i + 3, k))
+      i = i + 5
+      if round {
+        color_arc(pts, x, y, u, v, color_word(b, i).to_double() / 3960.0 - 1.0)
+        i = i + 2
+      } else {
+        pts.push(u)
+        pts.push(v)
+      }
+      x = u
+      y = v
+    }
+    outlines.push((pts, true))
+  }
+  (outlines, i)
+}
