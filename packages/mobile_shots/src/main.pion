@@ -182,6 +182,7 @@ fn main() -> Int {
     ("run_stage", shots_run_stage),
     ("stacked_menu", shots_stacked_menu),
     ("liquid_glass", shots_liquid_glass),
+    ("progressive_blur", shots_progressive_blur),
     ("tooltip", shots_tooltip),
     ("slide_action", shots_slide_action),
     ("m_waterfall", shots_m_waterfall),

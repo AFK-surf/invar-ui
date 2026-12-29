@@ -197,7 +197,7 @@ pub fn SectionList(
         })
       } else {
         let _ = over.over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), None)).points(view::Live::Is(false))
-        section_list_top(over, parts, label, mark_of, count, go, top, names_h, fn() { sc.drawn_now() - head_h.get() })
+        section_list_top(over, v, parts, label, mark_of, count, go, top, names_h, fn() { sc.drawn_now() - head_h.get() })
       }
     })
   })
@@ -263,9 +263,9 @@ fn section_list_side(over : view::View, parts : () -> Array[ListSection], label 
 
 ///| The names in a row over the list: chips, the marked one chosen. Once the list has gone `past` its head it goes out of sight
 ///| under them as a page does under its bar.
-fn section_list_top(over : view::View, parts : () -> Array[ListSection], label : () -> String, marked : (String) -> Bool, count : Option[(String) -> Int], go : (String) -> Unit, top : () -> Double, names_h : signals::Signal[Double], past : () -> Double) -> Unit {
+fn section_list_top(over : view::View, viewport : view::View, parts : () -> Array[ListSection], label : () -> String, marked : (String) -> Bool, count : Option[(String) -> Int], go : (String) -> Unit, top : () -> Double, names_h : signals::Signal[Double], past : () -> Double) -> Unit {
   let sc = view::Scroll::across()
-  let _ = EasingEdge(over, height=0.0, fade=0.0, reach=fn(_v) { top() + names_h.get() }, past=fn() { past().max(0.0) }).group_alpha(view::Live::By(fn() {
+  let _ = easing_edge_bounded(over, bounds=Some(viewport), height=0.0, fade=0.0, reach=fn(_v) { top() + names_h.get() }, past=fn() { past().max(0.0) }).group_alpha(view::Live::By(fn() {
     (past() / mobile_tokens::section_names_covers).clamp(0.0, 1.0)
   }))
   let _ = over.box(fn(strip : view::View) -> Unit {

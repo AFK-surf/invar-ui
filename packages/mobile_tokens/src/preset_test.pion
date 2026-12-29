@@ -674,3 +674,65 @@ test "preset: Theme::from_preset isolates mutable shadow_layers per call and obs
   debug_assert(updated_lg == ShadowStep::Xs.layers(false), "cached preset observes live shadow_steps update")
   debug_assert(updated_float == ShadowStep::Xs.plain(false), "cached preset recomputes shadow_float summary from live shadow_steps")
 }
+
+test "preset: scroll_edge defaults to Fade, with_scroll_edge sets it, to_pion prints it, and provide_preset propagates it" {
+  let d = MobilePreset::default()
+  debug_assert(d.scroll_edge == ScrollEdgeEffect::Fade, "default scroll_edge is Fade")
+  debug_assert(d.to_pion().contains("scroll_edge: mobile_tokens::ScrollEdgeEffect::Fade"), "to_pion Fade")
+  let p = d.with_scroll_edge(ScrollEdgeEffect::ProgressiveBlur)
+  debug_assert(p.scroll_edge == ScrollEdgeEffect::ProgressiveBlur, "with_scroll_edge ProgressiveBlur")
+  debug_assert(p.to_pion().contains("scroll_edge: mobile_tokens::ScrollEdgeEffect::ProgressiveBlur"), "to_pion ProgressiveBlur")
+  let pure = d.with_scroll_edge(ScrollEdgeEffect::PureProgressiveBlur)
+  debug_assert(pure.scroll_edge == ScrollEdgeEffect::PureProgressiveBlur, "with_scroll_edge PureProgressiveBlur")
+  debug_assert(pure.to_pion().contains("scroll_edge: mobile_tokens::ScrollEdgeEffect::PureProgressiveBlur"), "to_pion PureProgressiveBlur")
+  let sig = signals::signal(d)
+  let at : signals::Ref[Option[view::View]] = ui::ref_new(None)
+  let inner : signals::Ref[Option[view::View]] = ui::ref_new(None)
+  let t = ui::Tester::tree(fn(root : view::View) {
+    provide_preset(root, fn() { sig.get() })
+    at.v = Some(root)
+    let _ = root.box(fn(child : view::View) {
+      provide_scroll_edge(child, fn() { ScrollEdgeEffect::PureProgressiveBlur })
+      inner.v = Some(child)
+    })
+  })
+  let _ = t.frame(ms=16.0)
+  match (at.v, inner.v) {
+    (Some(r), Some(c)) => {
+      debug_assert(signals::untracked(fn() { scroll_edge(r) }) == ScrollEdgeEffect::Fade, "root Fade")
+      debug_assert(signals::untracked(fn() { scroll_edge(c) }) == ScrollEdgeEffect::PureProgressiveBlur, "child override")
+      sig.set(p)
+      let _ = t.frame(ms=16.0)
+      debug_assert(signals::untracked(fn() { scroll_edge(r) }) == ScrollEdgeEffect::ProgressiveBlur, "root switched to ProgressiveBlur")
+      debug_assert(signals::untracked(fn() { scroll_edge(c) }) == ScrollEdgeEffect::PureProgressiveBlur, "child stays overridden")
+    }
+    _ => abort("not built")
+  }
+  t.dispose()
+}
+
+test "preset: provide_look preserves outer provide_scroll_edge" {
+  let inner : signals::Ref[Option[view::View]] = ui::ref_new(None)
+  let outer : signals::Ref[Option[view::View]] = ui::ref_new(None)
+  let eff = signals::signal(ScrollEdgeEffect::ProgressiveBlur)
+  let t = ui::Tester::tree(fn(root : view::View) {
+    provide_scroll_edge(root, fn() { eff.get() })
+    outer.v = Some(root)
+    let _ = root.box(fn(child : view::View) {
+      provide_look(child, fn(p) { p.inverted() })
+      inner.v = Some(child)
+    })
+  })
+  let _ = t.frame(ms=16.0)
+  match (outer.v, inner.v) {
+    (Some(o), Some(c)) => {
+      debug_assert(signals::untracked(fn() { scroll_edge(o) }) == ScrollEdgeEffect::ProgressiveBlur, "outer is ProgressiveBlur")
+      debug_assert(signals::untracked(fn() { scroll_edge(c) }) == ScrollEdgeEffect::ProgressiveBlur, "provide_look preserves outer scroll_edge")
+      eff.set(ScrollEdgeEffect::PureProgressiveBlur)
+      let _ = t.frame(ms=16.0)
+      debug_assert(signals::untracked(fn() { scroll_edge(c) }) == ScrollEdgeEffect::PureProgressiveBlur, "follows outer scroll_edge reactively")
+    }
+    _ => abort("not built")
+  }
+  t.dispose()
+}

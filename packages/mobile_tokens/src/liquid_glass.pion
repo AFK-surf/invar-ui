@@ -602,3 +602,22 @@ pub let frosted_tint : Double = 0.80
 
 ///|
 pub let frosted_saturation : Double = 1.8
+
+///| Progressive blur (`ScrollEdgeEffect::ProgressiveBlur`, `ProgressiveBlur`): variable 9-tap frosted blur modulated
+///| by the band's `View::fades` ramp, with a ground veil (`progressive_tint_*`) and gentle saturation lift
+///| (`progressive_saturation`). `PureProgressiveBlur` uses no tint and saturation `1.0`.
+pub let progressive_blur : Double = 32.0
+
+///|
+pub let progressive_tint_light : Double = 0.50
+
+///|
+pub let progressive_tint_dark : Double = 0.60
+
+///|
+pub let progressive_saturation : Double = 1.055
+
+///| Veil opacity for tinted progressive blur in `dark` (`0.60`) or light (`0.50`).
+pub fn progressive_tint_share(dark : Bool) -> Double {
+  if dark { progressive_tint_dark } else { progressive_tint_light }
+}

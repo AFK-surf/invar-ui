@@ -618,6 +618,7 @@ heat) is drawn as `Solid`, so the two never mix on one screen.
 | Lifted lens: slider / switch / tab | bezel 11, 9, 14; bend 12, 9, 13.5 | `liquid_lens_slider/switch/tab` |
 | The tab lens lifted | 20 wider and taller, dispersion 0.16, zoom 1.08 | `liquid_tab_lift_w/h`, `liquid_lens_tab` |
 | Lens stretched along its way | at most 15%, at 800 pt/s | `liquid_lens_stretch_*` |
+| Progressive blur (opt-in scroll edges) | radius 32, tint 50% light / 60% dark, sat 1.055, default easing `EaseOut` | `progressive_blur`, `progressive_tint_*`, `progressive_saturation`, `paint::ProgressiveEasing` |
 
 Rules: never draw glass yourself (one atom does, `a_liquid_glass.pion`; no `View::glass`, no `paint`'s glass, no
 other glass package); never a glass bar across the screen; never glass over a plain ground with nothing passing under

@@ -40,6 +40,8 @@ struct ShowcaseState {
   appearance : signals::Signal[Int]
   // (the chrome drawn of liquid glass, else solid)
   glass : signals::Signal[Bool]
+  // (scroll edges drawn with progressive blur, else default canvas fade)
+  progressive_blur : signals::Signal[Bool]
   system_dark : Bool
   photos : Array[String]
   pushes : signals::Ref[Int]
@@ -68,6 +70,7 @@ fn ShowcaseState::new(system_dark : Bool, photos : Array[String], chrome : Optio
     floating: FloatingCards::new(),
     appearance: signals::signal(2),
     glass: signals::signal(false),
+    progressive_blur: signals::signal(false),
     system_dark,
     photos,
     pushes: ui::ref_new(0),
@@ -232,6 +235,7 @@ fn showcase_window(parent : view::View, st : ShowcaseState) -> view::View {
   mobile_ui::Screen(parent, children=fn(root : view::View) -> Unit {
     mobile_tokens::provide_theme(root, fn() { st.dark() })
     mobile_tokens::provide_material(root, fn() { if st.glass.get() { mobile_tokens::SurfaceMaterial::LiquidGlass } else { mobile_tokens::SurfaceMaterial::Solid } })
+    mobile_tokens::provide_scroll_edge(root, fn() { if st.progressive_blur.get() { mobile_tokens::ScrollEdgeEffect::ProgressiveBlur } else { mobile_tokens::ScrollEdgeEffect::Fade } })
     let scrolls = [PagesScroll::new(), PagesScroll::new(), PagesScroll::new(), PagesScroll::new(), PagesScroll::new()]
     let home = st.home
     let chat_scroll = view::Scroll::list()

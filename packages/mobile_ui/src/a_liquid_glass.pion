@@ -308,6 +308,93 @@ pub fn frosted_glass(v : view::View, solid : () -> Int64) -> Unit {
   }))
 }
 
+///| Progressive blur descriptor modulated by the host node's `View::fades` ramp: tinted with `solid` when
+///| `pure == false`, clear with neutral saturation when `pure == true`. Falls back to `fallback` (the theme canvas) if
+///| `solid` is transparent (`alpha == 0`). When glass is forced solid by the system or renderer, the resolved opaque
+///| colour is drawn as the fallback fade automatically.
+fn progressive_blur_glass(
+  dark : Bool,
+  solid : Int64,
+  fallback : Int64,
+  blur~ : Double,
+  pure~ : Bool,
+  easing~ : paint::ProgressiveEasing = paint::ProgressiveEasing::EaseOut,
+) -> paint::Glass {
+  let s = (if (solid & 0xFFL) == 0L { fallback } else { solid }) | 0xFFL
+  let base = if pure {
+    paint::Glass::frosted(blur~, tint=0L, solid=s, saturation=1.0, progressive=true)
+  } else {
+    paint::Glass::frosted(
+      blur~,
+      tint=mobile_tokens::with_alpha(s, mobile_tokens::progressive_tint_share(dark)),
+      solid=s,
+      saturation=mobile_tokens::progressive_saturation,
+      progressive=true,
+    )
+  }
+  base.with_progressive_easing(easing)
+}
+
+///| Fills `v` with a progressive blur layer while `active()` holds (zero glass instances when inactive or zero-sized).
+fn progressive_blur_fill(
+  v : view::View,
+  ground~ : (view::View) -> Int64,
+  active~ : () -> Bool,
+  blur~ : Double = mobile_tokens::progressive_blur,
+  pure~ : Bool = false,
+  easing~ : paint::ProgressiveEasing = paint::ProgressiveEasing::EaseOut,
+) -> Unit {
+  let _ = v
+  .ground(view::Live::Is(0L))
+  .glass(view::Live::By(fn() {
+    if !active() {
+      return None
+    }
+    let th = mobile_tokens::theme(v)
+    Some(progressive_blur_glass(th.dark, ground(v), th.canvas, blur~, pure~, easing~))
+  }))
+}
+
+///| Fills an `EasingEdge` band according to `effect()`: solid `Canvas` ground with no glass for `Fade`, or transparent
+///| ground with progressive blur glass for `ProgressiveBlur` / `PureProgressiveBlur` (when `active()` holds).
+///| Switching `effect()` updates ground and glass in place with zero relayout (`tree_laid == 0`).
+fn easing_edge_fill(
+  v : view::View,
+  effect~ : () -> mobile_tokens::ScrollEdgeEffect,
+  active~ : () -> Bool,
+  blur~ : Double = mobile_tokens::progressive_blur,
+  ground~ : (view::View) -> Int64,
+  easing~ : paint::ProgressiveEasing = paint::ProgressiveEasing::EaseOut,
+) -> Unit {
+  surface_covers(v, SurfaceKind::Canvas)
+  let _ = v
+  .ground(view::Live::By(fn() {
+    match effect() {
+      Fade => ground(v)
+      ProgressiveBlur | PureProgressiveBlur => 0L
+    }
+  }))
+  .glass(view::Live::By(fn() {
+    match effect() {
+      Fade => None
+      ProgressiveBlur =>
+      if active() {
+        let th = mobile_tokens::theme(v)
+        Some(progressive_blur_glass(th.dark, ground(v), th.canvas, blur~, pure=false, easing~))
+      } else {
+        None
+      }
+      PureProgressiveBlur =>
+      if active() {
+        let th = mobile_tokens::theme(v)
+        Some(progressive_blur_glass(th.dark, ground(v), th.canvas, blur~, pure=true, easing~))
+      } else {
+        None
+      }
+    }
+  }))
+}
+
 ///| The lens of `lens` over what `v` covers (the tab bar's lifted selection over its glyphs), `formed` (followed on `v`,
 ///| `0 … 1`) of the way to all of a glass: none while it is flat or the subtree is not drawn of glass; drawn as `drawn`
 ///| says (followed: its size and stretch off its box, `View::ground_drawn`); its shadow cast on what is round it as it

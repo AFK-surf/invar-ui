@@ -544,3 +544,54 @@ test "soft edge: under a bar on its canvas, and on a ground of the shell's, rows
     }
   }
 }
+
+test "soft edge: provide_scroll_edge, effect override, and MobilePreset::with_scroll_edge switch NavBar/EasingEdge to progressive blur with tree_laid == 0" {
+  let eff = signals::signal(mobile_tokens::ScrollEdgeEffect::Fade)
+  let t = easing_edge_test_phone(fn(p) {
+    mobile_tokens::provide_scroll_edge(p, fn() { eff.get() })
+    let _ = NavBar(p, title=fn() { "Inbox" }, mode=TitleMode::Inline, scrolled=fn() { 80.0 })
+    let _ = EasingEdge(p, top=false, height=56.0, past=fn() { 80.0 }, effect=fn() { mobile_tokens::ScrollEdgeEffect::PureProgressiveBlur })
+  })
+  let _ = t.frames(3, ms=16.0)
+  // Top NavBar is Fade (0 glass); bottom EasingEdge overrides with PureProgressiveBlur (1 progressive glass).
+  let count_prog = fn() -> Int {
+    let sc = t.scene()
+    let mut n = 0
+    for i in 0..<sc.ninst {
+      let b = i * ui::inst_size
+      if (sc.inst[b + 5].to_double() - 5.0).abs() < 0.01 && sc.inst[b + 22].to_double() < -0.5 {
+        n = n + 1
+      }
+    }
+    n
+  }
+  debug_assert(count_prog() == 1, "only overridden bottom edge is progressive blur initially: \{count_prog()}")
+  eff.set(mobile_tokens::ScrollEdgeEffect::ProgressiveBlur)
+  let _ = t.frame(ms=16.0)
+  debug_assert(t.frame_perf().tree_laid == 0, "switch to ProgressiveBlur lays out nothing")
+  debug_assert(count_prog() == 2, "top NavBar + bottom EasingEdge both progressive: \{count_prog()}")
+  eff.set(mobile_tokens::ScrollEdgeEffect::Fade)
+  let _ = t.frame(ms=16.0)
+  debug_assert(t.frame_perf().tree_laid == 0 && count_prog() == 1, "back to Fade lays out nothing")
+  t.dispose()
+
+  let t2 = ui::Tester::tree(fn(root : view::View) {
+    let _ = root.box(fn(p : view::View) -> Unit {
+      mobile_tokens::provide_preset(p, fn() { mobile_tokens::MobilePreset::default().with_scroll_edge(mobile_tokens::ScrollEdgeEffect::ProgressiveBlur) })
+      mobile_tokens::provide_safe_area(p, 59.0, 34.0)
+      let _ = p.fill()
+      let _ = NavBar(p, title=fn() { "Notes" }, mode=TitleMode::Inline, scrolled=fn() { 80.0 })
+    })
+  }, w=393.0, h=852.0, platform=1)
+  let _ = t2.frames(3, ms=16.0)
+  let sc2 = t2.scene()
+  let mut prog2 = 0
+  for i in 0..<sc2.ninst {
+    let b = i * ui::inst_size
+    if (sc2.inst[b + 5].to_double() - 5.0).abs() < 0.01 && sc2.inst[b + 22].to_double() < -0.5 {
+      prog2 = prog2 + 1
+    }
+  }
+  debug_assert(prog2 >= 1, "MobilePreset::with_scroll_edge enables progressive blur on NavBar")
+  t2.dispose()
+}
