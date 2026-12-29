@@ -1,0 +1,25 @@
+///| The mark of a company or a product in its own colours, one SVG each. An app has only the marks it calls for, each by its function
+///| (`invar_logos::google_logo()`). The same names in `invar_icons` are the marks in one colour, that of the words beside them.
+///| Drawn by Invar's own `ui_svg`: `<ui_svg::Svg in={v} xml={google_logo().svg()} size={20.0} />`.
+pub struct Logo {
+  /// As in `invar_icons`: `google-logo`.
+  pub name : String
+  /// The colour of a mark its owner shows in black on a light ground, and in `pale` on a dark one. Both are empty where a mark keeps its colours.
+  priv ink : String
+  priv pale : String
+  /// All after `<svg`.
+  priv rest : String
+}
+
+///| Its SVG, a square with the mark in its middle, as large as the icons of one size are beside it. `dark`: for a dark ground, where
+///| a mark that is black by its owner's hand is white.
+pub fn Logo::svg(self : Logo, dark~ : Bool = false) -> String {
+  let root = "<svg xmlns=\"http://www.w3.org/2000/svg\""
+  if self.ink == "" { return root + self.rest }
+  "\{root} color=\"\{if dark { self.pale } else { self.ink }}\"\{self.rest}"
+}
+
+///| Whether the mark is drawn in another colour on a dark ground.
+pub fn Logo::turns(self : Logo) -> Bool {
+  self.ink != ""
+}

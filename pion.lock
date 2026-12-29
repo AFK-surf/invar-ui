@@ -156,6 +156,13 @@ rev = "606ebf15e6a0d51823e2d4e1fc7d5d545583868e"
 subdir = "packages/strs"
 
 [[package]]
+name = "svg"
+git = "https://github.com/AFK-surf/invar.git"
+ref = "rev:817d2e1c1969b4bc52ef575aae1863aa5e88d8f6"
+rev = "817d2e1c1969b4bc52ef575aae1863aa5e88d8f6"
+subdir = "packages/svg"
+
+[[package]]
 name = "text"
 git = "https://github.com/AFK-surf/invar.git"
 ref = "rev:817d2e1c1969b4bc52ef575aae1863aa5e88d8f6"
@@ -182,6 +189,13 @@ git = "https://github.com/AFK-surf/invar.git"
 ref = "rev:817d2e1c1969b4bc52ef575aae1863aa5e88d8f6"
 rev = "817d2e1c1969b4bc52ef575aae1863aa5e88d8f6"
 subdir = "packages/ui_context"
+
+[[package]]
+name = "ui_svg"
+git = "https://github.com/AFK-surf/invar.git"
+ref = "rev:817d2e1c1969b4bc52ef575aae1863aa5e88d8f6"
+rev = "817d2e1c1969b4bc52ef575aae1863aa5e88d8f6"
+subdir = "packages/ui_svg"
 
 [[package]]
 name = "unicode_props"

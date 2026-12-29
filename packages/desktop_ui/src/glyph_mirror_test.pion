@@ -58,7 +58,7 @@ let glyph_mirror_test_keeps : Array[String] = [
   "airship alarm-clock alarm-clock-check alarm-clock-off alarm-clock-ring albums align-bottom align-left",
   "align-right align-top align-vertical alpha alt ambulance amphora amplifier angle annotation",
   "antenna-off anvil aperture app-badge app-badge-bottom-left app-badge-bottom-right app-badge-top-left",
-  "apple apple-book apple-logo apps-circle approx-equal arc-shape arcade-machine arcade-stick archive-check archive-off",
+  "apple apple-book apps-circle approx-equal arc-shape arcade-machine arcade-stick archive-check archive-off",
   "arrow-left-right arrow-loop arrow-up-down art-frame aspect-ratio aspect-ratio-1-1 aspect-ratio-16-9",
   "aspect-ratio-3-4 aspect-ratio-9-16 at-sign auto-layout auto-start-stop axe axis baby back-10 back-15",
   "back-30 back-5 background-blur background-remove backup bacon bacteria badge-check badge-percent",
@@ -176,7 +176,7 @@ let glyph_mirror_test_keeps : Array[String] = [
   "layers-sparkle leaf leaf-recycle leaf-zap led-strip lemon less-or-equal less-than less-than-circle",
   "letter-z-circle library license-plate light-bulb-alert light-bulb-off light-bulb-sparkle line",
   "line-cap-butt line-cap-round line-cap-square line-dashed line-dotted line-height line-join-bevel",
-  "line-join-miter line-join-round link link-check link-off link-plus linux-logo lipstick list-check list-cursor",
+  "line-join-miter line-join-round link link-check link-off link-plus lipstick list-check list-cursor",
   "list-restart list-search list-todo-rtl list-video live-photo lizard lock-check lock-clock lock-off locker",
   "log lollipop lounge-chair lowercase luggage-cart lunchbox magazine magic-lamp mail-bell mail-block",
   "mail-check mail-clock mail-coin mail-dot mail-down mail-fast mail-lock mail-megaphone mail-minus",
@@ -277,7 +277,7 @@ let glyph_mirror_test_keeps : Array[String] = [
   "waveform-settings waveform-share waveform-sparkle webhook wedding-rings weight-scale whale wheelbarrow",
   "wheelchair whisk whistle white-balance whiteboard whole-word wifi-alert wifi-off wind wind-down",
   "wind-snow wind-turbine wind-up window window-clock window-cursor window-lock window-plus window-shield",
-  "window-sparkle window-stack window-x windows windows-logo windshield-wiper windsock wink-tongue witch-hat workflow",
+  "window-sparkle window-stack window-x windows windshield-wiper windsock wink-tongue witch-hat workflow",
   "workspace wrench wrench-screwdriver x-ray xylophone yarn yin-yang yo-yo yoga-mat zap zap-auto",
   "zap-double zap-filled zap-off zap-sparkle zodiac-cancer zodiac-capricorn zodiac-leo zodiac-sagittarius",
   "zodiac-scorpio zodiac-virgo zoom-actual zoom-in zoom-out",
@@ -370,6 +370,13 @@ test "glyph_mirrors: every Invar drawing that is not its own mirror is said to t
     let own = desktop_tokens::glyph_rtl_own(icon)
     debug_assert(own is None || !desktop_tokens::glyph_mirrors(icon), "\{name}: drawn for right to left, and turned")
     let turns = desktop_tokens::glyph_mirrors(icon) || own is Some(_)
+    // (the mark of a company is what its owner drew, whichever way the page reads)
+    if name.ends_with("-logo") {
+      if turns {
+        wrong.push("\{name}: the mark of a company never turns")
+      }
+      continue
+    }
     let still = keeps.contains(name)
     let lopsided = glyph_mirror_test_lopsided(shapes, size) >= glyph_mirror_test_least
     if still {

@@ -2,7 +2,8 @@
 import { motionOf, railsOf } from "./motion.js";
 import { parts } from "./parts/index.js";
 import { select } from "./ui.js";
-import { axes, code, mannerOf, plain, presets, solid, views } from "./views.js";
+import { renderLogoSvg } from "../dist/logo.js";
+import { axes, code, isLogo, mannerOf, plain, presets, solid, views } from "./views.js";
 
 const $ = (id) => document.getElementById(id);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -105,8 +106,9 @@ const near = new IntersectionObserver((all) => {
       tell(one);
     }
 }, { rootMargin: "300px" });
+const wearing = ({ name, look, tint }) => `${name} ${isLogo(name) ? tint : ""} ${code(look)}`;
 function tell(one) {
-  const now = `${page.of.name} ${code(page.of.look)}`;
+  const now = wearing(page.of);
   if (!one.near || one.last === now) return;
   one.last = now;
   one.f();
@@ -118,10 +120,14 @@ const warm = (motion) => {
   return motion;
 };
 
+const first = { name: "camera", look: plain, tint: "own" };
 const page = {
   see, calm, later, choice, pick, rove, stop, stepOf,
   /** What is chosen in the sheet: an icon, which other parts show too, and the look the sheet has. The rest of the page stays plain. */
-  of: { name: "camera", look: plain },
+  of: first,
+  /** The logo `name` as it is in colour: undefined for another icon, for one drawn in one colour, and until `logos` has brought them. */
+  logo: (name) => (page.of.tint === "own" ? page.marks?.[name] : undefined),
+  logos: () => (page.bringing ??= bytesOf("logos").then((r) => r.json()).then((marks) => ((page.marks = marks), dock()))),
   woken, brought,
   /** The acts of the first screen, worked out at build. */
   ready: READY,
@@ -140,7 +146,7 @@ const page = {
   },
   /** `f` whenever what is chosen is not what `el` last drew, and `el` is near what is seen. Not called for what it was built with. */
   wear(el, f) {
-    worn.push({ el, f, last: `camera ${code(plain)}`, near: false });
+    worn.push({ el, f, last: wearing(first), near: false });
     // (watched anew, for one already watched is not told of again)
     near.unobserve(el);
     near.observe(el);
@@ -190,17 +196,20 @@ const langs = [];
 
 /* The dock: the four choices, and the six manners that are choices made together */
 const selects = Object.fromEntries(
-  ["manner", ...Object.keys(axes)].map((id) => [
+  ["manner", "tint", ...Object.keys(axes)].map((id) => [
     id,
-    select($(`d-${id}`), { draw: (name, size) => see.draw(name, size), onChange: (v) => page.set({ look: id === "manner" ? presets.get(v) : { ...page.of.look, [id]: id === "stroke" ? +v : v } }) }),
+    select($(`d-${id}`), { draw: (name, size) => see.draw(name, size), onChange: (v) => page.set(id === "tint" ? { tint: v } : { look: id === "manner" ? presets.get(v) : { ...page.of.look, [id]: id === "stroke" ? +v : v } }) }),
   ]),
 );
 function dock() {
-  const { look } = page.of;
+  const { name, look } = page.of;
+  // (a logo is its owner's: no style changes it)
+  $("dock").classList.toggle("logo", isLogo(name));
+  const logo = page.logo(name);
   selects.manner.value = mannerOf(look) ?? "";
   for (const axis of Object.keys(axes)) selects[axis].value = look[axis];
-  $("d-icon").innerHTML = see.draw(page.of.name, 24, look);
-  $("d-name").textContent = page.of.name;
+  $("d-icon").innerHTML = logo ? see.mark(logo, 24) : see.draw(name, 24, look);
+  $("d-name").textContent = name;
 }
 // (the four stand folded behind the style)
 const unfold = (to) => $("d-more").setAttribute("aria-expanded", $("dock").classList.toggle("open", to));
@@ -212,7 +221,10 @@ $("dock").addEventListener("keydown", (e) => {
   unfold(false);
   $("d-more").focus();
 });
-$("d-copy").addEventListener("click", (e) => page.copy(see.draw(page.of.name, 24, page.of.look).replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"'), e.currentTarget));
+$("d-copy").addEventListener("click", (e) => {
+  const logo = page.logo(page.of.name);
+  page.copy(logo ? renderLogoSvg(logo) : see.draw(page.of.name, 24, page.of.look).replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"'), e.currentTarget);
+});
 
 /* Every `<b data-i="name" data-s="size">` is an icon of the set, drawn at build. It moves as a pointer comes over it, or over
    the button or link it stands in; a finger taps. */

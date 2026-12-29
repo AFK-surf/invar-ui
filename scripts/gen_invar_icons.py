@@ -172,6 +172,7 @@ from icon_shards import (
     shard_zzzy_h_media,
     shard_zzzy_h_people,
     shard_zzzy_h_marks,
+    shard_zzzz_logos,
 )
 
 SHARDS = (
@@ -328,6 +329,7 @@ SHARDS = (
     shard_zzzy_h_media,
     shard_zzzy_h_people,
     shard_zzzy_h_marks,
+    shard_zzzz_logos,
 )
 
 # Objects stand where the eye finds their middle; the generator seats them. The signs
@@ -425,14 +427,15 @@ def master(name):
     return dict(_drawn(name))
 
 
-def drawing(name, family, *parts, pivots=(), dx=0, hidden=(), solid=(), seated=True, dark=False, soft=False, body=None, turned=()):
+def drawing(name, family, *parts, pivots=(), dx=0, hidden=(), solid=(), seated=True, dark=False, soft=False, body=None, turned=(), given=False):
     """What a call of `add` in a shard comes to: the lines end in the walls they meet, and an object is on its seat.
     What is `dark` is a plate in the outline too, and what is cut out of it is cut out of both.
     What is `soft`, as a bow or a string, has no corners that the setting could make hard, or its parts that are named so
     have none (`icon_corners`).
     `body` is what lies in the paler ink when it is toned, where its lines and its solid do not say it (`icon_tones`): shells
     and plates, or an empty row for a drawing that goes round nothing. `turned` has a point in every white of which its solid
-    says the wrong thing."""
+    says the wrong thing. What is `given` is a mark that belongs to someone (`shard_zzzz_logos`): no setting changes a corner of it,
+    and the rules for what the set draws itself are not asked of it."""
     if not parts or family not in FRAMES:
         raise ValueError(name)
     # `solid` replaces the parts when the icon is filled. A closed Q in it
@@ -453,7 +456,7 @@ def drawing(name, family, *parts, pivots=(), dx=0, hidden=(), solid=(), seated=T
     # A sign of lines alone is fitted to the size of its frame; an object keeps the size it is drawn at.
     assert not (seated and fitted(family) and all(k in "LSEUT" for k,*_ in parts+solid)), f"{name}: draw it in a square frame"
     assert not dark or not solid and all(k in "PGQ" for k,*_ in parts), name
-    g = dict(family=family, parts=parts, pivots=pivots, dx=dx, hidden=hidden, solid=solid, dark=dark, soft=soft, body=body if body is None else list(body), turned=list(turned))
+    g = dict(family=family, parts=parts, pivots=pivots, dx=dx, hidden=hidden, solid=solid, dark=dark, soft=soft, body=body if body is None else list(body), turned=list(turned), given=given)
     g['solid'] = owned(g)
     return placed(g) if seated else g
 
@@ -500,8 +503,10 @@ def coord(x):
     return word(round(x*384))
 
 def straights(primitive, pts):
-    """Which pieces of a drawn curve are straight lines. Of those only the end is written down."""
-    return [all(segment(p,a,d) < .002 for p in (b,c)) for a,b,c,d in (pts[i:i+4] for i in range(0,len(pts)-1,3))] if primitive == 'Cubic' else []
+    """Which pieces of a drawn curve are straight lines. Of those only the end is written down, for as many as one sign counts;
+    any after them are written as the curves they are."""
+    line = [all(segment(p,a,d) < .002 for p in (b,c)) for a,b,c,d in (pts[i:i+4] for i in range(0,len(pts)-1,3))] if primitive == 'Cubic' else []
+    return [is_line and sum(line[:i]) < 88 for i,is_line in enumerate(line)]
 
 def written(kind, pts):
     """How many points of a run the record holds."""
@@ -554,7 +559,7 @@ def record(name, g, tones, bed=(), off=None):
     rows=[(look,when,run) for look,when in ((under,2),(g['parts'],bool(g['solid'])),(g['solid'],2)) for run in look]
     looks=[[(k,part,side,clockwise_shell(pts) if k in 'VP' else pts) for k,part,side,pts in look] for look in (g['parts'],g['solid'],under)]
     soft=g['soft'] or living(name)
-    bends=[*(corners(looks[2],soft=soft) if g['body'] else [[]]*len(under)),*corners(*looks[:2],soft=soft,hidden=g['hidden'])]
+    bends=[*(corners(looks[2],soft=soft) if g['body'] else [[]]*len(under)),*([[]]*len(rows) if g['given'] else corners(*looks[:2],soft=soft,hidden=g['hidden']))]
     alone={when: lines_alone(runs) for runs,when in ((g['parts'],bool(g['solid'])),(g['solid'],2))}
     inks=[*[icon_tones.BODY]*len(under),*tones,*[icon_tones.PLAIN]*len(g['solid'])]
     drawn=[(*row,bent,ink) for row,bent,ink in zip(rows,bends,inks)]

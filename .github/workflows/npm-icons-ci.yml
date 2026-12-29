@@ -4,7 +4,9 @@ on:
     paths:
       - 'npm/icons/**'
       - 'scripts/gen_npm_icons.py'
+      - 'scripts/gen_invar_logos.py'
       - 'packages/invar_icons/src/**'
+      - 'packages/invar_logos/svg/**'
       - 'packages/desktop_icon_pack/src/pack.pion'
       - 'packages/desktop_tokens/src/preset.pion'
       - 'packages/desktop_tokens/src/icon_motion.pion'
@@ -19,7 +21,9 @@ on:
     paths:
       - 'npm/icons/**'
       - 'scripts/gen_npm_icons.py'
+      - 'scripts/gen_invar_logos.py'
       - 'packages/invar_icons/src/**'
+      - 'packages/invar_logos/svg/**'
       - 'packages/desktop_icon_pack/src/pack.pion'
       - 'packages/desktop_tokens/src/preset.pion'
       - 'packages/desktop_tokens/src/icon_motion.pion'

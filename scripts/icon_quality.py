@@ -302,7 +302,7 @@ def craft(name, drawing):
     errors = []
     parts = [p for p in drawing["parts"] if p[1] not in drawing.get("hidden", ())]
     marks = [p for p in parts if p[0] not in "XZJ"]
-    if len(marks) > MARKS and name not in MANY:
+    if len(marks) > MARKS and name not in MANY and not drawing.get("given"):
         errors.append(f"{len(marks)} marks, at most {MARKS}")
     for i,(op,_,side,pts) in enumerate(marks):
         if op in "KD" and pts[1][0] < DOT-1e-6:
@@ -1190,14 +1190,28 @@ def specks(name, drawing):
     return small
 
 
-# The marks of two systems, drawn elsewhere (`shard_zzzw_systems`), and the rules each of them breaks. Their bends are no circles
-# of the ladder, and the leaf of the apple stands as near as it does in the mark. The penguin is kept line for line, with its small
-# eyes and what stands close to them. Every other rule is asked of them too.
-TAKEN = {"apple-logo": {"cut", "air", "stand"}, "linux-logo": {"cut", "specks", "stand", "tips", "weight"}}
+# The mark of a system, drawn elsewhere (`shard_zzzw_systems`), and the rules it breaks. Its bends are no circles of the ladder. The
+# penguin is kept line for line, with its small eyes and what stands close to them. Every other rule is asked of it too.
+TAKEN = {"linux-logo": {"cut", "specks", "stand", "tips", "weight"}}
+
+
+def given(drawing):
+    """What is asked of a mark kept as its owner draws it, in the place of all that is asked of what the set draws: that it is as
+    large as its neighbours and stands in the middle, that it is one ink and that the pen of a style leaves it alone."""
+    if any(op != "P" or side != HOLDS for op,_,side,_ in drawing["parts"]) or drawing["solid"]:
+        yield "a mark is plates that hold at every pen, the same in the outline and in the solid"
+    spans = [(min(axis),max(axis)) for axis in zip(*(p for op,_,_,pts in drawing["parts"] for p in outline(op,pts)))]
+    long = max(b-a for a,b in spans)
+    if not 12.9 < long < 14.1:
+        yield f"its long side is {long:.2f}, 13 for a full square to 14"
+    if any(a < .9 or b > 15.1 for a,b in spans):
+        yield "it stands outside the margin"
 
 
 def faults(name, drawing):
     """Everything a drawing is held to, one line for each fault. The gate and the proof of a draft ask the same."""
+    if drawing.get("given"):
+        return (f"given: {fault}" for fault in given(drawing))
     excused = TAKEN.get(name, ())
     return (fault for fault in every_fault(name, drawing) if fault.split(":")[0] not in excused)
 

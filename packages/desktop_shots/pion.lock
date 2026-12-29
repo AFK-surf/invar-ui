@@ -177,6 +177,13 @@ rev = "817d2e1c1969b4bc52ef575aae1863aa5e88d8f6"
 subdir = "packages/ui_context"
 
 [[package]]
+name = "ui_svg"
+git = "https://github.com/AFK-surf/invar.git"
+ref = "rev:817d2e1c1969b4bc52ef575aae1863aa5e88d8f6"
+rev = "817d2e1c1969b4bc52ef575aae1863aa5e88d8f6"
+subdir = "packages/ui_svg"
+
+[[package]]
 name = "unicode_props"
 git = "https://github.com/AFK-surf/pion-packages.git"
 ref = "tag:unicode_props-v0.1.2"

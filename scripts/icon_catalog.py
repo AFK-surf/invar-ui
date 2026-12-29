@@ -82,8 +82,9 @@ def gone(icons, before):
 
 def strayed(icons, before):
     """New icons put into a category in which none of their family stood before, where they are too many to have been
-    meant: rows added at the end of the list all fall into its last category. By category."""
-    first = lambda i: i.name.split('-')[0]
+    meant: rows added at the end of the list all fall into its last category. By category. A logo starts with its owner's
+    name, so `line-logo` is none of the family of `line`."""
+    first = lambda i: 'logo' if i.name.endswith('-logo') else i.name.split('-')[0]
     old = {i.name for i in before}
     family = Counter(map(first, before))
     stood = {(first(i), i.group) for i in before}

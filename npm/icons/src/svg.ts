@@ -105,7 +105,7 @@ export function renderIconData(icon: IconData, options: IconOptions = {}): IconR
   cache.set(key, result);
   return result;
 }
-function escapeXml(value: string) {
+export function escapeXml(value: string) {
   return value
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;")

@@ -165,7 +165,7 @@ def packages_of(root, out):
     pins = dict(re.findall(r"^(\w+) = (\{ git.*\})", known, re.M))
     for half, topic, path in pages(root):
         text, name = path.read_text("utf-8"), f"{half}_{topic.lower()}"
-        have = {**pins, **{p.name: '{ path = "%s" }' % p for a in (HALVES.get(half, "-ui")[:-2] + "*", "invar_icons")
+        have = {**pins, **{p.name: '{ path = "%s" }' % p for a in (HALVES.get(half, "-ui")[:-2] + "*", "invar_icons", "invar_logos")
                          for p in (root / "packages").glob(a)}}
         blocks = [m for m in FENCE.finditer(text) if m[1] == "pion"]
         files = {f"block_{i}" + "_test" * ("\ntest " in m[2]) + ".pion": "\n" * text.count("\n", 0, m.start(2)) + m[2] for i, m in enumerate(blocks)}

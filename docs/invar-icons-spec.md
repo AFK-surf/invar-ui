@@ -21,7 +21,7 @@ Open **Icons** in the Playground, or `#/icons`. A category on the left, the icon
 
 ## Coverage
 
-Beside the working set (navigation, files, agents, code) the catalog covers everyday things in thirteen groups: Commerce, Weather, Nature, Food, Travel, Health, Faces, Play, Objects, Shapes, Tools, Home and Clothes. State holds the locks and scans, Interface the devices. Two kinds are left out on purpose. Company logos belong to their owners, and hands beyond the two thumbs do not survive at 16 pt in this pen.
+Beside the working set (navigation, files, agents, code) the catalog covers everyday things in thirteen groups: Commerce, Weather, Nature, Food, Travel, Health, Faces, Play, Objects, Shapes, Tools, Home and Clothes. Logos holds the marks of companies and their products (`youtube-logo`), each in its owner's exact outline and one colour. State holds the locks and scans, Interface the devices. Hands beyond the two thumbs are left out on purpose: they do not survive at 16 pt in this pen.
 
 ## Appearance
 

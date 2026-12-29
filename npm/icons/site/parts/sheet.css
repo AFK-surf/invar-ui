@@ -23,7 +23,8 @@
 #dock { position: relative; display: flex; align-items: center; gap: 8px; padding: 12px; box-shadow: 0 -1px 0 var(--rule); }
 #d-icon { padding: 0 4px 0 12px; }
 #d-name { flex: 1; overflow: hidden; font-size: var(--t-small); line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
-#dock .manner { width: 168px; }
+#dock :is(.manner, .tint) { width: 168px; }
+#dock:not(.logo) .tint, #dock.logo :is(.manner, #d-more, .d-four) { display: none; }
 .d-four { position: absolute; z-index: 1; right: 12px; bottom: calc(100% + 8px); display: none; grid-template-columns: 1fr 1fr; gap: 10px 8px; width: 336px; max-width: calc(100% - 24px); padding: 12px; border-radius: 16px; background: #fff; box-shadow: var(--over); }
 .open .d-four { display: grid; }
 @media (pointer: coarse) { #dock :is(.ui-btn, .ui-select > button), #sheet .ui-field { --h: 40px; height: 40px; } #dock .square { width: 40px; } }
@@ -40,5 +41,5 @@
   #dock { flex-wrap: wrap; padding: 8px; }
   #d-icon { padding: 8px 4px 8px 8px; }
   #d-name { flex: 1 0 calc(100% - 64px); }
-  #dock .manner { flex: 1 1 100px; width: auto; }
+  #dock :is(.manner, .tint) { flex: 1 1 100px; width: auto; }
 }

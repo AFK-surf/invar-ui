@@ -313,13 +313,13 @@ test "invar: a side too steep to be counted leaves no outline open" {
 }
 
 test "invar: no solid of the set is handed on in strips" {
-  // The one with the most pieces is a cell with no border: five rows of dots, and none of them is cut.
+  // The one with the most pieces is the card of UnionPay, whose letters are cut out of it one by one, and none of them is cut.
   for name in invar_names() {
     let icon=icon_said(name)
     for width in [1.5,2.25,3.0] {
       for sharp in [true,false] {
         for sh in invar_draw(icon,1.0,255L,width,InvarLook::of(3,hard=sharp,solid=true),optical=true) {
-          debug_assert(sh.stroke!=0L || !sh.even_odd || sh.outlines.length()<=21,"\{name}: \{sh.outlines.length()}")
+          debug_assert(sh.stroke!=0L || !sh.even_odd || sh.outlines.length()<=24,"\{name}: \{sh.outlines.length()}")
         }
       }
     }
