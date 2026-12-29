@@ -912,7 +912,7 @@ fn pressable_on(by : view::View) -> () -> Bool {
 fn pressable_fill(face : view::View, kind : SurfaceKind) -> Int64 {
   let th = mobile_tokens::theme(face)
   if (kind == SurfaceKind::Well || kind == SurfaceKind::Pill) && surface_on_glass(face) && liquid_drawn(face) {
-    return mobile_tokens::liquid_pill_on_glass(th.dark)
+    return surface_flat_glass(kind, th.dark)
   }
   if surface_on(face) == kind { surface_fill_here(face) } else { surface_fill_at(face, kind) }
 }

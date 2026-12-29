@@ -1421,7 +1421,7 @@ fn trend_line_view(
                 Some(f) => f()
                 None => words_here(e).chart.no_data
               }
-            }, style=.Footnote, ink_by=fn() { mobile_tokens::with_alpha(mobile_tokens::theme(e).ink2, share()) }, lines=Lines::One)
+            }, style=.Footnote, ink_by=fn() { mobile_tokens::with_alpha(ink_on(e, .Secondary), share()) }, lines=Lines::One)
           })
         })
         let _ = c.box(fn(foot : view::View) -> Unit {
@@ -1467,7 +1467,7 @@ fn trend_line_view(
               let room = fn() -> Double {
                 (mobile_tokens::trend_axis_w * words_grown(b, .Caption1)).max(steady_width(b, said(), mobile_tokens::TextStyle::Caption1))
               }
-              let _ = steady_line(b, said, room, style=.Caption1, ink_by=fn() { mobile_tokens::with_alpha(mobile_tokens::theme(b).ink2, share()) }, gap=fn() { 0.0 })
+              let _ = steady_line(b, said, room, style=.Caption1, ink_by=fn() { mobile_tokens::with_alpha(ink_on(b, .Secondary), share()) }, gap=fn() { 0.0 })
             })
           }
         })

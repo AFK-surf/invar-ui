@@ -249,8 +249,7 @@ fn section_list_side(over : view::View, parts : () -> Array[ListSection], label 
         .gap(view::Live::Is(mobile_tokens::sp_4))
         section_name_marked(item, lit)
         let words = Label(item, text=name, style=mobile_tokens::TextStyle::Footnote, lines=Lines::Wrap, ink_by=fn() {
-          let th = mobile_tokens::theme(item)
-          mobile_tokens::lerp_color(ink_of(th, Ink::Secondary), ink_of(th, Ink::Primary), lit.shown(item))
+          mobile_tokens::lerp_color(ink_on(item, .Secondary), ink_on(item, .Primary), lit.shown(item))
         })
         let _ = gives_way(words).hides(view::Live::Is(true))
         if count is Some(_) {

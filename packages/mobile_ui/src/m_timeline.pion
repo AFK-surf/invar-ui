@@ -225,8 +225,7 @@ pub fn TimelineStep(
         style=mobile_tokens::TextStyle::Callout,
         lines=Lines::Wrap,
         ink_by=fn() {
-          let th = mobile_tokens::theme(col)
-          if state() == Upcoming { th.ink2 } else { th.ink }
+          ink_on(col, if state() == Upcoming { Ink::Secondary } else { Ink::Primary })
         },
         weight_by=fn() { if state() == Active { mobile_tokens::timeline_current_weight } else { mobile_tokens::TextStyle::Callout.weight() } },
       )

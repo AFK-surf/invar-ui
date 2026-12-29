@@ -365,7 +365,7 @@ fn voice_bubble_body(
   }
   let room = fn() { steady_width(b, whole(), style, asked=weight) }
   let _ = steady_line(b, clock, room, style~, weight~, ink_by=fn() {
-    if out { mobile_tokens::voice_out_played(th()) } else { mobile_tokens::theme(b).ink2 }
+    if out { mobile_tokens::voice_out_played(th()) } else { ink_on(b, .Secondary) }
   }, gap=fn() { (room() - steady_width(b, clock(), style, asked=weight)).max(0.0).floor() })
   // (the rate: a capsule as wide whatever it says, its chosen ground turning on `m_choose`)
   match on_rate {

@@ -104,15 +104,9 @@ fn day_band_after(s : DayState) -> Bool {
   s.within && !s.end
 }
 
-///| The number's ink at rest (`chosen` aside): disabled `ink3`, today `accent`, else `ink`.
-fn day_ink_rest(th : mobile_tokens::Theme, s : DayState) -> Int64 {
-  if s.off {
-    th.ink3
-  } else if s.today {
-    th.accent
-  } else {
-    th.ink
-  }
+///| The number's ink at rest, before the chosen disc is drawn.
+fn day_ink_rest(disc : view::View, s : DayState) -> Int64 {
+  ink_on(disc, if s.off { Ink::Tertiary } else if s.today { Ink::Accent } else { Ink::Primary })
 }
 
 ///| `way`, how much of a part of the mark `m` is there, off to all of it or none of it as `on` says, on `m_choose`, from
@@ -241,9 +235,9 @@ pub fn DayMark(parent : view::View, number~ : () -> String, state~ : () -> DaySt
       ink_by=fn() {
         let th = mobile_tokens::theme(disc)
         if !traced {
-          return mobile_tokens::lerp_color(day_ink_rest(th, now().1), th.on_chosen, lit.shown(disc))
+          return mobile_tokens::lerp_color(day_ink_rest(disc, now().1), th.on_chosen, lit.shown(disc))
         }
-        let rest = mobile_tokens::lerp_color(day_ink_rest(th, now().1), th.on_chosen, done.shown(disc))
+        let rest = mobile_tokens::lerp_color(day_ink_rest(disc, now().1), th.on_chosen, done.shown(disc))
         mobile_tokens::lerp_color(rest, th.canvas, lit.shown(disc))
       }, trim=true,
     )

@@ -116,15 +116,15 @@ fn chip_in(
       if is_neutral {
         let fill = surface_fill_on(th, SurfaceKind::Floating, on)
         mobile_tokens::most_tint([
-          mobile_tokens::turn_tint(under, th.ink2, th.ink),
+          mobile_tokens::turn_tint(under, ink_on(hit, .Secondary), th.ink),
           surface_shown_tint(th, SurfaceKind::Floating, on, under),
           mobile_tokens::fade_tint(under, mobile_tokens::lerp_color(fill, th.ink, mobile_tokens::separator_hair_share)),
         ])
       } else {
         let tinted = mobile_tokens::tinted(th, under, mobile_tokens::tone_color(th, tone))
-        let target_ink = mobile_tokens::tone_ink(th, tone)
+        let target_ink = ink_on(hit, .Control(mobile_tokens::ButtonStyle::new(tone, .Tinted)))
         mobile_tokens::most_tint([
-          mobile_tokens::turn_tint(under, th.ink2, target_ink),
+          mobile_tokens::turn_tint(under, ink_on(hit, .Secondary), target_ink),
           mobile_tokens::fade_tint(under, tinted),
           mobile_tokens::fade_tint(under, mobile_tokens::lerp_color(tinted, target_ink, mobile_tokens::separator_hair_share)),
         ])
@@ -132,8 +132,8 @@ fn chip_in(
     })
     let ink = fn() {
       let th = mobile_tokens::theme(hit)
-      let target = if is_neutral { th.ink } else { mobile_tokens::tone_ink(th, tone) }
-      mobile_tokens::lerp_color(th.ink2, target, lit.shown(hit))
+      let target = if is_neutral { th.ink } else { ink_on(hit, .Control(mobile_tokens::ButtonStyle::new(tone, .Tinted))) }
+      mobile_tokens::lerp_color(ink_on(hit, .Secondary), target, lit.shown(hit))
     }
     // (its glyph stands at its end where no count is said after it)
     let end = glyph_end_by(hit, fn(style) {
@@ -798,7 +798,7 @@ pub fn Segmented(
             let on = surface_on(it)
             let under = surface_fill_here(it)
             mobile_tokens::most_tint([
-              mobile_tokens::turn_tint(under, th.ink2, th.ink),
+              mobile_tokens::turn_tint(under, ink_on(it, .Secondary), th.ink),
               surface_shown_tint(th, SurfaceKind::Pill, on, under),
             ])
           })
@@ -813,7 +813,7 @@ pub fn Segmented(
             .points(view::Live::Is(false))
             let _ = Label(face, text=name, style=text_style, weight=mobile_tokens::w_choice, shrinks=true, ink_by=fn() {
               let th = mobile_tokens::theme(it)
-              mobile_tokens::lerp_color(th.ink2, th.ink, chosen.shown(it).max(pressed.shown(it)))
+              mobile_tokens::lerp_color(ink_on(it, .Secondary), th.ink, chosen.shown(it).max(pressed.shown(it)))
             }, trim=true)
           })
         })
@@ -898,7 +898,7 @@ pub fn Segmented(
         for sw in ws {
           least = if sw > 0.0 { least.min(sw) } else { least }
         }
-        let tint = signals::untracked(fn() { let th = mobile_tokens::theme(row); mobile_tokens::turn_tint(th.ink, th.ink2, th.ink) })
+        let tint = signals::untracked(fn() { let th = mobile_tokens::theme(row); mobile_tokens::turn_tint(th.ink, ink_on(row, .Secondary), th.ink) })
         pill_on.go(row, starts, ws, to, mobile_tokens::m_move, speed, tint=tint / least)
       }
       row.reacts(selected, at_start=false, fn(i : Int) { if pill_on.on.untracked() != i { go(i, None) } })
@@ -1064,7 +1064,7 @@ pub fn Segmented(
           let pressed = choice_pressed(it, fn() { selected() == idx })
           let _ = Label(it, text=name, style=text_style, weight=mobile_tokens::w_choice, shrinks=true, ink_by=fn() {
             let th = mobile_tokens::theme(it)
-            mobile_tokens::lerp_color(th.ink2, th.ink, lit(it, idx).max(pressed.shown(it)))
+            mobile_tokens::lerp_color(ink_on(it, .Secondary), th.ink, lit(it, idx).max(pressed.shown(it)))
           }, trim=true)
         })
         let _ = segment.on_press(fn() { pick(idx) })
@@ -1143,7 +1143,7 @@ pub fn MetaChip(
     .min_height(view::Live::By(fn() { Some(hit_of(hit)) }))
     .lines_up(view::Live::Is(Some(view::Along::Middle)))
     .lies_along(view::Live::Is(view::Lies::Middle))
-    let on_glass = surface_on_glass_ctx.untracked(hit)
+    let on_glass = surface_on_glass(hit)
     let idle_fill_of = fn(v : view::View, th : mobile_tokens::Theme) -> Int64 {
       if on_glass && liquid_drawn(v) {
         mobile_tokens::liquid_pill_on_glass(th.dark)
@@ -1158,7 +1158,7 @@ pub fn MetaChip(
       if tone == mobile_tokens::Tone::Accent {
         ink_on(v, Ink::Accent)
       } else {
-        mobile_tokens::tone_ink(mobile_tokens::theme(v), tone)
+        ink_on(v, .Control(mobile_tokens::ButtonStyle::new(tone, .Tinted)))
       }
     }
     let lit = mobile_tokens::way_on(hit, active, tint_by=fn() {

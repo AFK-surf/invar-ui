@@ -43,12 +43,10 @@ pub fn FieldGroup(
     let has_error = fn() { error() != "" }
     // (the name's colour)
     let red = mobile_tokens::way_on(g, has_error, spec=mobile_tokens::m_field_error, tint_by=fn() {
-      let th = mobile_tokens::theme(g)
-      mobile_tokens::turn_tint(surface_fill_here(g), th.ink2, th.danger)
+      mobile_tokens::turn_tint(surface_fill_here(g), ink_on(g, .Secondary), ink_on(g, .Danger))
     })
     let ink_now = fn(v : view::View) -> Int64 {
-      let th = mobile_tokens::theme(v)
-      mobile_tokens::lerp_color(th.ink2, th.danger, red.shown(v))
+      mobile_tokens::lerp_color(ink_on(v, .Secondary), ink_on(v, .Danger), red.shown(v))
     }
     // (the name)
     let _ = g.box(fn(head : view::View) -> Unit {
@@ -150,13 +148,12 @@ fn field_group_line(line : view::View, said : () -> (String, Bool)) -> Unit {
     .width(view::Live::Is(Some(mobile_tokens::field_error_glyph + mobile_tokens::field_error_glyph_gap)))
     .height(view::Live::By(fn() { Some(mobile_tokens::style_line_of(mark, mobile_tokens::TextStyle::Footnote)) }))
     .hides(view::Live::Is(true))
-    let _ = Glyph(mark, name=invar_icons::alert_circle(), size=mobile_tokens::field_error_glyph, ink_by=fn() { mobile_tokens::theme(mark).danger })
+    let _ = Glyph(mark, name=invar_icons::alert_circle(), size=mobile_tokens::field_error_glyph, ink=Ink::Danger)
   })
   let _ = line.box(fn(w : view::View) -> Unit {
     let _ = gives_way(w)
     let _ = Label(w, text=fn() { said().0 }, style=mobile_tokens::TextStyle::Footnote, ink_by=fn() {
-      let th = mobile_tokens::theme(w)
-      if said().1 { th.danger } else { th.ink2 }
+      ink_on(w, if said().1 { Ink::Danger } else { Ink::Secondary })
     }, wrap=true)
   })
 }

@@ -34,7 +34,7 @@ pub fn RangeBar(
     row.reacts(chosen, at_start=false, fn(i : Int) {
       if slide.at.target() != i.to_double() {
         // (its way lands as the capsule comes within half a device pixel, a period's words turned ink2 to ink with it)
-        let tint = signals::untracked(fn() { let th = mobile_tokens::theme(row); mobile_tokens::turn_tint(surface_fill_here(row), th.ink2, th.ink) })
+        let tint = signals::untracked(fn() { let th = mobile_tokens::theme(row); mobile_tokens::turn_tint(surface_fill_here(row), ink_on(row, .Secondary), th.ink) })
         let wide = signals::untracked(fn() { pitch(base_placed_size(row).0) })
         slide.go(row, i.to_double(), None, if wide > 1.0 { wide } else { 1.0 }, tint)
       }
@@ -58,7 +58,7 @@ pub fn RangeBar(
         let pressed = choice_pressed(cell, on)
         let _ = Label(cell, text=o, style=mobile_tokens::TextStyle::Footnote, weight=mobile_tokens::w_semibold, ink_by=fn() {
           let th = mobile_tokens::theme(cell)
-          mobile_tokens::lerp_color(th.ink2, th.ink, slide.lit(cell, i).max(pressed.shown(cell)))
+          mobile_tokens::lerp_color(ink_on(cell, .Secondary), th.ink, slide.lit(cell, i).max(pressed.shown(cell)))
         }, tabular=true, trim=true)
       })
     })

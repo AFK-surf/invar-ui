@@ -718,8 +718,8 @@ fn markdown_editor_counted(text : String, sets : Array[MarkdownEditorSet]) -> Ar
 }
 
 ///| `markdown_editor_word_sets` as a field takes them.
-fn markdown_editor_field_sets(text : String, kind : DocKind, th : mobile_tokens::Theme) -> Array[ui::WordsSet] {
-  markdown_editor_counted(text, markdown_editor_word_sets(text, kind, th))
+fn markdown_editor_field_sets(text : String, kind : DocKind, th : mobile_tokens::Theme, secondary? : Int64) -> Array[ui::WordsSet] {
+  markdown_editor_counted(text, markdown_editor_word_sets(text, kind, th, secondary?=secondary))
 }
 
 ///| The colours of code's words: key words, strings, numbers and comments, as most languages write them.
@@ -784,12 +784,12 @@ fn markdown_editor_code_sets(text : String, th : mobile_tokens::Theme) -> Array[
 
 ///| The stretches of a block's words set otherwise: its mentions in `md_editor_mention_weight`; a ticked task's words in
 ///| the secondary ink with a line through them.
-fn markdown_editor_word_sets(text : String, kind : DocKind, th : mobile_tokens::Theme) -> Array[MarkdownEditorSet] {
+fn markdown_editor_word_sets(text : String, kind : DocKind, th : mobile_tokens::Theme, secondary? : Int64) -> Array[MarkdownEditorSet] {
   let out : Array[MarkdownEditorSet] = []
   match kind {
     DocCode(_) => return markdown_editor_code_sets(text, th)
     DocTask(true, _) => {
-      out.push(MarkdownEditorSet::{ from: 0, to: text.length(), weight: 0, color: th.ink2, strike: true })
+      out.push(MarkdownEditorSet::{ from: 0, to: text.length(), weight: 0, color: secondary.unwrap_or(th.ink2), strike: true })
       return out
     }
     DocHeading(_) => {
@@ -852,7 +852,7 @@ fn markdown_editor_words(w : view::View, host : MarkdownEditorHost, id : Int, ki
   }
   f.sets(fn(text : String) -> Array[ui::WordsSet] {
     let th = mobile_tokens::theme(w)
-    markdown_editor_field_sets(text, block().kind, th)
+    markdown_editor_field_sets(text, block().kind, th, secondary=ink_on(w, .Secondary))
   })
   let node = ui::field(
     w,
@@ -871,7 +871,7 @@ fn markdown_editor_words(w : view::View, host : MarkdownEditorHost, id : Int, ki
     edit=fn(_e : ui::FieldEdit) { host.typed(id) },
     colors_by=fn() {
       let th = mobile_tokens::theme(w)
-      (ink_of(th, ink), th.ink3, th.accent)
+      (ink_on(w, ink), ink_on(w, Ink::Tertiary), th.accent)
     },
     // (what kind of block it is and which: what is written in it is its value, and two blocks never have one name. Of the
     // kind it is built as, built anew as that turns: asked of the block, every block would say it again at each key typed)
@@ -1113,7 +1113,7 @@ pub fn MarkdownEditor(parent : view::View, host~ : MarkdownEditorHost) -> view::
         },
         colors_by=fn() {
           let th = mobile_tokens::theme(t)
-          (th.ink, th.ink3, th.accent)
+          (th.ink, ink_on(t, Ink::Tertiary), th.accent)
         },
         label_by=fn() { host.said(t).title },
       )

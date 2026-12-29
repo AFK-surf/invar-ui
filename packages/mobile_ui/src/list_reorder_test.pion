@@ -1217,15 +1217,16 @@ test "reorder list: a row over the others covers what it passes till it is where
   list_reorder_test_covers(false, 120)
   for hz in [120, 240] {
     list_reorder_test_covers(true, hz)
+    list_reorder_test_covers(true, hz, tray=true)
   }
 }
 
-///| The same changes on a sheet and in a glass tray, including the first frame two rows overlap.
-fn list_reorder_test_covers(tray : Bool, hz : Int) -> Unit {
+///| The same changes on a sheet, on a glass menu and in a glass tray, including the first frame two rows overlap.
+fn list_reorder_test_covers(glass : Bool, hz : Int, tray~ : Bool = false) -> Unit {
   let order = signals::signal(["One", "Two", "Three", "Four", "Five"])
   let list : signals::Ref[Option[view::View]] = ui::ref_new(None)
   let under : signals::Ref[Option[view::NodeId]] = ui::ref_new(None)
-  let t = list_reorder_test_app(order, list, under, tray~)
+  let t = list_reorder_test_app(order, list, under, glass~, tray~)
   let _ = t.frames(4, ms=16.0)
   t.set_frame_period(list_reorder_test_period(hz))
   let words = mobile_tokens::TextStyle::Body.line()
@@ -1247,7 +1248,7 @@ fn list_reorder_test_covers(tray : Bool, hz : Int) -> Unit {
           if (o.mid - r.mid).abs() < words {
             met = met + 1
             let above = if r.raised || !o.raised { r } else { o }
-            debug_assert(above.own == 1.0, "\{label}: \{r.words} and \{o.words} in one place, \{above.words} with a ground \{above.own} solid, tray \{tray}, \{hz}Hz")
+            debug_assert(above.own == 1.0, "\{label}: \{r.words} and \{o.words} in one place, \{above.words} with a ground \{above.own} solid, glass \{glass}, tray \{tray}, \{hz}Hz")
           }
         }
       }

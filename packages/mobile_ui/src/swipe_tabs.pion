@@ -259,7 +259,7 @@ pub fn SwipeTabs(
     let tint = fn() {
       signals::untracked(fn() {
         let th = mobile_tokens::theme(b)
-        mobile_tokens::turn_tint(th.ink, th.ink2, th.ink)
+        mobile_tokens::turn_tint(th.ink, ink_on(b, .Secondary), th.ink)
       })
     }
     // (to page `to` from where the pages are drawn, as fast as they go then or as `speed` says (pages a second: a
@@ -675,7 +675,7 @@ fn swipe_tabs_row(
           let th = mobile_tokens::theme(it)
           let (starts, ws) = geometry(wide(), reach)
           let (x, w) = capsule.shown(it, starts, ws)
-          mobile_tokens::lerp_color(th.ink2, th.ink, chips_covered(follow_size(starts, idx), follow_size(ws, idx), x, w).max(pressed.shown(it)))
+          mobile_tokens::lerp_color(ink_on(it, .Secondary), th.ink, chips_covered(follow_size(starts, idx), follow_size(ws, idx), x, w).max(pressed.shown(it)))
         }, trim=true)
       })
       let _ = tab.on_press(fn() { choose(idx) })

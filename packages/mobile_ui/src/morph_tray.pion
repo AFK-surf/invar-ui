@@ -416,9 +416,8 @@ fn morph_tray_up(s : view::View, host : TrayHost, mine : Int, laid : () -> (Doub
   })
   // (what it holds, cut to the same shape)
   let _ = s.box(fn(card : view::View) -> Unit {
-    // (every step stands on the dialog drawn beside it. Its wells keep their solid ground for the words
-    // on them even when the card behind them is glass)
-    surface_tells(card, SurfaceKind::Dialog)
+    // (each step stands on the dialog drawn beside it, in the same material)
+    surface_tells(card, SurfaceKind::Dialog, liquid=glass)
     let _ = motion_owns(card)
     .over(view::Live::Is(true))
     .points(view::Live::Is(false))
@@ -609,7 +608,7 @@ pub fn TrayPane(
           if liquid_drawn(col) { 0L } else { surface_fill(mobile_tokens::theme(col), SurfaceKind::Dialog) }
         }, tells=false)
       }
-      surface_tells(col, SurfaceKind::Dialog)
+      surface_tells(col, SurfaceKind::Dialog, liquid=LiquidLook::sheet(overlay=true))
     }
     let _ = col
     .fills_across(view::Live::Is(true))

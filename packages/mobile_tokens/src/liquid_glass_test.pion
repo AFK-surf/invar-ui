@@ -28,7 +28,7 @@ test "liquid glass: the veil is Invar's iOS 27 control glass, light and dark, tu
   debug_assert((liquid_veil_at(false, 44.0) & 0xFFFFFFFFL) == 0xFDFCFD67L && liquid_veil_at(true, 56.0) == 0x12121285L, "a control's")
   debug_assert((liquid_veil_at(false, 300.0) & 0xFFFFFFFFL) == 0xFDFCFD80L && liquid_veil_at(true, 160.0) == 0x121212A6L, "a panel's: 0x80 light, 0xA6 dark")
   debug_assert((liquid_veil_at(true, 112.0) & 0xFFL) == 0x96L, "half way: \{liquid_veil_at(true, 112.0) & 0xFFL}")
-  debug_assert((liquid_veil_words(false) & 0xFFFFFFFFL) == 0xFDFCFD80L && liquid_veil_words(true) == 0x121212A6L, "words read on panel glass, light and dark")
+  debug_assert((liquid_veil_words(false) & 0xFFL) == 0xCCL && (liquid_veil_words(true) & 0xFFL) == 0xC4L, "a denser veil for words, still below prominent glass")
   debug_assert(liquid_pill_on_glass(false) == liquid_pill_on_glass_light && liquid_pill_on_glass(true) == liquid_pill_on_glass_dark, "pill on glass translucent fills, light and dark")
   debug_assert(liquid_selection(false) == 0x00000014L && liquid_selection(true) == 0x0000004DL, "8% and 30% black")
   debug_assert(liquid_press_veil(false) == 0.75 && liquid_press_veil(true) == 0.16, "pressed: most of the way to white by day")
@@ -103,4 +103,44 @@ test "liquid glass menu morph: rect, cubic corner, rows reveal/exit, rows scale,
   debug_assert(liquid_menu_handover_alpha(liquid_menu_card_hide, true) == 1.0, "close whole above card_out")
   debug_assert(liquid_menu_handover_alpha(0.15, true) < 0.4, "close soft by p = 0.15")
   debug_assert(liquid_menu_handover_alpha(0.0, true) == 0.0, "close at 0 is 0.0")
+}
+
+test "liquid glass: a group and a key in it stay distinct and readable over the colours of the page" {
+  for dark in [false, true] {
+    let th = Theme::of(dark)
+    let well = liquid_well_on_glass(dark)
+    let pill = liquid_pill_on_glass(dark)
+    // Sample the panel over plain paper and the saturated pages that come closest to the reading floors.
+    let glass = if dark { [0x373737FFL, 0x004F00FFL, 0x790E79FFL] } else { [0xCFCECFFFL, 0xCAC9FFFFL, 0xFFC0C1FFL] }
+    for g in glass {
+      let card = over(g, well)
+      debug_assert(card != g && over(card, pill) != card && over(g, pill) != g, "a group and a key have their own grounds")
+      let base = if dark { liquid_words_ground.1 } else { liquid_words_ground.0 }
+      let group = over(base, well)
+      for pair in [(g, base), (card, group), (over(g, pill), over(base, pill)), (over(card, pill), over(group, pill))] {
+        let ground = pair.0
+        for ink in [(th.ink, lc_text), (liquid_ink_secondary(dark), lc_text), (liquid_ink_tertiary(dark), lc_mark), (liquid_tone_ink(th, .Accent), accent_least), (liquid_tone_ink(th, .Danger, on=pair.1), lc_text)] {
+          let lc = apca_min(over(ground, ink.0), ground)
+          debug_assert(lc >= ink.1, "ink \{ink.0} on \{ground} reads \{lc}, needs \{ink.1}")
+        }
+      }
+    }
+  }
+}
+
+test "liquid glass: a tinted action reads on the wells and pills of every brand" {
+  for seed in theme_contrast_seeds {
+    for dark in [false, true] {
+      let th = Theme::from_preset({ ..MobilePreset::default(), brand: Some(seed), dark })
+      for tone in [Tone::Accent, Tone::Danger] {
+        let least = if tone == Tone::Accent { accent_least } else { lc_text }
+        for under in [th.canvas, th.well, th.pill, th.pill_on_well] {
+          let ground = control_paint(th, ButtonStyle::new(tone, .Tinted), under).ground
+          let words = liquid_tone_ink(th, tone, on=ground)
+          let lc = apca_min(words, ground)
+          debug_assert(lc >= least, "brand \{seed}, dark \{dark}: \{words} on \{ground} reads \{lc}, needs \{least}")
+        }
+      }
+    }
+  }
 }

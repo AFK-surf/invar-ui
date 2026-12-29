@@ -445,8 +445,9 @@ test "align: a cut, a line in the colour round the group, is no line on it where
 
 test "align: the press ink is a cut on a glass well only, an opaque rule of the same hue is still checked" {
   let press = mobile_tokens::Theme::light().press
-  let glass = mobile_tokens::liquid_pill_on_glass(false)
-  for sample in [(glass, press, 0), (glass, press | 0xFFL, 1), (mobile_tokens::Theme::light().well, press, 1)] {
+  let well = mobile_tokens::liquid_well_on_glass(false)
+  let pill = mobile_tokens::liquid_pill_on_glass(false)
+  for sample in [(well, press, 0), (well, press | 0xFFL, 1), (pill, press, 0), (pill, press | 0xFFL, 1), (mobile_tokens::Theme::light().well, press, 1)] {
     let t = align_test_rows(16.0, short=16.0, ink=sample.1, fill=sample.0)
     let _ = t.frames(2, ms=16.0)
     let faults = align_test_faults(t, "rule")

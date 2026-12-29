@@ -425,12 +425,12 @@ test "morph_tray: with motion reduced the next step is there at once, the one be
   t.dispose()
 }
 
-///| The words `text` drawn (the last such: a step faded out under the one shown is drawn before it).
+///| The last drawing of `text`, including an editor's hint. A step faded out under this one is drawn first.
 fn morph_tray_test_words(t : ui::Tester, text : String) -> view::Drawn {
   let mut found : Option[view::Drawn] = None
-  for d in t.drawn() {
-    if d.words == text && d.alpha > 0.5 {
-      found = Some(d)
+  for e in t.drawn_words_found() {
+    if e.3 == text && e.0.alpha > 0.5 {
+      found = Some(e.0)
     }
   }
   match found {
@@ -1183,7 +1183,7 @@ fn morph_tray_test_told(v : view::View) -> String {
   })
 }
 
-test "morph_tray: a step, a whole one too, uses a solid dialog's context, whatever the tray is mounted in" {
+test "morph_tray: a step, a whole one too, uses a dialog's context, whatever the tray is mounted in" {
   for whole in [false, true] {
     let host = TrayHost::new()
     let told = ui::ref_new(["", "", ""])
@@ -1196,7 +1196,7 @@ test "morph_tray: a step, a whole one too, uses a solid dialog's context, whatev
           let _ = page_provide(v, top=fn() { 0.0 }, foot=fn() { 0.0 })
           let _ = page_behind_said(v)
           let _ = v.box(fn(at) { told.v[0] = morph_tray_test_told(at) })
-          let _ = Surface(v, kind=SurfaceKind::Dialog, children=fn(at) { told.v[1] = morph_tray_test_told(at) })
+          let _ = Surface(v, kind=SurfaceKind::Dialog, liquid=LiquidLook::sheet(overlay=true), children=fn(at) { told.v[1] = morph_tray_test_told(at) })
           tray(v)
         })
       })
@@ -1206,38 +1206,32 @@ test "morph_tray: a step, a whole one too, uses a solid dialog's context, whatev
     }))
     mobile_audit::walk_on(t, 60)
     debug_assert(told.v[0] == "on a sheet on nothing on nothing, glass false, toned true, laid in true, rows said true true, on a page true, over a ground true", "round it: \{told.v[0]}")
-    debug_assert(told.v[1] == "on a dialog on a sheet on nothing, glass false, toned false, laid in false, rows said false false, on a page false, over a ground false", "in a dialog: \{told.v[1]}")
+    debug_assert(told.v[1] == "on a dialog on a sheet on nothing, glass true, toned false, laid in false, rows said false false, on a page false, over a ground false", "in a dialog: \{told.v[1]}")
     debug_assert(told.v[2] == told.v[1], "whole \{whole}: in a step: \{told.v[2]}")
     t.dispose()
   }
 }
 
-///| A field's hint is drawn by the editor, on the node found by that hint.
-fn morph_tray_test_hint(t : ui::Tester) -> view::Drawn {
-  for e in t.drawn_words_found() {
-    if e.3 == "In a field" {
-      return e.0
-    }
-  }
-  abort("no field in the step")
-}
-
 ///| The grounds under each label's middle, and the stepper and both cuts in the group.
 fn morph_tray_test_glass(t : ui::Tester, th : mobile_tokens::Theme, glass : Bool) -> Unit {
-  let hint = morph_tray_test_hint(t)
+  let hint = morph_tray_test_words(t, "In a field")
   let dark = th.dark
+  let well = mobile_tokens::liquid_well_on_glass(dark)
   let pill = mobile_tokens::liquid_pill_on_glass(dark)
   let drawn = t.drawn()
+  guard ui::view_tree() is Some(tree) else { abort("no tree") }
   for label in ["In a well", "In a group", "A key", "In a field", "On a tile", "Another"] {
-    let word = if label == "In a field" { hint } else { morph_tray_test_words(t, label) }
+    let word = morph_tray_test_words(t, label)
     let (x, y) = (word.x + word.w / 2.0, word.y + word.h / 2.0)
-    let mut n = 0
+    // (count only the fills holding the words: a scrim can have the very same wash)
+    let fills : Array[Int64] = []
     for d in drawn {
-      if d.ground == pill && d.alpha == 1.0 && d.x <= x && x < d.x + d.w && d.y <= y && y < d.y + d.h {
-        n = n + 1
+      if (d.ground == pill || d.ground == well) && d.alpha == 1.0 && tree.holds(d.id, word.id) && d.x <= x && x < d.x + d.w && d.y <= y && y < d.y + d.h {
+        fills.push(d.ground)
       }
     }
-    debug_assert(n == (if !glass { 0 } else if label == "A key" { 2 } else { 1 }), "\{label}, dark \{dark}, glass \{glass}: \{n} translucent fills")
+    let want : Array[Int64] = if !glass { [] } else if label == "A key" { [well, pill] } else { [well] }
+    debug_assert(fills == want, "\{label}, dark \{dark}, glass \{glass}: \{fills.length()} translucent fills")
   }
   if !glass {
     let well = surface_fill_in(th, SurfaceKind::Well, SurfaceKind::Dialog, SurfaceKind::Canvas)
@@ -1276,7 +1270,7 @@ fn morph_tray_test_glass(t : ui::Tester, th : mobile_tokens::Theme, glass : Bool
   debug_assert(stepper && across && upright, "dark \{dark}, glass \{glass}: stepper \{stepper}, row cut \{across}, halves' cut \{upright}")
 }
 
-test "morph_tray: the card can turn to glass and back without layout while the wells in its steps stay solid" {
+test "morph_tray: the card and the wells in its steps turn to glass and back together without layout" {
   for dark in [false, true] {
     let solid = mobile_tokens::MobilePreset::default().with_dark(dark)
     let th = mobile_tokens::Theme::from_preset(solid)
@@ -1290,31 +1284,33 @@ test "morph_tray: the card can turn to glass and back without layout while the w
     // (a pane on an app's own card says it is a dialog, even in a glass look)
     let alone = morph_tray_test_look(TrayHost::new(), fn() { look.get() }, within=fn(page, _tray) {
       let _ = TrayPane(page, title=fn() { "A step" }, on_card=true, children=fn(body) {
-        debug_assert(!surface_on_glass(body), "dark \{dark}: a pane alone keeps its dialog's solid fills")
+        debug_assert(surface_on_glass(body), "dark \{dark}: a pane tells what stands on the app's glass")
         morph_tray_test_fills(body)
       })
     })
-    morph_tray_test_glass(alone, th, false)
+    morph_tray_test_glass(alone, th, true)
     alone.dispose()
     for step in morph_tray_test_ways() {
       let host = TrayHost::new()
       let t = morph_tray_test_look(host, fn() { look.get() })
       host.open(step)
       mobile_audit::walk_on(t, 120)
-      morph_tray_test_glass(t, th, false)
+      debug_assert(lg_test_overlay_glasses(t, dark) == 1, "one glass card behind the step")
+      morph_tray_test_glass(t, th, true)
       for material in [mobile_tokens::SurfaceMaterial::Solid, mobile_tokens::SurfaceMaterial::LiquidGlass] {
         look.set(solid.with_material(material))
         let _ = t.frame_as_host()
         let perf = t.frame_perf()
         debug_assert(perf.laid == 0 && perf.tree_laid == 0, "dark \{dark}, \{step.key}: the material turned lays nothing out: \{perf.laid} \{perf.tree_laid}")
-        morph_tray_test_glass(t, th, false)
+        morph_tray_test_glass(t, th, material == mobile_tokens::SurfaceMaterial::LiquidGlass)
       }
       t.set_reduce_transparency(true)
       let _ = t.frame_as_host()
+      debug_assert(lg_test_overlay_glasses(t, dark) == 0, "the same card drawn solid")
       morph_tray_test_glass(t, th, false)
       t.set_reduce_transparency(false)
       let _ = t.frame_as_host()
-      morph_tray_test_glass(t, th, false)
+      morph_tray_test_glass(t, th, true)
       mobile_audit::assert_idle_quiet(t, label="a tray of glass, dark \{dark}, \{step.key}")
       t.dispose()
     }
@@ -1358,7 +1354,7 @@ test "morph_tray: a pane said to lie on the card draws no second card in a tray,
       let _ = TrayPane(v, title=fn() { "Step \{at}" }, on_card=true, children=fn(body) { told.v[at] = morph_tray_test_told(body) })
     }
     pane(page, 0)
-    let _ = Surface(page, kind=SurfaceKind::Dialog, children=fn(card) { pane(card, 1) })
+    let _ = Surface(page, kind=SurfaceKind::Dialog, liquid=LiquidLook::sheet(overlay=true), children=fn(card) { pane(card, 1) })
   })
   debug_assert(told.v[0] == told.v[1] && told.v[1] != "", "a pane on a card of an app's own: \{told.v[0]}, on a dialog: \{told.v[1]}")
   both.dispose()
@@ -1408,23 +1404,156 @@ fn morph_tray_test_panel(dark : Bool, body : (view::View) -> Unit, tray~ : Bool 
   t
 }
 
+///| A popover, drawn by its host over the page.
+fn morph_tray_test_popover(dark : Bool, glass : Bool, body : (view::View) -> Unit) -> ui::Tester {
+  let from : signals::Ref[Option[view::View]] = ui::ref_new(None)
+  let card = PopoverHost::new()
+  let look = mobile_tokens::MobilePreset::default().with_dark(dark)
+  let t = morph_tray_test_look(TrayHost::new(), fn() { if glass { look.with_material(.LiquidGlass) } else { look } }, within=fn(p, _mount) {
+    from.v = Some(p.box(fn(v : view::View) { let _ = v.margin(view::Live::Is((170.0, 90.0, 0.0, 0.0))).fixed(44.0, 44.0) }))
+    let _ = Popover(p, host=card)
+  })
+  guard from.v is Some(at) else { abort("no control") }
+  card.show(from=at, label=fn() { "Settings" }, content=fn(v) {
+    let _ = v.padding(view::Live::Is((16.0, 16.0, 16.0, 16.0)))
+    body(v)
+  })
+  mobile_audit::walk_on(t, 90)
+  t
+}
+
+///| Read the grounds from back to front. The tester draws the veil but does not sample the page through it.
+///| Start there with a sample of the glass, then composite the group, the tint of a key and the ink as drawn.
+fn morph_tray_test_read(t : ui::Tester, dark : Bool, checks : Array[(String, Double)]) -> Unit {
+  let drawn = t.drawn()
+  let faults : Array[String] = []
+  for check in checks {
+    let d = morph_tray_test_words(t, check.0)
+    let (x, y) = (d.x + d.w / 2.0, d.y + d.h / 2.0)
+    // (plain paper, a page of coloured bands and saturated colour under the panel)
+    let samples = if dark { [0x454545FFL, 0x654109FFL, 0x790E79FFL] } else { [0xDCDBDCFFL, 0xFFD486FFL, 0xCAC9FFFFL] }
+    for sample in samples {
+      let mut ground = sample
+      let mut seen = false
+      for g in drawn {
+        if g.id == d.id {
+          break
+        }
+        if x < g.x || x >= g.x + g.w || y < g.y || y >= g.y + g.h {
+          continue
+        }
+        if g.glass is Some(_) {
+          seen = true
+          ground = sample
+        } else if seen && g.words == "" && (g.ground & 0xFFL) != 0L {
+          ground = mobile_tokens::over(ground, mobile_tokens::with_alpha(g.ground, g.alpha))
+        }
+      }
+      debug_assert(seen && d.alpha == 1.0, "\{check.0} drawn on the glass at rest")
+      let lc = mobile_tokens::apca_min(mobile_tokens::over(ground, d.ink), ground)
+      if lc < check.1 {
+        faults.push("\{check.0} on \{ground} at Lc \{lc}, needs \{check.1}")
+      }
+    }
+  }
+  debug_assert(faults.length() == 0, "dark \{dark}: \{faults.join("; ")}")
+}
+
+test "morph_tray: glass words in a step, in a group and on a tinted key read on the ground under each" {
+  for dark in [true, false] {
+    let t = morph_tray_test_panel(dark, fn(b) {
+      let _ = WellGroup(b, label=fn() { "Settings" }, children=fn(g) {
+        let _ = Row(g, title=fn() { "Currency" }, subtitle=fn() { "What it is counted in" }, trailing=Trailing::Value(fn() { "Euro" }), density=RowDensity::Well)
+        let _ = Segmented(g, labels=fn() { ["Daily", "Weekly", "Monthly"] }, selected=fn() { 0 }, on_select=fn(_i) { () }, label=fn() { "Period" })
+        let _ = DestructiveRow(g, title=fn() { "Delete account" }, on_press=fn() { () }, density=RowDensity::Well)
+      })
+      let _ = SummarySection(b, rows=fn() { [SummaryRow::new("order", label=fn() { "Order" }, value=fn() { "841" }, copy_value=fn() { "841" })] })
+      let _ = ChangeSummary(b, entries=fn() { [ChangeEntry::new("seats", label=fn() { "Seats" }, before=fn() { ChangeValue::new("Five") }, after=fn() { ChangeValue::new("Ten") })] })
+      let _ = SelectField(b, label=fn() { "Name" }, value=fn() { None }, placeholder=fn() { "Choose a name" }, on_open=fn() { () })
+      let _ = SendLaterPill(b, when=fn() { SendTime::new(0, 17 * 60) }, today=rich_composer_test_today(), on_press=fn() { () }, on_clear=fn() { () })
+      let _ = Button(b, label=fn() { "Remove everything" }, kind=ButtonKind::Destructive, on_press=fn() { () })
+    })
+    let text = mobile_tokens::lc_text
+    let link = mobile_tokens::lc_large
+    morph_tray_test_read(t, dark, [
+      ("What it is counted in", text), ("Euro", text), ("Weekly", text), ("Monthly", text), ("Delete account", text),
+      ("Order", text), ("Copy", link), ("Five", text), ("After", link), ("Choose a name", mobile_tokens::lc_mark),
+      ("Today 5:00 PM", link), ("Remove everything", text),
+    ])
+    // A key's own tint and a group each give the red more room than a pill on bare glass.
+    let th = mobile_tokens::Theme::of(dark)
+    let red = morph_tray_test_words(t, "Delete account").ink
+    debug_assert(if dark { mobile_tokens::oklch_of(red).1 >= mobile_tokens::oklch_of(th.danger).1 * 0.7 } else { red == th.danger }, "a destructive row keeps the red of the look")
+    let wash = mobile_tokens::tinted(th, surface_fill(th, SurfaceKind::Dialog), th.danger)
+    debug_assert(morph_tray_test_words(t, "Remove everything").ink == mobile_tokens::ensure_lc(th.danger, wash, text), "a tinted button reads on its own ground")
+    t.dispose()
+  }
+}
+
+test "morph_tray: error, placeholder and unselected words follow a change of material with the step open" {
+  for dark in [false, true] {
+    let t = morph_tray_test_panel(dark, fn(b) {
+      let _ = FieldGroup(b, label=fn() { "Transfer" }, error=fn() { "Check the amount" }, children=fn(g) {
+        let _ = AmountField(g, field=ui::Field::new(), title=fn() { "Amount" }, placeholder=fn() { "0.00" },
+          units=fn() { [AmountUnit::new("USD", name="Dollar")] }, unit=fn() { 0 }, on_unit=fn(_) { () }, menu=MenuHost::new())
+      })
+      let _ = RangeBar(b, options=fn() { ["Today", "Tomorrow"] }, chosen=fn() { 0 }, on_choose=fn(_) { () }, label=fn() { "Day" })
+      let _ = Button(b, label=fn() { "Confirm" }, kind=ButtonKind::Primary, on_press=fn() { () })
+    })
+    let th = mobile_tokens::Theme::of(dark)
+    for solid in [false, true, false] {
+      t.set_reduce_transparency(solid)
+      mobile_audit::walk_on(t, 30)
+      let error = if solid { th.danger } else { mobile_tokens::liquid_tone_ink(th, .Danger) }
+      let quiet = if solid { th.ink2 } else { mobile_tokens::liquid_ink_secondary(dark) }
+      let hint = if solid { th.ink3 } else { mobile_tokens::liquid_ink_tertiary(dark) }
+      debug_assert(morph_tray_test_words(t, "Check the amount").ink == error, "the error")
+      debug_assert(morph_tray_test_words(t, "Tomorrow").ink == quiet, "the other day")
+      debug_assert(morph_tray_test_words(t, "0.00").ink == hint, "a field's own placeholder")
+      debug_assert(morph_tray_test_words(t, "Confirm").ink == th.on_cta, "a solid control reads on its own fill")
+      if !solid {
+        morph_tray_test_read(t, dark, [("Check the amount", mobile_tokens::lc_text), ("Tomorrow", mobile_tokens::lc_text), ("0.00", mobile_tokens::lc_mark)])
+      }
+    }
+    t.dispose()
+  }
+}
+
+test "morph_tray: glass words in a pane laid on a menu, a sheet and a popover follow the glass beneath it" {
+  for dark in [false, true] {
+    let quiet = "Saved in your account"
+    let pane = fn(v : view::View) {
+      let _ = TrayPane(v, title=fn() { "Receipt" }, on_card=true, children=fn(b) {
+        let _ = Body(b, text=fn() { quiet }, ink=Ink::Secondary)
+        let _ = Surface(b, kind=SurfaceKind::Well, children=fn(g) {
+          let _ = Body(g, text=fn() { "In the group" }, ink=Ink::Secondary)
+        })
+      })
+    }
+    for kind in [Some(SurfaceKind::Menu), Some(SurfaceKind::Sheet), None] {
+      let look = mobile_tokens::MobilePreset::default().with_dark(dark).with_material(.LiquidGlass)
+      let t = match kind {
+        None => morph_tray_test_popover(dark, true, pane)
+        Some(k) => morph_tray_test_look(TrayHost::new(), fn() { look }, within=fn(p, _mount) {
+          let _ = Surface(p, kind=k, liquid=LiquidLook::sheet(overlay=true), children=pane)
+        })
+      }
+      let glass = mobile_tokens::liquid_ink_secondary(dark)
+      debug_assert(morph_tray_test_words(t, quiet).ink == glass, "a pane on glass, dark \{dark}: secondary ink directly on glass")
+      debug_assert(morph_tray_test_words(t, "In the group").ink == glass, "a pane on glass, dark \{dark}: a translucent well")
+      morph_tray_test_read(t, dark, [(quiet, mobile_tokens::lc_text), ("In the group", mobile_tokens::lc_text)])
+      t.set_reduce_transparency(true)
+      let _ = t.frame_as_host()
+      debug_assert(morph_tray_test_words(t, quiet).ink == mobile_tokens::Theme::of(dark).ink2, "a pane drawn solid")
+      t.dispose()
+    }
+  }
+}
+
 ///| A cut set in from both ends of a grouped card in a popover or a tray.
 fn morph_tray_test_cuts(pop : Bool, glass : Bool, dark : Bool, body : (view::View) -> Unit) -> Unit {
   let t = if pop {
-    let from : signals::Ref[Option[view::View]] = ui::ref_new(None)
-    let card = PopoverHost::new()
-    let look = mobile_tokens::MobilePreset::default().with_dark(dark)
-    let t = morph_tray_test_look(TrayHost::new(), fn() { if glass { look.with_material(.LiquidGlass) } else { look } }, within=fn(p, _mount) {
-      from.v = Some(p.box(fn(v : view::View) { let _ = v.margin(view::Live::Is((170.0, 90.0, 0.0, 0.0))).fixed(44.0, 44.0) }))
-      let _ = Popover(p, host=card)
-    })
-    guard from.v is Some(at) else { abort("no control") }
-    card.show(from=at, label=fn() { "Settings" }, content=fn(v) {
-      let _ = v.padding(view::Live::Is((16.0, 16.0, 16.0, 16.0)))
-      body(v)
-    })
-    mobile_audit::walk_on(t, 90)
-    t
+    morph_tray_test_popover(dark, glass, body)
   } else {
     morph_tray_test_panel(dark, body, glass~)
   }
