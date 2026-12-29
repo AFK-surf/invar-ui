@@ -1,7 +1,7 @@
 ///| One icon of the set. An app has only the icons it calls for, each by its function (`invar_icons::pen()`): the compiler
 ///| leaves out a function nobody calls, and its drawing with it. `icon_named` alone reaches them all.
 pub struct Icon {
-  /// Its place among the icons that all libraries draw, or past them. It may change as icons are added.
+  /// Its place among the icons that all libraries draw, or past them. It keeps it as icons are added.
   pub id : Int
   /// What it is called in every library, and in its motion: `folder`, `folder-filled`.
   pub name : String

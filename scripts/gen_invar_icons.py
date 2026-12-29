@@ -8,6 +8,7 @@ from functools import cache
 from math import dist, pi
 from pathlib import Path
 import json
+import re
 import icon_catalog
 import icon_codec
 from gen_desktop_icons import read_map
@@ -636,12 +637,22 @@ def functions(names):
     return {name: word for word, name in found.items()}
 
 
+def in_order(keys, first, was):
+    """`keys` in the order of their numbers: `first`, then those there `was` in the order they were in, then the new ones by name."""
+    first = list(first)
+    stay = [n for n in dict.fromkeys(was) if n in keys and n not in first]
+    return first+stay+sorted(set(keys)-{*first, *stay})
+
+
 def numbered():
-    """The names in the order of their numbers, those that every library has first."""
+    """The names in the order of their numbers, those that every library has first. An icon keeps the number `data.pion` gives it:
+    were they counted by name, a new one would turn the function of all after it, and every test that draws one would run again."""
     shared=[row[0] for row in read_map(ROOT/'scripts/desktop_icon_map.txt')]
-    keys=names()
-    assert set(shared)<=set(keys)
-    return shared+sorted(set(keys)-set(shared))
+    keys=set(names())
+    assert set(shared)<=keys
+    data=ROOT/'packages/invar_icons/src/data.pion'
+    was=re.findall(r'(?m)^pub fn \w+\(\) -> Icon \{[^"]*"([a-z0-9-]+)"',data.read_text()) if data.exists() else []
+    return in_order(keys,shared,was)
 
 
 @cache
