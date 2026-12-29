@@ -117,6 +117,15 @@ fn told_once_rows() -> Array[ToldOnceRow] {
     told_once_row("SummarySection on_copied", "Total: $29", told_once_click("Copy"), fn(p, tell) {
       SummarySection(p, title=fn() { "Order" }, rows=fn() { [SummaryRow::new("a", label="Total", value="$29")] }, copy_text=copies, on_copied=tell)
     }),
+    told_once_row("WindowControls on_minimize", "min", told_once_click("Minimize"), fn(p, tell) {
+      WindowControls(p, shown=fn() { true }, on_minimize=fn() { tell("min") })
+    }),
+    told_once_row("WindowControls on_maximize", "max", told_once_click("Maximize"), fn(p, tell) {
+      WindowControls(p, shown=fn() { true }, on_maximize=fn() { tell("max") })
+    }),
+    told_once_row("WindowControls on_close", "close", told_once_click("Close"), fn(p, tell) {
+      WindowControls(p, shown=fn() { true }, on_close=fn() { tell("close") })
+    }),
   ]
 }
 

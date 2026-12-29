@@ -32,6 +32,7 @@ your own.
 | **`Card`** `CardHeader` `CardFooter` | One thing among others like it, side by side, with a head and a foot. | Rows (`Section`); a figure (`StatCard`). |
 | **`Sidebar`** | The app's places in groups, what is new in each and what may be done to it; it folds to its icons, by itself where a page would have less than `page_least` beside it. | Faces of one page (`Tabs`); things within things (`TreeView`). |
 | **`SplitView`** | A list and the one chosen beside it, a hand between them; `folded=` puts the list away, by a `SidebarButton` in the page. | More than two parts (`ResizablePanelGroup`). |
+| **`WindowControls`** | Minimize, maximize/restore and close buttons for borderless desktop windows that draw their own title bar; hidden automatically elsewhere. | macOS traffic lights or system-drawn window chrome. |
 | **`Tabs`** | The faces of one thing, under its title; the documents open, each closed by its × (`on_close`). | Places of the app (`Sidebar`); fewer of the same rows (`Segmented`). |
 
 ## Acts

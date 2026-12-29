@@ -1,0 +1,558 @@
+///| Desktop window caption controls (minimize, maximize/restore, close): automatically shown only when the window owns
+///| its own caption buttons (`ui::window_keys_own_now`, such as borderless Windows and Linux windows), hidden elsewhere.
+///| On Windows, reports the maximize button rectangle to the host for Windows 11 Snap Layouts (`ui::window_snap`) and
+///| fuses host non-client hover/press states (`ui::window_snap_state`). Multiple strips in one window share a per-window
+///| candidate stack (last mounted wins) for both Snap Layouts and `keep_away`, handing ownership seamlessly back on
+///| hide, disable, occlusion, or unmount. Native Snap is revoked immediately if any upper interactive region returned by
+///| `Tree::taken_over` overlaps the button, if an ancestor is unseen (`Tree::in_unseen_group`), or if any of five inset
+///| sample points fails `Tree::target_at`. Handoffs wait for prior non-client hover/press state to clear (and for a
+///| client pointer event or unfocus after a press) so the next owner never inherits stale hover or press state.
+///| When a custom `on_maximize` callback is provided, native Snap Layouts registration is disabled so mouse clicks
+///| invoke `on_maximize` instead of being intercepted by Windows `HTMAXBUTTON`. On Windows with native Snap Layouts
+///| enabled (`use_snap`), the OS owns non-client hover tooltips on the maximize button while keyboard focus and
+///| client-side hover (Linux or custom `on_maximize`) show `tip_names`.
+///| All painting is delegated to `a_window_controls.pion`, presses to `a_pressable.pion`, and tooltips to `m_tip.pion`.
+
+import "desktop_tokens"
+import "headless"
+import "hostapi"
+import "signals"
+import "ui"
+import "view"
+
+///| One mounted `use_snap` maximize button candidate in a window's Snap stack.
+struct WinCtrlSnapEntry {
+  id : view::NodeId
+  view : view::View
+  ready : () -> Bool
+  mut rect : Option[(Double, Double, Double, Double)]
+}
+
+///| Version key gating `win_ctrl_reconcile_snap` so unchanged frames skip `taken_over` and `target_at`.
+#derive(Eq)
+struct WinCtrlSnapKey {
+  sel_rev : (Int, Int, Int, Int, Int, Int, Int, Bool)
+  hits : Int
+  covers : Int
+  entries_ver : Int
+  zoom : Double
+  handoff_wait : Int
+  snap_state : Int
+  focused : Bool
+}
+
+///| Per-window Snap Layouts coordinator: last mounted eligible candidate owns `window_snap` and reads
+///| `window_snap_state`. Only writes when `(owner, rect, zoom)` actually changes so idle frames stay at zero cost.
+struct WinCtrlSnapBook {
+  entries : Array[WinCtrlSnapEntry]
+  active_owner : signals::Signal[Option[view::NodeId]]
+  mut last_sent : Option[(Double, Double, Double, Double)]
+  mut last_zoom : Double
+  mut last_key : Option[WinCtrlSnapKey]
+  mut entries_ver : Int
+  mut snap_press_active : Bool
+  mut handoff_wait : Int // 0 = normal, 1 = waiting hover clear, 2 = waiting press release
+  mut stats_hook : Option[Int]
+  mut deferred : Bool
+}
+
+fn win_ctrl_snap_book_new() -> WinCtrlSnapBook {
+  WinCtrlSnapBook::{
+    entries: [],
+    active_owner: signals::signal(None),
+    last_sent: None,
+    last_zoom: 1.0,
+    last_key: None,
+    entries_ver: 0,
+    snap_press_active: false,
+    handoff_wait: 0,
+    stats_hook: None,
+    deferred: false,
+  }
+}
+
+let win_ctrl_snap_book : ui::WindowSlot[WinCtrlSnapBook] = ui::WindowSlot::new(win_ctrl_snap_book_new)
+
+///| One mounted `keep_away` strip candidate in a window's stack.
+struct WinCtrlKeepAwayEntry {
+  id : view::NodeId
+  view : view::View
+  band : Bool
+  mut seen : Bool
+}
+
+///| Version key gating `win_ctrl_reconcile_keep_away`.
+#derive(Eq)
+struct WinCtrlKeepAwayKey {
+  sel_rev : (Int, Int, Int, Int, Int, Int, Int, Bool)
+  hits : Int
+  entries_ver : Int
+}
+
+///| Per-window `keep_away` coordinator: last mounted visible, non-unseen strip owns `Tree::keeps_away`.
+struct WinCtrlKeepAwayBook {
+  entries : Array[WinCtrlKeepAwayEntry]
+  mut active_owner : Option[view::NodeId]
+  mut last_rect : Option[(Double, Double, Double, Double)]
+  mut last_band : Bool
+  mut entries_ver : Int
+  mut last_key : Option[WinCtrlKeepAwayKey]
+  mut stats_hook : Option[Int]
+}
+
+fn win_ctrl_keep_away_book_new() -> WinCtrlKeepAwayBook {
+  WinCtrlKeepAwayBook::{
+    entries: [],
+    active_owner: None,
+    last_rect: None,
+    last_band: false,
+    entries_ver: 0,
+    last_key: None,
+    stats_hook: None,
+  }
+}
+
+let win_ctrl_keep_away_book : ui::WindowSlot[WinCtrlKeepAwayBook] = ui::WindowSlot::new(win_ctrl_keep_away_book_new)
+
+///| Exact occlusion check for native Snap: rejects unseen ancestor groups, any positive-area overlap with upper
+///| interactive regions from `Tree::taken_over`, and falls back to five inset `Tree::target_at` probes.
+fn win_ctrl_snap_hit_clear(entry : WinCtrlSnapEntry, rect : (Double, Double, Double, Double)) -> Bool {
+  let (x, y, w, h) = rect
+  if w <= 0.0 || h <= 0.0 {
+    return false
+  }
+  let tree = entry.view.tree
+  if tree.in_unseen_group(entry.id) {
+    return false
+  }
+  let x1 = x + w
+  let y1 = y + h
+  for ov in tree.taken_over(entry.id) {
+    if ov.0 < x1 && ov.2 > x && ov.1 < y1 && ov.3 > y {
+      return false
+    }
+  }
+  let m = if w < h { w } else { h }
+  let e0 = m * 0.25
+  let e = if e0 < 0.5 { e0 } else { 0.5 }
+  let pts : Array[(Double, Double)] = [
+    (x + w * 0.5, y + h * 0.5),
+    (x + e, y + e),
+    (x1 - e, y + e),
+    (x + e, y1 - e),
+    (x1 - e, y1 - e),
+  ]
+  for p in pts {
+    if tree.target_at(p.0, p.1) != view::Target::Pressed(entry.id) {
+      return false
+    }
+  }
+  true
+}
+
+///| Reconciles the current window's Snap Layouts registration from the candidate stack (last mounted wins).
+///| Returns immediately with zero tree walks when all geometry, hit, cover, zoom, and state versions are unchanged.
+fn win_ctrl_reconcile_snap(wid : Int, force~ : Bool = false) -> Unit {
+  let book = win_ctrl_snap_book.untracked()
+  let snap_state = signals::untracked(ui::window_snap_state)
+  let focused = signals::untracked(fn() { ui::window_focused_of(wid) })
+  let cur_zoom = signals::untracked(fn() { ui::window_points_to_content_now(1.0) })
+  if book.active_owner.untracked() is Some(_) && snap_state == 2 {
+    book.snap_press_active = true
+  }
+  if !focused {
+    book.snap_press_active = false
+    if book.handoff_wait == 2 {
+      book.handoff_wait = 0
+    }
+  } else if book.handoff_wait == 1 && snap_state == 0 {
+    book.handoff_wait = 0
+  }
+  if book.entries.length() == 0 {
+    book.last_key = None
+    let prev = book.active_owner.untracked()
+    if prev is Some(_) {
+      if book.snap_press_active || snap_state == 2 {
+        book.handoff_wait = 2
+      } else if snap_state != 0 {
+        book.handoff_wait = 1
+      }
+      book.active_owner.set(None)
+    }
+    let want_sent : Option[(Double, Double, Double, Double)] = Some((0.0, 0.0, 0.0, 0.0))
+    if book.last_sent != want_sent || book.last_zoom != cur_zoom {
+      if ui::current_window_id() == wid && hostapi::window_current() == wid {
+        book.last_sent = want_sent
+        book.last_zoom = cur_zoom
+        ui::window_snap(0.0, 0.0, 0.0, 0.0)
+      } else if !view::tree_disposing() && !book.deferred {
+        book.deferred = true
+        ui::after_drawn_frame(fn() {
+          book.deferred = false
+          if ui::current_window_id() == wid && hostapi::window_current() == wid {
+            win_ctrl_reconcile_snap(wid, force=true)
+          }
+        })
+      }
+    }
+    return
+  }
+  let tree = book.entries[0].view.tree
+  let key = WinCtrlSnapKey::{
+    sel_rev: tree.sel_geometry_rev(),
+    hits: tree.hits_said(),
+    covers: tree.covers_said(),
+    entries_ver: book.entries_ver,
+    zoom: cur_zoom,
+    handoff_wait: book.handoff_wait,
+    snap_state,
+    focused,
+  }
+  if !force && key.sel_rev.7 && book.last_key == Some(key) {
+    return
+  }
+  book.last_key = Some(key)
+  let mut raw_winner_id : Option[view::NodeId] = None
+  let mut raw_winner_rect : (Double, Double, Double, Double) = (0.0, 0.0, 0.0, 0.0)
+  let mut i = book.entries.length() - 1
+  while i >= 0 {
+    let entry = book.entries[i]
+    if signals::untracked(entry.ready) {
+      match entry.rect {
+        Some(r) if r.2 > 0.0 && r.3 > 0.0 && win_ctrl_snap_hit_clear(entry, r) => {
+          raw_winner_id = Some(entry.id)
+          raw_winner_rect = r
+          break
+        }
+        _ => ()
+      }
+    }
+    i = i - 1
+  }
+  let prev_owner = book.active_owner.untracked()
+  if prev_owner is Some(prev) && Some(prev) != raw_winner_id {
+    if book.snap_press_active || snap_state == 2 {
+      book.handoff_wait = 2
+    } else if snap_state != 0 {
+      book.handoff_wait = 1
+    }
+  }
+  let (winner_id, winner_rect) = if book.handoff_wait != 0 {
+    (None, (0.0, 0.0, 0.0, 0.0))
+  } else {
+    (raw_winner_id, raw_winner_rect)
+  }
+  let want_sent : Option[(Double, Double, Double, Double)] = Some(winner_rect)
+  let owner_changed = winner_id != prev_owner
+  let rect_changed = book.last_sent != want_sent
+  let zoom_changed = book.last_zoom != cur_zoom
+  if !owner_changed && !rect_changed && !zoom_changed {
+    return
+  }
+  if owner_changed {
+    book.active_owner.set(winner_id)
+  }
+  if ui::current_window_id() == wid && hostapi::window_current() == wid {
+    book.last_sent = want_sent
+    book.last_zoom = cur_zoom
+    ui::window_snap(winner_rect.0, winner_rect.1, winner_rect.2, winner_rect.3)
+  } else if !view::tree_disposing() && !book.deferred {
+    book.deferred = true
+    ui::after_drawn_frame(fn() {
+      book.deferred = false
+      if ui::current_window_id() == wid && hostapi::window_current() == wid {
+        win_ctrl_reconcile_snap(wid, force=true)
+      }
+    })
+  }
+}
+
+///| Removes `id` from `book.entries` and tears down the `on_frame_stats` hook when the stack becomes empty.
+fn win_ctrl_snap_remove(wid : Int, id : view::NodeId) -> Unit {
+  let book = win_ctrl_snap_book.untracked()
+  let mut idx = -1
+  for i, e in book.entries {
+    if e.id == id {
+      idx = i
+      break
+    }
+  }
+  if idx >= 0 {
+    let _ = book.entries.remove(idx)
+    book.entries_ver = book.entries_ver + 1
+  }
+  if book.entries.length() == 0 {
+    if book.stats_hook is Some(hid) {
+      ui::remove_frame_stats(hid)
+      book.stats_hook = None
+    }
+  }
+  win_ctrl_reconcile_snap(wid, force=true)
+}
+
+///| Reconciles `Tree::keeps_away` from the window's `keep_away` strip stack (last mounted visible, non-unseen strip).
+///| Deduplicates updates so `Tree::keeps_away` is only written when `(rect, owner, band)` actually changes.
+fn win_ctrl_reconcile_keep_away(tree : view::Tree, force~ : Bool = false) -> Unit {
+  let book = win_ctrl_keep_away_book.untracked()
+  let key = WinCtrlKeepAwayKey::{ sel_rev: tree.sel_geometry_rev(), hits: tree.hits_said(), entries_ver: book.entries_ver }
+  if !force && key.sel_rev.7 && book.last_key == Some(key) {
+    return
+  }
+  book.last_key = Some(key)
+  let mut i = book.entries.length() - 1
+  while i >= 0 {
+    let entry = book.entries[i]
+    if entry.seen && !tree.in_unseen_group(entry.id) && (match tree.drawn_place(entry.id) { Some((_, _, a, _)) => a > 0.0, None => true }) {
+      let r = entry.view.rect()
+      if r.2 > 0.0 && r.3 > 0.0 {
+        if book.active_owner != Some(entry.id) || book.last_rect != Some(r) || book.last_band != entry.band {
+          book.active_owner = Some(entry.id)
+          book.last_rect = Some(r)
+          book.last_band = entry.band
+          tree.keeps_away(Some(r), owner=entry.id, band=entry.band)
+        }
+        return
+      }
+    }
+    i = i - 1
+  }
+  match book.active_owner {
+    Some(prev) => {
+      book.active_owner = None
+      book.last_rect = None
+      if tree.kept_away_owner() == Some(prev) {
+        tree.keeps_away(None)
+      }
+    }
+    None => ()
+  }
+}
+
+///| Removes `id` from the `keep_away` stack, removes its frame hook when empty, and hands ownership back.
+fn win_ctrl_keep_away_remove(tree : view::Tree, id : view::NodeId) -> Unit {
+  let book = win_ctrl_keep_away_book.untracked()
+  let mut idx = -1
+  for i, e in book.entries {
+    if e.id == id {
+      idx = i
+      break
+    }
+  }
+  if idx >= 0 {
+    let _ = book.entries.remove(idx)
+    book.entries_ver = book.entries_ver + 1
+  }
+  if book.entries.length() == 0 {
+    if book.stats_hook is Some(hid) {
+      ui::remove_frame_stats(hid)
+      book.stats_hook = None
+    }
+  }
+  win_ctrl_reconcile_keep_away(tree, force=true)
+}
+
+///| Builds a horizontal toolbar of desktop caption buttons in `parent`: minimize, maximize/restore, and close.
+///| Omit `shown` to follow `ui::window_keys_own_now`; omit `maximized` to follow `ui::window_zoomed`; omit `active` to
+///| follow `ui::window_focused_of` for the window that created this strip. Pass `on_minimize`, `on_maximize`, or
+///| `on_close` to override the default `ui::window_act` calls; passing `on_maximize` disables native Windows Snap
+///| Layouts (`ui::window_snap`) so mouse clicks invoke the custom callback. Set `keep_away=true` to register the
+///| strip's rectangle with `Tree::keeps_away` so overlays avoid overlapping the caption buttons.
+#render_thread
+pub fn WindowControls(
+  parent : view::View,
+  height~ : desktop_tokens::WindowControlsHeight = desktop_tokens::WindowControlsHeight::Compact,
+  shown? : () -> Bool,
+  maximized? : () -> Bool,
+  active? : () -> Bool,
+  snap~ : Bool = true,
+  keep_away~ : Bool = false,
+  keep_away_band~ : Bool = false,
+  show_minimize~ : Bool = true,
+  show_maximize~ : Bool = true,
+  maximize_disabled~ : Bool = false,
+  on_minimize? : () -> Unit,
+  on_maximize? : () -> Unit,
+  on_close? : () -> Unit,
+  words? : () -> WindowControlsWords,
+) -> view::View {
+  let wid = ui::reactive_window_id()
+  let shown = shown.unwrap_or(ui::window_keys_own_now)
+  let maximized = maximized.unwrap_or(ui::window_zoomed)
+  let active = active.unwrap_or(fn() { ui::window_focused_of(wid) })
+  let words = match words {
+    Some(f) => f
+    None => fn() { words_here(parent).window }
+  }
+  let on_min = match on_minimize { Some(f) => f, None => fn() { ui::window_act(1) } }
+  let on_max = match on_maximize { Some(f) => f, None => fn() { ui::window_act(2) } }
+  let on_cls = match on_close { Some(f) => f, None => fn() { ui::window_act(3) } }
+  let use_snap = snap && !maximize_disabled && on_maximize is None && desktop_tokens::platform_now(parent) == desktop_tokens::DesktopPlatform::Windows
+  parent.box(fn(holder : view::View) -> Unit {
+    let _ = holder
+    .rigid()
+    .moves_window(view::Live::Is(false))
+    .laid_nowhere(view::Live::By(fn() { !shown() }))
+    holder.show(shown, at_once=true, contents=true, fn(slot : view::View) -> Unit {
+      let _ = headless::toolbar(slot, fn() { words().group }, fn(strip : view::View, tb : headless::Toolbar) -> Unit {
+        let _ = strip
+        .row(view::Live::Is(true))
+        .rigid()
+        .height(view::Live::Is(Some(height.pt())))
+        .moves_window(view::Live::Is(false))
+        if keep_away {
+          let strip_id = strip.id()
+          let entry = WinCtrlKeepAwayEntry::{ id: strip_id, view: strip, band: keep_away_band, seen: false }
+          let book = win_ctrl_keep_away_book.untracked()
+          book.entries.push(entry)
+          book.entries_ver = book.entries_ver + 1
+          if book.stats_hook is None {
+            let tree = parent.tree
+            let hid = ui::on_frame_stats(fn(_stats : ui::FrameStats) -> Unit {
+              if ui::current_window_id() == wid && hostapi::window_current() == wid {
+                win_ctrl_reconcile_keep_away(tree)
+              }
+            })
+            book.stats_hook = Some(hid)
+          }
+          let _ = strip.on_visibility(every_rect=true, fn(seen : Bool, _part : Option[(Double, Double, Double, Double)]) -> Unit {
+            if entry.seen != seen {
+              entry.seen = seen
+              book.entries_ver = book.entries_ver + 1
+            }
+            win_ctrl_reconcile_keep_away(parent.tree, force=true)
+          })
+          let _ = strip.on_layout(fn(_x : Double, _y : Double, _w : Double, _h : Double) -> Unit {
+            win_ctrl_reconcile_keep_away(parent.tree, force=true)
+          })
+          let _ = strip.owns(fn() { win_ctrl_keep_away_remove(parent.tree, strip_id) })
+        }
+        if show_minimize {
+          let label = fn() { words().minimize }
+          let off = pressable_off(strip, fn() { false })
+          let _ = tb.item(strip, fn(btn : view::View) -> Unit {
+            let _ = pressable(btn, label~, on_press=on_min, disabled=off, feel=PressFeel::None, hit=0.0)
+            let _ = btn.rigid().moves_window(view::Live::Is(false))
+            tip_names(btn, label, side=TooltipSide::Below)
+            let _ = window_control_face(
+              btn,
+              kind=fn() { WindowControlKind::Minimize },
+              height~,
+              active~,
+              disabled=off,
+              external_hovered=fn() { false },
+              external_pressed=fn() { false },
+            )
+          }, disabled=off)
+        }
+        if show_maximize {
+          let label = fn() {
+            let w = words()
+            if maximized() { w.restore } else { w.maximize }
+          }
+          let max_off = pressable_off(strip, fn() { maximize_disabled })
+          let _ = tb.item(strip, fn(btn : view::View) -> Unit {
+            let _ = pressable(btn, label~, on_press=on_max, disabled=max_off, feel=PressFeel::None, hit=0.0)
+            let _ = btn.rigid().moves_window(view::Live::Is(false))
+            tip_names(btn, label, side=TooltipSide::Below)
+            let btn_id = btn.id()
+            let snap_ready = fn() { pressable_able(btn) && btn.takes_input() }
+            if use_snap {
+              let entry = WinCtrlSnapEntry::{ id: btn_id, view: btn, ready: snap_ready, rect: None }
+              let book = win_ctrl_snap_book.untracked()
+              book.entries.push(entry)
+              book.entries_ver = book.entries_ver + 1
+              if book.stats_hook is None {
+                let hid = ui::on_frame_stats(fn(_stats : ui::FrameStats) -> Unit {
+                  if ui::current_window_id() == wid && hostapi::window_current() == wid {
+                    win_ctrl_reconcile_snap(wid)
+                  }
+                })
+                book.stats_hook = Some(hid)
+              }
+              let unsub_ptr = btn.on_window_pointer(fn(_pt : Option[(Double, Double)]) -> Unit {
+                if book.handoff_wait != 2 && !book.snap_press_active {
+                  return
+                }
+                if ui::current_window_id() == wid && hostapi::window_current() == wid {
+                  let st = signals::untracked(ui::window_snap_state)
+                  if st != 2 {
+                    book.snap_press_active = false
+                  }
+                  if book.handoff_wait == 2 && (st == 0 || !signals::untracked(fn() { ui::window_focused_of(wid) })) {
+                    book.handoff_wait = 0
+                  }
+                  win_ctrl_reconcile_snap(wid, force=true)
+                }
+              })
+              let _ = btn.on_visibility(every_rect=true, fn(seen : Bool, part : Option[(Double, Double, Double, Double)]) -> Unit {
+                let next : Option[(Double, Double, Double, Double)] = match (seen, part) {
+                  (true, Some((x, y, w, h))) if w > 0.0 && h > 0.0 => Some((x, y, w, h))
+                  _ => None
+                }
+                if entry.rect != next {
+                  entry.rect = next
+                  book.entries_ver = book.entries_ver + 1
+                }
+                win_ctrl_reconcile_snap(wid, force=true)
+              })
+              btn.reacts(snap_ready, fn(_r : Bool) -> Unit {
+                book.entries_ver = book.entries_ver + 1
+                win_ctrl_reconcile_snap(wid, force=true)
+              }, at_start=false)
+              btn.reacts(ui::window_snap_state, fn(_st : Int) -> Unit {
+                win_ctrl_reconcile_snap(wid)
+              }, at_start=false)
+              btn.reacts(fn() { ui::window_focused_of(wid) }, fn(_f : Bool) -> Unit {
+                win_ctrl_reconcile_snap(wid)
+              }, at_start=false)
+              btn.reacts(fn() { ui::window_points_to_content_now(1.0) }, fn(_z : Double) -> Unit {
+                win_ctrl_reconcile_snap(wid, force=true)
+              }, at_start=false)
+              let _ = btn.owns(fn() {
+                unsub_ptr()
+                win_ctrl_snap_remove(wid, btn_id)
+              })
+            }
+            let ext_hover = if use_snap {
+              let book = win_ctrl_snap_book.untracked()
+              fn() { snap_ready() && book.active_owner.get() == Some(btn_id) && ui::window_snap_state() == 1 }
+            } else {
+              fn() { false }
+            }
+            let ext_press = if use_snap {
+              let book = win_ctrl_snap_book.untracked()
+              fn() { snap_ready() && book.active_owner.get() == Some(btn_id) && ui::window_snap_state() == 2 }
+            } else {
+              fn() { false }
+            }
+            let _ = window_control_face(
+              btn,
+              kind=fn() { if maximized() { WindowControlKind::Restore } else { WindowControlKind::Maximize } },
+              height~,
+              active~,
+              disabled=max_off,
+              external_hovered=ext_hover,
+              external_pressed=ext_press,
+            )
+          }, disabled=max_off)
+        }
+        let close_label = fn() { words().close }
+        let close_off = pressable_off(strip, fn() { false })
+        let _ = tb.item(strip, fn(btn : view::View) -> Unit {
+          let _ = pressable(btn, label=close_label, on_press=on_cls, disabled=close_off, feel=PressFeel::None, hit=0.0)
+          let _ = btn.rigid().moves_window(view::Live::Is(false))
+          tip_names(btn, close_label, side=TooltipSide::Below)
+          let _ = window_control_face(
+            btn,
+            kind=fn() { WindowControlKind::Close },
+            height~,
+            active~,
+            disabled=close_off,
+            external_hovered=fn() { false },
+            external_pressed=fn() { false },
+          )
+        }, disabled=close_off)
+      }, axis=headless::GroupAxis::Horizontal, wraps=true)
+    })
+  })
+}

@@ -1,0 +1,69 @@
+///| 3× Metal offscreen pictures of `desktop_ui::WindowControls`: all three height roles, active and inactive states,
+///| maximized/restore toggle, hover/press states (including Close red and press dark red), and keyboard focus ring.
+
+import "desktop_tokens"
+import "desktop_ui"
+import "view"
+
+fn shots_win_ctrl_row(
+  p : view::View,
+  title : String,
+  height : desktop_tokens::WindowControlsHeight,
+  maximized~ : Bool = false,
+  active~ : Bool = true,
+) -> Unit {
+  let _ = p.box(fn(bar : view::View) -> Unit {
+    let _ = bar
+    .row(view::Live::Is(true))
+    .height(view::Live::Is(Some(height.pt())))
+    .lines_up(view::Live::Is(Some(view::Along::Middle)))
+    .ground(view::Live::By(fn() { desktop_tokens::theme(bar).well }))
+    desktop_ui::provide_fill_under(bar, fn() { desktop_tokens::theme(bar).well })
+    let _ = bar.box(fn(lbl : view::View) -> Unit {
+      let _ = lbl.grow(view::Live::Is(1.0)).padding_logical(view::Live::Is((0.0, desktop_tokens::sp_12, 0.0, desktop_tokens::sp_12)))
+      let _ = desktop_ui::Label(lbl, text=fn() { title }, role=desktop_tokens::TextRole::Meta)
+    })
+    let _ = desktop_ui::WindowControls(
+      bar,
+      height~,
+      shown=fn() { true },
+      maximized=fn() { maximized },
+      active=fn() { active },
+      snap=false,
+    )
+  })
+}
+
+fn shots_window_controls_states(p : view::View) -> Unit {
+  let _ = p
+  .padding(view::Live::Is((desktop_tokens::sp_20, desktop_tokens::sp_20, desktop_tokens::sp_20, desktop_tokens::sp_20)))
+  .gap(view::Live::Is(desktop_tokens::sp_12))
+  shots_win_ctrl_row(p, "Compact 32pt — Active", desktop_tokens::WindowControlsHeight::Compact)
+  shots_win_ctrl_row(p, "Compact 32pt — Maximized (Restore)", desktop_tokens::WindowControlsHeight::Compact, maximized=true)
+  shots_win_ctrl_row(p, "Compact 32pt — Inactive window", desktop_tokens::WindowControlsHeight::Compact, active=false)
+  shots_win_ctrl_row(p, "Regular 40pt — Active", desktop_tokens::WindowControlsHeight::Regular)
+  shots_win_ctrl_row(p, "Tall 48pt — Active", desktop_tokens::WindowControlsHeight::Tall)
+}
+
+fn shots_window_controls_single(p : view::View) -> Unit {
+  let _ = p.padding(view::Live::Is((desktop_tokens::sp_16, desktop_tokens::sp_16, desktop_tokens::sp_16, desktop_tokens::sp_16)))
+  shots_win_ctrl_row(p, "Caption bar", desktop_tokens::WindowControlsHeight::Compact)
+}
+
+///| Every picture of `WindowControls` (light and dark).
+pub fn shots_window_controls(dir : String) -> Int {
+  let mut failed = 0
+  failed = failed + desktop_shots(dir, "window-controls-states", shots_window_controls_states, w=480.0, h=290.0)
+  failed = failed + desktop_shots(dir, "window-controls-hover-min", shots_window_controls_single, w=360.0, h=110.0, script="hover Minimize\nwait 350")
+  failed = failed + desktop_shots(dir, "window-controls-hover-max", shots_window_controls_single, w=360.0, h=110.0, script="hover Maximize\nwait 350")
+  failed = failed + desktop_shots(dir, "window-controls-hover-close", shots_window_controls_single, w=360.0, h=110.0, script="hover Close\nwait 350")
+  for look in [(false, "light"), (true, "dark")] {
+    let (dark, tag) = look
+    if !shot(dir, "window-controls-press-close-\{tag}", 360.0, 110.0, dark, fn(root : view::View) { desktop_frame(root, dark, shots_window_controls_single) }, script="hold 500 Close", frame=15, fps=60) {
+      failed = failed + 1
+    }
+  }
+  failed = failed + desktop_shots(dir, "window-controls-focus", shots_window_controls_single, w=360.0, h=110.0, script="key tab\nwait 200")
+  failed = failed + desktop_shots(dir, "window-controls-focus-close", shots_window_controls_single, w=360.0, h=110.0, script="key tab\nkey right\nkey right\nhover Close\nwait 350")
+  failed
+}
