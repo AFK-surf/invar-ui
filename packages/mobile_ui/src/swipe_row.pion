@@ -446,7 +446,7 @@ pub fn SwipeRow(
       tray(trays, trailing, headless_core::SwipeSide::Trailing, trailing_w)
     })
 
-    // Foreground row layer: opaque surface sliding on compositor layer (laid == 0)
+    // Foreground row layer: slides on the compositor (laid == 0)
     let grab_wx : signals::Ref[Double] = ui::ref_new(0.0)
     let grab_x : signals::Ref[Double] = ui::ref_new(0.0)
     let grab_rtl : signals::Ref[Bool] = ui::ref_new(false)
@@ -460,8 +460,11 @@ pub fn SwipeRow(
     let _ = r.box(fn(fg : view::View) -> Unit {
       // (pressed on its words it is swiped, never those picked where the page's are)
       words_pressed(fg)
-      // (a piece of what the row stands on, not one more on it: a grey group's lines are cut in it as in a plain row)
-      let _ = surface_drawn(fg, fg_surface, radius=SurfaceRadius::Keep, part_of=true)
+      // (a piece of the group, its cuts the group's. Cover the actions while they are drawn, all the way back.
+      // At rest the group's ground alone shows, a single translucent fill on glass)
+      let _ = surface_drawn(fg, fg_surface, radius=SurfaceRadius::Keep, part_of=true, shown=fn() {
+        if shown_side.get() == headless_core::SwipeSide::Closed { 0.0 } else { 1.0 }
+      })
       let _ = mobile_tokens::moved_by_way_on_pixels(
         fg,
         slide_way,

@@ -47,7 +47,7 @@ pub fn thumbnail_shown(source : String) -> Bool {
 ///| The grey a thumbnail is drawn in till its picture is there, or where it cannot be: the pill grey of the surface
 ///| `v` stands on (a step darker on a well), in its look.
 pub fn thumbnail_fallback(v : view::View) -> Int64 {
-  surface_fill_on(mobile_tokens::theme(v), SurfaceKind::Pill, surface_on(v))
+  surface_fill_at(v, SurfaceKind::Pill)
 }
 
 ///| `face` drawn as the picture of `source` (followed) covering it, `r` round, the grey under it till it is there;

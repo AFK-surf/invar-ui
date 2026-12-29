@@ -799,6 +799,7 @@ fn list_reorder_test_app(
   list : signals::Ref[Option[view::View]],
   under : signals::Ref[Option[view::NodeId]],
   glass~ : Bool = false,
+  tray~ : Bool = false,
   built~ : () -> Unit = fn() { () },
 ) -> ui::Tester {
   let held = fn(p : view::View) -> Unit {
@@ -813,6 +814,13 @@ fn list_reorder_test_app(
       ),
     )
     under.v = Some(WellGroup(p, label=fn() { "Below" }, children=fn(w : view::View) { let _ = WellRow(w, title=fn() { "Footer" }) }).id())
+  }
+  if tray {
+    let host = TrayHost::new()
+    let t = morph_tray_test_look(host, fn() { mobile_tokens::MobilePreset::default().with_material(.LiquidGlass) })
+    host.open(TrayStep::new("order", said=fn() { "Order" }, build=fn(p, _h) { held(p) }))
+    mobile_audit::walk_on(t, 120)
+    return t
   }
   ui::Tester::tree(w=393.0, h=852.0, platform=1, fn(root : view::View) {
     let _ = root.box(fn(p : view::View) -> Unit {
@@ -1206,19 +1214,27 @@ test "reorder list: rows said as its page is built are all there on the first fr
 }
 
 test "reorder list: a row over the others covers what it passes till it is where it goes: put in another order by the app, let go, called off far from its place; none at rest, nor one making way" {
+  list_reorder_test_covers(false, 120)
+  for hz in [120, 240] {
+    list_reorder_test_covers(true, hz)
+  }
+}
+
+///| The same changes on a sheet and in a glass tray, including the first frame two rows overlap.
+fn list_reorder_test_covers(tray : Bool, hz : Int) -> Unit {
   let order = signals::signal(["One", "Two", "Three", "Four", "Five"])
   let list : signals::Ref[Option[view::View]] = ui::ref_new(None)
   let under : signals::Ref[Option[view::NodeId]] = ui::ref_new(None)
-  let t = list_reorder_test_app(order, list, under)
+  let t = list_reorder_test_app(order, list, under, tray~)
   let _ = t.frames(4, ms=16.0)
-  t.set_frame_period(1000.0 / 120.0)
+  t.set_frame_period(list_reorder_test_period(hz))
   let words = mobile_tokens::TextStyle::Body.line()
   // (each frame till it rests: of two rows whose words are in one place, the one drawn after the other covers it; how
   // many were covered)
   let covered = fn(label : String) -> Int {
     let mut met = 0
     let mut quiet = 0
-    while quiet < 2 {
+    while quiet < hz / 60 {
       if !t.frame_as_host() {
         quiet = quiet + 1
         continue
@@ -1231,7 +1247,7 @@ test "reorder list: a row over the others covers what it passes till it is where
           if (o.mid - r.mid).abs() < words {
             met = met + 1
             let above = if r.raised || !o.raised { r } else { o }
-            debug_assert(above.own == 1.0, "\{label}: \{r.words} and \{o.words} in one place, \{above.words} covering nothing")
+            debug_assert(above.own == 1.0, "\{label}: \{r.words} and \{o.words} in one place, \{above.words} with a ground \{above.own} solid, tray \{tray}, \{hz}Hz")
           }
         }
       }
@@ -1271,7 +1287,7 @@ test "reorder list: a row over the others covers what it passes till it is where
     t.touch(1, x, y + rh * 4.0 * k.to_double() / 8.0)
     let _ = t.frame(ms=16.0)
   }
-  for _i = 0; _i < 60; _i = _i + 1 {
+  for _i in 0..<(hz / 2) {
     let _ = t.frame_as_host()
     for r in list_reorder_test_seen(t, list) {
       debug_assert(r.own == (if r.words == "Three" { 1.0 } else { 0.0 }), "held: \{r.words} on \{r.own} of a ground of its own")
@@ -1285,7 +1301,7 @@ test "reorder list: a row over the others covers what it passes till it is where
   mobile_audit::walk_on(t, 30)
   order.set(["Three", "Five", "One", "Four", "Two"])
   let mut passed = 0
-  for _i = 0; _i < 60; _i = _i + 1 {
+  for _i in 0..<(hz / 2) {
     let _ = t.frame_as_host()
     for r in list_reorder_test_seen(t, list) {
       debug_assert(r.raised == (r.words == "Three"), "an order said while one is held: \{r.words} drawn over the list \{r.raised}")
@@ -1294,7 +1310,7 @@ test "reorder list: a row over the others covers what it passes till it is where
       }
     }
   }
-  debug_assert(passed > 70, "those passing one another on a ground of their own meanwhile (\{passed})")
+  debug_assert(passed > hz / 2 + 10, "those passing one another on a ground of their own meanwhile (\{passed})")
   t.touch(2, x, y)
   let _ = covered("let go where it was")
   mobile_audit::assert_idle_quiet(t, label="covered")
@@ -1445,4 +1461,37 @@ test "reorder list: removing the currently held row mid-drag cancels the drag cl
   debug_assert(t.all(view::Role::Button, label="Reorder Row 2").length() == 1, "remaining row missing")
   mobile_audit::assert_idle_quiet(t, label="held row removed mid-drag")
   t.dispose()
+}
+
+test "list_reorder: a lifted row covers the words beneath it in a tray or on glass, light and dark" {
+  for look in [(true, false), (true, true), (false, true)] {
+    let (tray, glass) = look
+    for dark in [false, true] {
+      let list : signals::Ref[Option[view::View]] = ui::ref_new(None)
+      let t = morph_tray_test_panel(dark, fn(b) {
+        list.v = Some(ReorderList(b, items=fn() { ["One", "Two", "Three", "Four"] }, on_move=fn(_, _) { () }, label=fn() { "Rows" }))
+      }, tray~, glass~)
+      let (x, y) = list_reorder_test_grip(t, "One")
+      t.touch(0, x, y)
+      let mut met = 0
+      for k in 1..=24 {
+        t.touch(1, x, y + mobile_tokens::well_row_h * 0.9 * k.to_double() / 24.0)
+        let _ = t.frame(ms=16.0)
+        let rows = list_reorder_test_seen(t, list)
+        for r in rows {
+          if r.words == "One" {
+            for o in rows {
+              if o.words != "One" && (o.mid - r.mid).abs() < mobile_tokens::TextStyle::Body.line() {
+                met = met + 1
+                debug_assert(r.own == 1.0, "frame \{k}: the row over \{o.words} is \{r.own} solid")
+              }
+            }
+          }
+        }
+      }
+      debug_assert(met > 0, "the words of two rows met")
+      t.touch(3, x, y)
+      t.dispose()
+    }
+  }
 }

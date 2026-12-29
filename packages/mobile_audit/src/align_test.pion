@@ -143,6 +143,119 @@ test "align: on a ground in a block that keeps to a width a group's lines count 
   }
 }
 
+///| A card `16` in from a white `390` page's sides, its ground in a node beside what it holds, both as big as the page and
+///| drawn as the card; what it holds: words `24` in, a line from side to side under them, and a grey group `left` and
+///| `right` in. `over`: the ground drawn over all of it. `drawn`: how big both are drawn. `cover`: another ground drawn
+///| inside the clip, before the content. `cut`: a clip on the page cuts the card away above the group.
+fn align_test_card(left : Double, right : Double, over~ : Bool = false, drawn~ : Double = 1.0, cover~ : Int64 = 0L, cut~ : Bool = false) -> ui::Tester {
+  let shape = view::GroundShape::{ dx: 16.0, dy: 400.0, dw: -32.0, dh: -440.0, corners: Some((38.0, 38.0, 38.0, 38.0)) }
+  ui::Tester::tree(w=390.0, h=844.0, platform=1, fn(root : view::View) {
+    let _ = root.box(fn(page : view::View) -> Unit {
+      let _ = page.fill().ground(view::Live::Is(0xFFFFFFFFL)).scale(view::Live::Is(drawn))
+      if cut {
+        let _ = page.clips(view::Live::Is(true)).ground_drawn(view::Live::Is(view::GroundShape::{ dx: 0.0, dy: 0.0, dw: 0.0, dh: -420.0, corners: None }))
+      }
+      let ground = fn() {
+        let _ = page.box(fn(g : view::View) -> Unit {
+          let _ = g.over(view::Live::Is(true)).ground(view::Live::Is(0xF7F7F7FFL)).ground_drawn(view::Live::Is(shape))
+        })
+      }
+      if !over {
+        ground()
+      }
+      let _ = page.box(fn(card : view::View) -> Unit {
+        let _ = card.over(view::Live::Is(true)).clips(view::Live::Is(true)).ground_drawn(view::Live::Is(shape)).padding(view::Live::Is((16.0, 420.0, 16.0, 0.0)))
+        if cover != 0L {
+          let _ = card.box(fn(v : view::View) -> Unit { let _ = v.over(view::Live::Is(true)).ground(view::Live::Is(cover)) })
+        }
+        let _ = card.box(fn(w : view::View) -> Unit { let _ = w.margin(view::Live::Is((24.0, 0.0, 0.0, 12.0))).words(view::Live::Is("A title")) })
+        let _ = card.box(fn(rule : view::View) -> Unit { let _ = rule.height(view::Live::Is(Some(1.0))).ground(view::Live::Is(0xD1D1D6FFL)) })
+        let _ = card.box(fn(col : view::View) -> Unit {
+          let _ = col.padding(view::Live::Is((left, 12.0, right, 0.0)))
+          align_test_group(col)
+        })
+      })
+      if over {
+        ground()
+      }
+    })
+  })
+}
+
+test "align: what lies on a card whose ground is drawn in a node beside it counts from that card, however big it is drawn; lopsided on it, or under it, it is said" {
+  for c in [(24.0, false, 1.0, ""), (24.0, false, 0.5, ""), (8.0, false, 1.0, "8 in on the left and 24 on the right"), (24.0, true, 1.0, "an inset added twice")] {
+    let (left, over, drawn, said) = c
+    let t = align_test_card(left, 24.0, over~, drawn~)
+    let _ = t.frames(2, ms=16.0)
+    let faults = align_test_faults(t, "edges")
+    debug_assert(if said == "" { faults.length() == 0 } else { faults.length() == 1 && faults[0].contains(said) }, "\{left} and 24 in, the card over it \{over}, drawn \{drawn}: \{faults.join(" | ")}")
+    let rules = align_test_faults(t, "rule")
+    debug_assert(rules.length() == (if over { 1 } else { 0 }), "a line from the card's side, the card over it \{over}, drawn \{drawn}: \{rules.join(" | ")}")
+    t.dispose()
+  }
+}
+
+test "align: an off-centre group is measured from the drawn card at every scale" {
+  for sample in [(0.5, "4 in on the left and 12 on the right"), (0.75, "6 in on the left and 18 on the right"), (1.0, "8 in on the left and 24 on the right")] {
+    let (scale, expected) = sample
+    let t = align_test_card(8.0, 24.0, drawn=scale)
+    let _ = t.frames(2, ms=16.0)
+    let faults = align_test_faults(t, "edges")
+    debug_assert(faults.join(" | ").contains(expected), "scale \{scale}: \{faults.join(" | ")}")
+    t.dispose()
+  }
+}
+
+test "align: a matching card still has to show through to the group" {
+  for sample in [(false, 0xFFFFFF80L, false), (false, 0xFFFFFFFFL, true), (true, 0L, true)] {
+    let (cut, cover, hidden) = sample
+    let t = align_test_card(24.0, 24.0, cut~, cover~)
+    let _ = t.frames(2, ms=16.0)
+    let faults = align_test_faults(t, "edges")
+    debug_assert(faults.length() == (if hidden { 1 } else { 0 }), "cut \{cut}, cover \{cover}: \{faults.join(" | ")}")
+    t.dispose()
+  }
+}
+
+test "align: a moving header cut off above a group or a background behind a solid page cannot move the group's edges" {
+  for header in [true, false] {
+    for moved in [false, true] {
+      for left in [16.0, 24.0] {
+        let t = ui::Tester::tree(w=390.0, h=844.0, platform=1, fn(root : view::View) {
+          let _ = root.box(fn(page : view::View) -> Unit {
+            let _ = page.fill().ground(view::Live::Is(0xFFFFFFFFL))
+            let back = fn(p : view::View) {
+              let _ = p.box(fn(bg : view::View) -> Unit {
+                let _ = bg.over(view::Live::Is(true)).ground(view::Live::Is(0xF7F7F7FFL))
+                if moved {
+                  let _ = bg.ground_drawn(view::Live::Is(view::GroundShape::{ dx: 8.0, dy: 0.0, dw: -8.0, dh: if header { 280.0 } else { -500.0 }, corners: None }))
+                }
+              })
+            }
+            if header {
+              let _ = page.box(fn(bar : view::View) -> Unit {
+                let _ = bar.fills_across(view::Live::Is(true)).height(view::Live::Is(Some(64.0))).clips(view::Live::Is(true))
+                back(bar)
+              })
+            } else {
+              back(page)
+              let _ = page.box(fn(face : view::View) -> Unit { let _ = face.over(view::Live::Is(true)).ground(view::Live::Is(0xFBFCFDFFL)) })
+            }
+            let _ = page.box(fn(content : view::View) -> Unit {
+              let _ = content.fills_across(view::Live::Is(true)).padding(view::Live::Is((left, if header { 64.0 } else { 128.0 }, 16.0, 0.0)))
+              align_test_group(content)
+            })
+          })
+        })
+        let _ = t.frames(2, ms=16.0)
+        let faults = align_test_faults(t, "edges")
+        debug_assert(faults.length() == (if left == 16.0 { 0 } else { 1 }), "header \{header}, moved \{moved}, left \{left}: \{faults.join(" | ")}")
+        t.dispose()
+      }
+    }
+  }
+}
+
 test "align: a capsule's words on its middle pass; words pushed to its end are said" {
   for pad in [(16.0, 16.0, 0), (30.0, 4.0, 1)] {
     let t = ui::Tester::tree(w=390.0, h=844.0, platform=1, fn(root : view::View) {
@@ -260,12 +373,12 @@ test "align: a capsule of a glyph and words balances optical center of gravity (
 
 ///| A grey group 16 in from a `390` page's sides holding two rows (words `56` in), a line between them starting `at`
 ///| in from the group's side and running to its end, or `short` of it, in `ink`.
-fn align_test_rows(at : Double, short~ : Double = 0.0, ink~ : Int64 = 0xD1D1D6FFL) -> ui::Tester {
+fn align_test_rows(at : Double, short~ : Double = 0.0, ink~ : Int64 = 0xD1D1D6FFL, fill~ : Int64 = 0xF2F2F7FFL) -> ui::Tester {
   ui::Tester::tree(w=390.0, h=844.0, platform=1, fn(root : view::View) {
     let _ = root.box(fn(page : view::View) -> Unit {
       let _ = page.fill().ground(view::Live::Is(0xFFFFFFFFL)).padding(view::Live::Is((16.0, 80.0, 16.0, 0.0)))
       let _ = page.box(fn(well : view::View) -> Unit {
-        let _ = well.fills_across(view::Live::Is(true)).radius(view::Live::Is(24.0)).ground(view::Live::Is(0xF2F2F7FFL))
+        let _ = well.fills_across(view::Live::Is(true)).radius(view::Live::Is(24.0)).ground(view::Live::Is(fill))
         for i in 0..<2 {
           if i == 1 {
             let _ = well.box(fn(rule : view::View) -> Unit {
@@ -326,6 +439,18 @@ test "align: a cut, a line in the colour round the group, is no line on it where
     let _ = t.frames(2, ms=16.0)
     let faults = align_test_faults(t, "rule")
     debug_assert(faults.length() == c.1, "a line of \{c.0}: \{faults.join(" | ")}")
+    t.dispose()
+  }
+}
+
+test "align: the press ink is a cut on a glass well only, an opaque rule of the same hue is still checked" {
+  let press = mobile_tokens::Theme::light().press
+  let glass = mobile_tokens::liquid_pill_on_glass(false)
+  for sample in [(glass, press, 0), (glass, press | 0xFFL, 1), (mobile_tokens::Theme::light().well, press, 1)] {
+    let t = align_test_rows(16.0, short=16.0, ink=sample.1, fill=sample.0)
+    let _ = t.frames(2, ms=16.0)
+    let faults = align_test_faults(t, "rule")
+    debug_assert(faults.length() == sample.2, "line \{sample.1} over \{sample.0}: \{faults.join(" | ")}")
     t.dispose()
   }
 }

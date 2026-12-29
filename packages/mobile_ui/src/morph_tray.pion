@@ -394,7 +394,8 @@ fn morph_tray_up(s : view::View, host : TrayHost, mine : Int, laid : () -> (Doub
   }
   // (its ground: drawn only, taking no press, so a press on the scrim round it reaches the scrim)
   let ground : signals::Ref[Option[view::View]] = ui::ref_new(None)
-  let _ = Surface(s, kind=SurfaceKind::Dialog, radius=SurfaceRadius::Keep, liquid=LiquidLook::sheet(overlay=true), drawn_by=fn() {
+  let glass = LiquidLook::sheet(overlay=true)
+  let _ = Surface(s, kind=SurfaceKind::Dialog, radius=SurfaceRadius::Keep, liquid=glass, drawn_by=fn() {
     // (before its node is made, the shape seen from the layer: read, so it is drawn anew once the node is there)
     match ground.v {
       Some(g) => shape(g)
@@ -415,6 +416,9 @@ fn morph_tray_up(s : view::View, host : TrayHost, mine : Int, laid : () -> (Doub
   })
   // (what it holds, cut to the same shape)
   let _ = s.box(fn(card : view::View) -> Unit {
+    // (every step stands on the dialog drawn beside it. Its wells keep their solid ground for the words
+    // on them even when the card behind them is glass)
+    surface_tells(card, SurfaceKind::Dialog)
     let _ = motion_owns(card)
     .over(view::Live::Is(true))
     .points(view::Live::Is(false))
@@ -572,8 +576,12 @@ pub fn FloatingCardHead(
 ///| What a tray's step holds, laid out as every step is: its head (`FloatingCardHead`: its title at the start, a quiet
 ///| `<` before it where `back` is given, a quiet round × at its end where `close` is given, a rule under it where
 ///| `rule`; a whole step's the large title under the status bar), what it holds under it, and its answers
-///| under all of it, side by side and each as wide, or one under another where their words do not fit (`dialog_foot`); `dialog_pad` in (a whole step: the page's sides). `on_card`: laid on the card's own
-///| fill, what it holds told it stands on the card (wells and rules in the card's colours and lines).
+///| under all of it, side by side and each as wide, or one under another where their words do not fit (`dialog_foot`);
+///| `dialog_pad` in (a whole step: the page's sides).
+///|
+///| `on_card`: for a pane on a card that does not say what it is: the card's own fill under it, and what it holds told that
+///| it stands on the card (wells and rules in the card's colours and lines). A tray's card tells every step so itself, so
+///| there it changes nothing.
 #render_thread
 pub fn TrayPane(
   parent : view::View,
@@ -590,9 +598,10 @@ pub fn TrayPane(
   parent.box(fn(col : view::View) -> Unit {
     let pad = mobile_tokens::dialog_pad
     let gap = if rule { mobile_tokens::float_head_rule_gap } else { mobile_tokens::sp_12 }
-    if on_card && !whole {
+    if on_card && !whole && surface_on_ctx.untracked(col) != Some(SurfaceKind::Dialog) {
       // (laid on the card's own fill, and told so: what it holds (wells, rules) takes the card's colours and lines up
-      // with its sides; the same colour as the card under it, so nothing of it shows as it fades)
+      // with its sides; the same colour as the card under it, so nothing of it shows as it fades; told already, as in a
+      // tray, it lies on the card as it is, and lays no second one over its rim)
       // (with motion reduced the steps swap at once where they stand, the card's own fill under them: none of its own,
       // so one step's fill is never seen turning into the next's height)
       if !signals::untracked(ui::reduced_motion) {
@@ -600,7 +609,7 @@ pub fn TrayPane(
           if liquid_drawn(col) { 0L } else { surface_fill(mobile_tokens::theme(col), SurfaceKind::Dialog) }
         }, tells=false)
       }
-      surface_on_ctx.provide_is(col, Some(SurfaceKind::Dialog))
+      surface_tells(col, SurfaceKind::Dialog)
     }
     let _ = col
     .fills_across(view::Live::Is(true))

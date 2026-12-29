@@ -1148,7 +1148,7 @@ pub fn MetaChip(
       if on_glass && liquid_drawn(v) {
         mobile_tokens::liquid_pill_on_glass(th.dark)
       } else {
-        surface_fill_on(th, SurfaceKind::Pill, surface_on(v))
+        surface_fill_at(v, SurfaceKind::Pill)
       }
     }
     let active_fill_of = fn(v : view::View, th : mobile_tokens::Theme) -> Int64 {

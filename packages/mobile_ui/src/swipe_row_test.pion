@@ -894,3 +894,59 @@ test "swipe_row: RTL direction flip mid-drag preserves grab direction and does n
   debug_assert(opened.length() == 1 && opened[0] == headless_core::SwipeSide::Leading, "mid-drag LTR->RTL flip must not bounce SwipeRow closed")
   t.dispose()
 }
+
+test "swipe_row: a row on glass shares the group's ground at rest and covers the actions until they are gone" {
+  for look in [(true, false), (true, true), (false, true)] {
+    let (tray, glass) = look
+    for dark in [false, true] {
+      let faces : Array[view::NodeId] = []
+      let t = morph_tray_test_panel(dark, fn(b) {
+        let _ = WellGroup(b, label=fn() { "Folders" }, children=fn(g) {
+          for name in ["Inbox", "Drafts"] {
+            let actions = fn() { [
+              swipe_action(label="Archive", icon=invar_icons::archive(), tone=SwipeActionTone::SwipeAccent, on_press=fn() { () }),
+              swipe_action(label="Delete", icon=invar_icons::trash(), tone=SwipeActionTone::SwipeDanger, on_press=fn() { () }),
+            ] }
+            let _ = SwipeRow(g, trailing=actions, children=fn(r) {
+              faces.push(r.id())
+              let _ = WellRow(r, title=fn() { name })
+            })
+          }
+        })
+      }, tray~, glass~)
+      let face = fn(i : Int) { a_surface_test_find(t, "row", fn(d) { d.id == faces[i] }) }
+      let row = face(0)
+      let y = row.y + row.h / 2.0
+      let x = row.x + row.w - 40.0
+      let clear = fn(i : Int) { (face(i).ground & 0xFFL) == 0L }
+      debug_assert(clear(0) && clear(1), "no second ground at rest")
+      t.touch(0, x, y)
+      for k in 1..=10 {
+        t.touch(1, x - 6.0 * k.to_double(), y)
+        let _ = t.frame(ms=16.0)
+      }
+      let check = fn() -> Int {
+        let f = face(0)
+        let mut covered = 0
+        for d in t.drawn() {
+          if d.id == f.id {
+            break
+          }
+          if (d.ground & 0xFFL) == 0xFFL && d.alpha > 0.5 && d.w > 30.0 && d.w < 90.0 && d.h > 30.0 && (d.y + d.h / 2.0 - y).abs() < 4.0 && d.x < f.x + f.w - 1.0 {
+            debug_assert(f.x <= d.x && f.y <= d.y + 1.0 && f.y + f.h >= d.y + d.h - 1.0 && (f.ground & 0xFFL) == 0xFFL && f.alpha == 1.0, "action seen through the row")
+            covered = covered + 1
+          }
+        }
+        covered
+      }
+      debug_assert(face(0).x < row.x && check() == 2 && clear(1), "both actions under the moving face alone")
+      t.touch(3, x - 60.0, y)
+      while t.frame_as_host() {
+        let _ = check()
+      }
+      debug_assert(clear(0) && clear(1), "the group shows through again")
+      mobile_audit::assert_idle_quiet(t, label="swipe shut")
+      t.dispose()
+    }
+  }
+}

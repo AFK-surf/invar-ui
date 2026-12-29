@@ -9,12 +9,14 @@ import "mobile_tokens"
 import "motion"
 import "view"
 
-///| The fill a skeleton's mark takes on the surface `on`: the well grey, or the step darker one on a well.
-pub fn skeleton_fill(th : mobile_tokens::Theme, on : SurfaceKind) -> Int64 {
-  match on {
-    SurfaceKind::Well => th.pill_on_well
-    _ => th.well
-  }
+///| A mark takes the well grey, on a well the step darker one of a pill.
+fn a_skeleton_kind(on : SurfaceKind) -> SurfaceKind {
+  if on == SurfaceKind::Well { SurfaceKind::Pill } else { SurfaceKind::Well }
+}
+
+///| The fill a skeleton's mark takes on a surface of this kind.
+pub fn skeleton_fill(th : mobile_tokens::Theme, kind : SurfaceKind) -> Int64 {
+  surface_fill_on(th, a_skeleton_kind(kind), kind)
 }
 
 ///| `v` drawn as a skeleton's mark `radius` round (a step of the corner ladder, in the look: `Theme::corner`; or, `ends`,
@@ -27,7 +29,7 @@ pub fn skeleton_mark(v : view::View, radius~ : Double, breathe~ : Bool = true, e
     surface_corner_by(v, radius)
   }
   let _ = v
-  .ground(view::Live::By(fn() { skeleton_fill(mobile_tokens::theme(v), surface_on(v)) }))
+  .ground(view::Live::By(fn() { surface_fill_at(v, a_skeleton_kind(surface_on(v))) }))
   .points(view::Live::Is(false))
   .shrink(view::Live::Is(0.0))
   if breathe {

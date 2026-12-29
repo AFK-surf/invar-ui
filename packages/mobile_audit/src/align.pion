@@ -78,9 +78,8 @@ fn align_drawn_glyph(d : view::Drawn) -> Bool {
 }
 
 ///| Whether the line `d` is a cut: drawn in the colour of what lies round the ground it is on (or the sheet's, which a cut
-///| takes where its holder says nothing is round it), as if that ground were cut there. It is no line on it: known by its
-///| colour, whatever its thickness.
-fn align_is_cut(tree : view::Tree, grounds : Array[view::Drawn], d : view::Drawn) -> Bool {
+///| takes where its holder says nothing is round it). On a translucent well the cut takes the press ink instead.
+fn align_is_cut(tree : view::Tree, grounds : Array[view::Drawn], cards : Array[(view::Drawn, view::NodeId)], d : view::Drawn) -> Bool {
   if !invar_audit::align_is_rule(d) {
     return false
   }
@@ -95,6 +94,11 @@ fn align_is_cut(tree : view::Tree, grounds : Array[view::Drawn], d : view::Drawn
     }
   }
   guard on is Some(under) else { return false }
+  guard tree.view_of(d.id) is Some(v) else { return false }
+  let th = signals::untracked(fn() { mobile_tokens::theme(v) })
+  if under.ground == mobile_tokens::liquid_pill_on_glass(th.dark) && d.ground == th.press {
+    return true
+  }
   if under.ground >> 8 == d.ground >> 8 {
     return false
   }
@@ -103,14 +107,19 @@ fn align_is_cut(tree : view::Tree, grounds : Array[view::Drawn], d : view::Drawn
       return true
     }
   }
-  match tree.view_of(d.id) {
-    Some(v) => signals::untracked(fn() { mobile_tokens::theme(v).sheet }) >> 8 == d.ground >> 8
+  if th.sheet >> 8 == d.ground >> 8 {
+    return true
+  }
+  // (the card round a tray's group is drawn beside the clip that holds it)
+  match align_seen_on(tree, grounds, cards, under, None) {
+    Some(card) => card.ground >> 8 == d.ground >> 8
     None => false
   }
 }
 
 ///| The grounds seen in the frame drawn last, and apart from them the cuts in them (`align_is_cut`).
-fn align_grounds(tree : view::Tree, drawn : Array[view::Drawn], sw : Double, sh : Double) -> (Array[view::Drawn], Array[view::Drawn]) {
+fn align_grounds(tree : view::Tree, drawn : Array[view::Drawn], sw : Double, sh : Double) -> (Array[view::Drawn], Array[view::Drawn], Array[(view::Drawn, view::NodeId)]) {
+  let cards = align_cards(tree, drawn)
   let all : Array[view::Drawn] = []
   for d in drawn {
     if invar_audit::align_is_ground(d) && seen_alpha(d) > 0.01 && d.x < sw && d.y < sh && d.x + d.w > 0.0 && d.y + d.h > 0.0 {
@@ -120,13 +129,13 @@ fn align_grounds(tree : view::Tree, drawn : Array[view::Drawn], sw : Double, sh 
   let grounds : Array[view::Drawn] = []
   let cuts : Array[view::Drawn] = []
   for d in all {
-    if align_is_cut(tree, all, d) {
+    if align_is_cut(tree, all, cards, d) {
       cuts.push(d)
     } else {
       grounds.push(d)
     }
   }
-  (grounds, cuts)
+  (grounds, cuts, cards)
 }
 
 ///| Whether a `corner_clearance_faults` entry is of a cut: what is round a card, drawn over its corner, crowds nothing.
@@ -180,6 +189,79 @@ fn align_on_a_line(v : Double, w : Double) -> Bool {
   false
 }
 
+///| A tray draws a card in two consecutive siblings: the ground, then what it clips, in the same box and to the same
+///| shape. A moving background elsewhere on the page says nothing about the insets of what comes after it.
+fn align_cards(tree : view::Tree, drawn : Array[view::Drawn]) -> Array[(view::Drawn, view::NodeId)] {
+  let cards : Array[(view::Drawn, view::NodeId)] = []
+  for i, clip in drawn {
+    if i == 0 || !clip.clips || clip.clips_way != 0 {
+      continue
+    }
+    let g = tree.ground_drawn_of(clip.id)
+    if !g.reshaped() {
+      continue
+    }
+    let f = drawn[i - 1]
+    if !invar_audit::align_is_ground(f) || f.x != clip.x || f.y != clip.y || f.w != clip.w || f.h != clip.h || tree.ground_drawn_of(f.id) != g || tree.drawn_scale(f.id) != tree.drawn_scale(clip.id) {
+      continue
+    }
+    guard tree.view_of(f.id) is Some(back) && back.parent() is Some(p) && tree.view_of(clip.id) is Some(front) && front.parent() is Some(q) else { continue }
+    if p.id() == q.id() {
+      cards.push((align_ground_box(tree, f), clip.id))
+    }
+  }
+  cards
+}
+
+///| Where `f` draws its ground, in window points.
+fn align_ground_box(tree : view::Tree, f : view::Drawn) -> view::Drawn {
+  let g = tree.ground_drawn_of(f.id)
+  if !g.reshaped() {
+    return f
+  }
+  let k = tree.drawn_scale(f.id)
+  view::Drawn::{ ..f, x: f.x + g.dx * k, y: f.y + g.dy * k, w: f.w + g.dw * k, h: f.h + g.dh * k }
+}
+
+///| All of `d` on `f` as drawn, including what the ancestors of `f` cut away.
+fn align_over_ground(tree : view::Tree, d : view::Drawn, f : view::Drawn) -> Bool {
+  if !align_within(d, f, align_slack) {
+    return false
+  }
+  let (x, y, right, bottom) = tree.draw_clip_bounds(f.id)
+  align_within_rect(d, (x, y, right - x, bottom - y), align_slack)
+}
+
+///| The last card under `d` unless a nearer ground holds it or a solid ground has covered the card there.
+fn align_seen_on(tree : view::Tree, grounds : Array[view::Drawn], cards : Array[(view::Drawn, view::NodeId)], d : view::Drawn, holder : Option[view::Drawn]) -> Option[view::Drawn] {
+  let mut on = holder
+  for pair in cards {
+    let (card, clip) = pair
+    if !tree.holds(clip, d.id) || (holder is Some(h) && tree.holds(clip, h.id)) {
+      continue
+    }
+    if card.w * card.h <= d.w * d.h || !align_over_ground(tree, d, card) {
+      continue
+    }
+    let mut seen = false
+    for f in grounds {
+      if f.id == d.id {
+        break
+      }
+      if f.id == card.id {
+        seen = true
+      } else if seen && (f.ground & 0xFFL) == 0xFFL && seen_alpha(f) == 1.0 && align_over_ground(tree, d, align_ground_box(tree, f)) {
+        seen = false
+        break
+      }
+    }
+    if seen {
+      on = Some(card)
+    }
+  }
+  on
+}
+
 ///| Everything out of line in the frame drawn last, each said.
 pub fn alignment_faults(t : ui::Tester) -> Array[String] {
   let out : Array[String] = []
@@ -190,9 +272,9 @@ pub fn alignment_faults(t : ui::Tester) -> Array[String] {
   let (sw, sh) = t.size()
   let drawn = t.drawn()
   let scrollers = invar_audit::align_scrollers(tree, drawn)
-  let (grounds, _) = align_grounds(tree, drawn, sw, sh)
+  let (grounds, _, cards) = align_grounds(tree, drawn, sw, sh)
   // (what each ground lies on: the least ground holding it, larger than it; none: the window)
-  let frame_of = fn(d : view::Drawn) -> Option[view::Drawn] {
+  let holder_of = fn(d : view::Drawn) -> Option[view::Drawn] {
     let mut best : Option[view::Drawn] = None
     for f in grounds {
       if f.id == d.id || f.w * f.h <= d.w * d.h || !tree.holds(f.id, d.id) {
@@ -205,6 +287,8 @@ pub fn alignment_faults(t : ui::Tester) -> Array[String] {
     }
     best
   }
+  // (or a card's drawn in a node beside what holds it)
+  let frame_of = fn(d : view::Drawn) -> Option[view::Drawn] { align_seen_on(tree, grounds, cards, d, holder_of(d)) }
   for f in edge_faults(tree, drawn, grounds, scrollers, frame_of, sw, sh) {
     out.push(f)
   }

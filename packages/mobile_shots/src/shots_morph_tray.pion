@@ -1,10 +1,12 @@
 ///| The morphing tray (`MorphTray`) open on its first step, a menu of rows straight in it, their glyphs and words on
-///| the title's line and their ends on the ×'s; a whole step, its rows on `page_x`; and a step with two answers, at `320pt`
-///| and Dynamic Type 1.3 too.
+///| the title's line and their ends on the ×'s; a whole step, its rows on `page_x`; a step with two answers, at `320pt`
+///| and Dynamic Type 1.3 too; and one of flat fills (a field, tiles, a grey group), a tray's and whole, on black and of
+///| liquid glass too. A moving row covers what it passes, and cards in tones keep those tones over glass.
 
 import "invar_icons"
 import "mobile_tokens"
 import "mobile_ui"
+import "signals"
 import "ui"
 import "view"
 
@@ -48,18 +50,37 @@ fn shots_morph_tray_asks() -> mobile_ui::TrayStep {
   })
 }
 
-///| The page under the tray, the tray opened on its `first` step (its menu) once the page is laid out (`whole`: the
-///| whole step pushed after it).
-fn shots_morph_tray_open(whole : Bool, first~ : () -> mobile_ui::TrayStep = shots_morph_tray_menu) -> (view::View) -> Unit {
-  fn(p : view::View) {
-    let _ = p.box(fn(col : view::View) -> Unit {
-      let _ = col
-      .fill()
-      .padding(view::Live::Is((mobile_tokens::page_x, phone_top + mobile_tokens::sp_16, mobile_tokens::page_x, 0.0)))
-      .gap(view::Live::Is(mobile_tokens::sp_16))
-      let _ = mobile_ui::Title(col, text=fn() { "Accounts" }, level=0)
-      let _ = mobile_ui::Body(col, text=fn() { "Everyday, savings and travel" })
+///| A step holding one of each flat fill: a field, tiles and a grey group with a key in it (`whole`: a whole step).
+fn shots_morph_tray_fills(whole : Bool) -> mobile_ui::TrayStep {
+  mobile_ui::TrayStep::new("fills", said=fn() { "New account" }, whole~, build=fn(p, host) {
+    let answers = [mobile_ui::TrayAnswer::new("Later", run=fn() { host.close() }), mobile_ui::TrayAnswer::new("Open it", kind=mobile_ui::ButtonKind::Primary, run=fn() { host.close() })]
+    let _ = mobile_ui::TrayPane(p, title=fn() { "New account" }, whole~, close=fn() { host.close() }, answers=fn() { answers }, children=fn(b) {
+      let _ = mobile_ui::Body(b, text=fn() { "A fresh account, nothing in it yet." }, ink=mobile_ui::Ink::Secondary)
+      let _ = mobile_ui::TextField(b, field=ui::Field::new(), placeholder=fn() { "Name" })
+      let _ = mobile_ui::ChoiceTiles(b, options=fn() { [mobile_ui::ChoiceTile::new("Everyday", icon=invar_icons::sun()), mobile_ui::ChoiceTile::new("Savings", icon=invar_icons::moon())] }, chosen=fn() { 0 }, on_choose=fn(_i) { () }, label=fn() { "Kind" })
+      let _ = mobile_ui::WellGroup(b, label=fn() { "Settings" }, children=fn(g) {
+        let _ = mobile_ui::Row(g, title=fn() { "Round up" }, trailing=mobile_ui::Trailing::Toggle(fn() { true }, fn(_on) { () }), density=mobile_ui::RowDensity::Well)
+        let members = fn(e : view::View) { let _ = mobile_ui::Stepper(e, value=fn() { 2 }, on_change=fn(_n) { () }, min=1, max=6, label=fn() { "Members" }) }
+        let _ = mobile_ui::Row(g, title=fn() { "Members" }, trailing=mobile_ui::Trailing::Custom(members), density=mobile_ui::RowDensity::Well)
+      })
     })
+  })
+}
+
+///| The page under the tray (`page`: its words, none where something else lies under the tray), the tray opened on its
+///| `first` step (its menu) once the page is laid out (`whole`: the whole step pushed after it).
+fn shots_morph_tray_open(whole : Bool, first~ : () -> mobile_ui::TrayStep = shots_morph_tray_menu, page~ : Bool = true) -> (view::View) -> Unit {
+  fn(p : view::View) {
+    if page {
+      let _ = p.box(fn(col : view::View) -> Unit {
+        let _ = col
+        .fill()
+        .padding(view::Live::Is((mobile_tokens::page_x, phone_top + mobile_tokens::sp_16, mobile_tokens::page_x, 0.0)))
+        .gap(view::Live::Is(mobile_tokens::sp_16))
+        let _ = mobile_ui::Title(col, text=fn() { "Accounts" }, level=0)
+        let _ = mobile_ui::Body(col, text=fn() { "Everyday, savings and travel" })
+      })
+    }
     let host = mobile_ui::TrayHost::new()
     let _ = mobile_ui::MorphTray(p, host~)
     let t0 = p.cause_at()
@@ -70,9 +91,78 @@ fn shots_morph_tray_open(whole : Bool, first~ : () -> mobile_ui::TrayStep = shot
   }
 }
 
+///| The top row of one group can be carried over another, the middle row of the other slid away.
+fn shots_morph_tray_rows() -> mobile_ui::TrayStep {
+  mobile_ui::TrayStep::new("rows", said=fn() { "Organize" }, build=fn(p, host) {
+    let _ = mobile_ui::TrayPane(p, title=fn() { "Organize" }, close=fn() { host.close() }, children=fn(b) {
+      let order = signals::signal(["Everyday", "Savings", "Travel", "Rent"])
+      let _ = mobile_ui::ReorderList(b, items=fn() { order.get() }, on_move=fn(f, to) {
+        order.set(mobile_ui::reorder_moved(order.untracked(), f, to))
+      }, label=fn() { "Accounts" })
+      let _ = mobile_ui::WellGroup(b, label=fn() { "Folders" }, children=fn(g) {
+        for name in ["Quarterly notes", "Travel checklist", "Receipts"] {
+          let _ = mobile_ui::SwipeRow(g, trailing=fn() { [
+            mobile_ui::swipe_action(label="Archive", icon=invar_icons::archive(), tone=mobile_ui::SwipeActionTone::SwipeAccent, on_press=fn() { () }),
+            mobile_ui::swipe_action(label="Delete", icon=invar_icons::trash(), tone=mobile_ui::SwipeActionTone::SwipeDanger, on_press=fn() { () }),
+          ] }, children=fn(r) { let _ = mobile_ui::WellRow(r, title=fn() { name }) })
+        }
+      })
+    })
+  })
+}
+
+///| A solid, a tint and a wash, each in its own ground even where the tray is glass.
+fn shots_morph_tray_tones() -> mobile_ui::TrayStep {
+  mobile_ui::TrayStep::new("tones", said=fn() { "Transfers" }, build=fn(p, host) {
+    let _ = mobile_ui::TrayPane(p, title=fn() { "Transfers" }, close=fn() { host.close() }, children=fn(b) {
+      let cards : Array[(String, mobile_tokens::SurfaceTone)] = [
+        ("Scheduled", .Solid(.Accent)), ("Declined", .Solid(.Danger)), ("Received", .Solid(.Positive)), ("Paid in full", .Tinted(.Positive)), ("Monthly summary", .Wash(.Accent)),
+      ]
+      for one in cards {
+        let _ = mobile_ui::Surface(b, kind=mobile_ui::SurfaceKind::Well, tone=one.1, children=fn(c) {
+          let pad = mobile_tokens::sp_16
+          let _ = c.padding(view::Live::Is((pad, pad, pad, pad)))
+          let _ = mobile_ui::Body(c, text=fn() { one.0 })
+        })
+      }
+    })
+  })
+}
+
+///| Two groups at rest and in motion, then cards in tones, over the same bands of colour.
+fn shots_morph_tray_glass(dir : String) -> Int {
+  let mut failed = 0
+  for look in [("light", false), ("dark", true)] {
+    let (tag, dark) = look
+    for sample in [
+      ("rest", "wait 1200", 72),
+      ("reorder", "wait 900\nholdon 520 0 26 180 =Reorder Everyday", 103),
+      ("swipe", "wait 900\nholdon 320 -76 0 220 @285,704", 88),
+      ("open", "wait 900\ndrag 285 704 -148 0 300\nwait 600", 108),
+      ("tones", "wait 1200", 72),
+    ] {
+      let (name, script, frame) = sample
+      let build = fn(root : view::View) {
+        phone(root, dark, false, fn(p : view::View) {
+          let _ = p.box(fn(page : view::View) {
+            mobile_tokens::provide_look(page, fn(l) { l.with_material(.LiquidGlass) })
+            let _ = page.fill().ground(view::Live::By(fn() { mobile_tokens::theme(page).canvas }))
+            shots_liquid_glass_page(page)
+            shots_morph_tray_open(false, first=if name == "tones" { shots_morph_tray_tones } else { shots_morph_tray_rows }, page=false)(page)
+          })
+        })
+      }
+      if !shot(dir, "morph_tray-\{name}-\{tag}", phone_w, phone_h, dark, false, build, script~, frame~, fps=60) {
+        failed = failed + 1
+      }
+    }
+  }
+  failed
+}
+
 ///|
 pub fn shots_morph_tray(dir : String) -> Int {
-  let mut failed = 0
+  let mut failed = shots_morph_tray_glass(dir)
   failed = failed + phone_shots(dir, "morph_tray", shots_morph_tray_open(false), script="wait 1200")
   failed = failed + phone_shots(dir, "morph_tray-whole", shots_morph_tray_open(true), script="wait 1800")
   failed = failed + phone_shots(dir, "morph_tray-answers", shots_morph_tray_open(false, first=shots_morph_tray_asks), script="wait 1200")
@@ -81,5 +171,26 @@ pub fn shots_morph_tray(dir : String) -> Int {
     failed = failed + 1
   }
   ui::set_font_scale(None)
+  for whole in [false, true] {
+    failed = failed + phone_shots(dir, if whole { "morph_tray-fills-whole" } else { "morph_tray-fills" }, shots_morph_tray_open(false, first=fn() { shots_morph_tray_fills(whole) }), script="wait 1200")
+  }
+  for look in [("black", true), ("glass-light", false), ("glass-dark", true)] {
+    let (tag, dark) = look
+    let build = fn(root : view::View) {
+      phone(root, dark, false, fn(p : view::View) {
+        let _ = p.box(fn(page : view::View) -> Unit {
+          mobile_tokens::provide_look(page, fn(l) { if tag == "black" { l.with_canvas(.OledBlack) } else { l.with_material(.LiquidGlass) } })
+          let _ = page.fill().ground(view::Live::By(fn() { mobile_tokens::theme(page).canvas }))
+          if tag != "black" {
+            shots_liquid_glass_page(page)
+          }
+          shots_morph_tray_open(false, first=fn() { shots_morph_tray_fills(false) }, page=tag == "black")(page)
+        })
+      })
+    }
+    if !shot(dir, "morph_tray-fills-\{tag}", phone_w, phone_h, dark, false, build, script="wait 1200") {
+      failed = failed + 1
+    }
+  }
   failed
 }

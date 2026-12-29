@@ -62,12 +62,12 @@ fn optical_size(icon : Option[invar_icons::Icon], glyph : Double) -> Double {
   }
 }
 
-///| What is under the disc at rest, the disc standing on the surface `on`: a quiet one's pill a step darker on a well.
-fn rest_ground(kind : IconButtonKind, th : mobile_tokens::Theme, on : SurfaceKind) -> Int64 {
+///| What is under `disc` at rest: a quiet one's pill as it stands where the disc is, a step darker on a well.
+fn rest_ground(disc : view::View, kind : IconButtonKind, th : mobile_tokens::Theme) -> Int64 {
   match kind {
     Floating => th.floating
     Accent => th.accent_fill
-    Quiet => surface_fill_on(th, SurfaceKind::Pill, on)
+    Quiet => pressable_fill(disc, SurfaceKind::Pill)
     Plain => mobile_tokens::with_alpha(th.press, 0.0)
     OnMedia => mobile_tokens::on_media_fill
   }
@@ -274,9 +274,7 @@ pub fn IconButton(
             }
             match kind {
               Plain => if in_group { th.floating } else { th.canvas }
-              // (a disc that is a surface of its own stands on the one round it)
-              Floating | Quiet | Accent => rest_ground(kind, th, surface_under(disc))
-              OnMedia => rest_ground(kind, th, surface_on(disc))
+              Floating | Quiet | Accent | OnMedia => rest_ground(disc, kind, th)
             }
           })
         }

@@ -147,7 +147,7 @@ pub fn a_mood_pad_canvas(
     .fills_across(view::Live::Is(true))
     .height(view::Live::Is(Some(h)))
     .clips(view::Live::Is(true))
-    .ground(view::Live::By(fn() { mobile_tokens::theme(panel).well }))
+    .ground(view::Live::By(fn() { surface_fill_at(panel, SurfaceKind::Well) }))
     if on_pad_view is Some(f) {
       f(panel)
     }

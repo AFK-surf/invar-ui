@@ -83,6 +83,8 @@ test "skeleton: lines, a face and a picture in the well grey on the canvas, corn
       }, dark~, android~)
       t.set_reduce_motion(true)
       let _ = t.frames(3, ms=16.0)
+      let fill : (mobile_tokens::Theme, SurfaceKind) -> Int64 = skeleton_fill
+      debug_assert(fill(th, SurfaceKind::Canvas) == th.well, "the fill as a function of the look and the surface")
       let marks = skeleton_test_marks(t, th.well)
       debug_assert(marks.length() == 5, "five marks in the well grey: \{marks.length()}")
       let room = 393.0 - 40.0

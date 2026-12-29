@@ -629,10 +629,22 @@ test "a_surface: tells=false paints its surface but tells what it holds nothing 
   t.dispose()
 }
 
-test "surface: a flat fill (a well, a pill) never takes the colour of what holds it, on any surface, in either look; a rule on any of them shows" {
+///| The library's own look, light and dark, and each canvas its cards may stand on (`CanvasTone`), called what it is.
+fn a_surface_test_looks() -> Array[(String, mobile_tokens::Theme)] {
+  let own = mobile_tokens::MobilePreset::default()
+  [
+    ("light", mobile_tokens::Theme::light()),
+    ("dark", mobile_tokens::Theme::dark()),
+    ("black", mobile_tokens::Theme::from_preset(own.with_dark(true).with_canvas(.OledBlack))),
+    ("tinted", mobile_tokens::Theme::from_preset(own.with_canvas(.Tinted))),
+    ("white", mobile_tokens::Theme::from_preset(own.with_canvas(.PureWhite))),
+  ]
+}
+
+test "surface: a flat fill (a well, a pill) never takes the colour of what holds it, on any surface, in any look; a rule on any of them shows" {
   let kinds = [SurfaceKind::Canvas, SurfaceKind::Floating, SurfaceKind::Menu, SurfaceKind::Sheet, SurfaceKind::Well, SurfaceKind::Pill, SurfaceKind::Raised, SurfaceKind::Dialog]
-  for dark in [false, true] {
-    let th = mobile_tokens::Theme::of(dark)
+  for named in a_surface_test_looks() {
+    let (look, th) = named
     for kind in [SurfaceKind::Well, SurfaceKind::Pill] {
       for on in kinds {
         if on == kind {
@@ -640,14 +652,14 @@ test "surface: a flat fill (a well, a pill) never takes the colour of what holds
         }
         let fill = surface_fill_on(th, kind, on)
         let under = surface_fill_on(th, on, SurfaceKind::Canvas)
-        debug_assert(fill != under, "a flat fill drawn in the colour of what holds it (dark \{dark}): \{fill}")
+        debug_assert(fill != under, "a flat fill drawn in the colour of what holds it (\{look}): \{fill}")
       }
     }
     // (the ladder climbs: every step another colour)
     let ladder = mobile_tokens::fill_ladder(th)
     for i = 1; i < ladder.length(); i = i + 1 {
-      debug_assert(ladder[i] != ladder[i - 1], "the fill ladder's steps all differ (dark \{dark}, step \{i})")
-      debug_assert(mobile_tokens::fill_step(th, ladder[i - 1]) == ladder[i], "fill_step climbs one step (dark \{dark}, step \{i})")
+      debug_assert(ladder[i] != ladder[i - 1], "the fill ladder's steps all differ (\{look}, step \{i})")
+      debug_assert(mobile_tokens::fill_step(th, ladder[i - 1]) == ladder[i], "fill_step climbs one step (\{look}, step \{i})")
     }
   }
 }
@@ -681,10 +693,28 @@ test "surface: a field's well in a dark alert stands a step over the card, and a
   }
 }
 
+test "surface: a flat fill lets its glass through to what it holds, an opaque fill and a solid card stop it" {
+  let seen : Array[Bool] = []
+  let t = a_surface_test_page(fn(page) {
+    mobile_tokens::provide_material(page, fn() { mobile_tokens::SurfaceMaterial::LiquidGlass })
+    let _ = Surface(page, kind=SurfaceKind::Dialog, liquid=LiquidLook::sheet(), children=fn(card) {
+      let _ = Surface(card, kind=SurfaceKind::Well, children=fn(group) {
+        seen.push(surface_on_glass(group))
+        let _ = Surface(group, kind=SurfaceKind::Pill, children=fn(pill) { seen.push(surface_on_glass(pill)) })
+        let _ = Surface(group, kind=SurfaceKind::Pill, fill_by=fn() { mobile_tokens::theme(group).pill }, children=fn(pill) { seen.push(surface_on_glass(pill)) })
+        let _ = Surface(group, kind=SurfaceKind::Sheet, children=fn(sheet) { seen.push(surface_on_glass(sheet)) })
+      })
+    })
+  })
+  let _ = t.frame()
+  debug_assert(seen == [true, true, false, false], "only through the well and the flat pill")
+  t.dispose()
+}
+
 test "surface: three deep, a flat fill still stands apart from what holds it as that is drawn: a pill on a well on a dark dialog" {
   let kinds = [SurfaceKind::Canvas, SurfaceKind::Floating, SurfaceKind::Menu, SurfaceKind::Sheet, SurfaceKind::Well, SurfaceKind::Pill, SurfaceKind::Raised, SurfaceKind::Dialog]
-  for dark in [false, true] {
-    let th = mobile_tokens::Theme::of(dark)
+  for named in a_surface_test_looks() {
+    let (look, th) = named
     for u, under in kinds {
       for o, on in [SurfaceKind::Well, SurfaceKind::Pill] {
         for k, kind in [SurfaceKind::Well, SurfaceKind::Pill] {
@@ -692,7 +722,7 @@ test "surface: three deep, a flat fill still stands apart from what holds it as 
             continue
           }
           let holder = surface_fill_in(th, on, under, SurfaceKind::Canvas)
-          debug_assert(surface_fill_in(th, kind, on, under) != holder, "dark \{dark}: flat fill \{k} on flat fill \{o} on kind \{u} in its holder's colour")
+          debug_assert(surface_fill_in(th, kind, on, under) != holder, "\{look}: flat fill \{k} on flat fill \{o} on kind \{u} in its holder's colour")
         }
       }
     }
@@ -723,6 +753,72 @@ test "surface: three deep, a flat fill still stands apart from what holds it as 
   let (dialog, well, pill) = (ground(300.0), ground(200.0), ground(100.0))
   debug_assert(dialog != well && well != pill && dialog != pill, "three colours: \{dialog} \{well} \{pill}")
   t.dispose()
+}
+
+///| Where `t` draws a solid fill, no line nor shadow of its own to tell it by, in the very colour seen under its middle.
+fn a_surface_test_lost(t : ui::Tester) -> Array[String] {
+  let solid = fn(d : view::Drawn) -> Bool { d.words == "" && d.alpha == 1.0 && (d.ground & 0xFFL) == 0xFFL }
+  let drawn = t.drawn()
+  let out : Array[String] = []
+  for i, d in drawn {
+    if !solid(d) || d.edge.0 > 0.0 || a_surface_test_has_shadow(d) {
+      continue
+    }
+    let (x, y) = (d.x + d.w / 2.0, d.y + d.h / 2.0)
+    let mut under = 0L
+    for j in 0..<i {
+      let u = drawn[j]
+      if solid(u) && x >= u.x && x <= u.x + u.w && y >= u.y && y <= u.y + u.h {
+        under = u.ground
+      }
+    }
+    if d.ground == under {
+      out.push("\{d.w}×\{d.h} at \{d.x},\{d.y}")
+    }
+  }
+  out
+}
+
+test "surface: on a dark dialog, straight on it or in a well, every component's fills are told apart as they are on a dark sheet" {
+  let wrong : Array[String] = []
+  let word = fn(name : String) -> (() -> String) { fn() { name } }
+  for rows in [words_follow_rows_first(), words_follow_rows_second(), words_follow_rows_third(), words_follow_rows_groups()] {
+    for r in rows {
+      for in_well in [false, true] {
+        let lost = fn(kind : SurfaceKind) -> Array[String] {
+          let t = a_surface_test_page(dark=true, fn(p) {
+            let _ = Surface(p, kind~, radius=SurfaceRadius::Keep, children=fn(card : view::View) -> Unit {
+              let _ = card.fill().padding(view::Live::Is((20.0, 20.0, 20.0, 20.0)))
+              if in_well {
+                let _ = Surface(card, kind=SurfaceKind::Well, children=fn(w : view::View) -> Unit {
+                  let _ = w.fill().padding(view::Live::Is((20.0, 20.0, 20.0, 20.0)))
+                  (r.make)(w, word)
+                })
+              } else {
+                (r.make)(card, word)
+              }
+            })
+          })
+          let _ = t.frames(3, ms=16.0)
+          let out = a_surface_test_lost(t)
+          t.dispose()
+          out
+        }
+        let on_dialog = lost(SurfaceKind::Dialog)
+        if on_dialog.length() == 0 {
+          continue
+        }
+        // (what is meant to be the colour it stands on, a ring cut round a picture, is that on both)
+        let on_sheet = lost(SurfaceKind::Sheet)
+        for one in on_dialog {
+          if !on_sheet.contains(one) {
+            wrong.push("\{r.name}\{if in_well { ", in a well" } else { "" }}: \{one}")
+          }
+        }
+      }
+    }
+  }
+  debug_assert(wrong.length() == 0, "lost in what holds them:\n\{wrong.join("\n")}")
 }
 
 ///| A page in the look `preset` (followed), `body` down its canvas.
@@ -941,4 +1037,43 @@ test "a_surface: CanvasTone::PureWhite keeps white cards on white with an explic
   }
   mobile_audit::assert_idle_quiet(t, label="pure white switch")
   t.dispose()
+}
+
+test "surface: a card on glass keeps its own solid or tinted ground and readable words, and a wash keeps both ends" {
+  let tones : Array[(String, mobile_tokens::SurfaceTone)] = [
+    ("Accent", .Solid(.Accent)), ("Danger", .Solid(.Danger)), ("Positive", .Solid(.Positive)), ("Tint", .Tinted(.Positive)), ("Wash", .Wash(.Accent)),
+  ]
+  for tray in [true, false] {
+    for dark in [false, true] {
+      let cards : Array[view::View] = []
+      let t = morph_tray_test_panel(dark, fn(b) {
+        for one in tones {
+          cards.push(Surface(b, kind=SurfaceKind::Well, tone=one.1, children=fn(c : view::View) {
+            let _ = c.padding(view::Live::Is((16.0, 12.0, 16.0, 12.0)))
+            let _ = Body(c, text=fn() { one.0 })
+          }))
+        }
+      }, tray~)
+      guard ui::view_tree() is Some(tree) else { abort("no card") }
+      let th = mobile_tokens::Theme::of(dark)
+      let base = surface_fill_on(th, SurfaceKind::Well, if tray { SurfaceKind::Dialog } else { SurfaceKind::Menu })
+      debug_assert(cards.length() == tones.length(), "one card of each tone")
+      for i, one in tones {
+        let (name, tone) = one
+        let card = cards[i]
+        let fill = a_surface_test_find(t, name, fn(d) { d.id == card.id() }).ground
+        let ink = a_surface_test_find(t, name, fn(d) { d.words == name }).ink
+        debug_assert(fill == surface_toned(th, tone, base) && (fill & 0xFFL) == 0xFFL && !surface_on_glass(card), "\{name} on glass, tray \{tray}, dark \{dark}: lost its ground")
+        let lc = mobile_tokens::apca(mobile_tokens::over(fill, ink), fill)
+        debug_assert(lc >= mobile_tokens::lc_text, "\{name} on glass: Lc \{lc}")
+        if tone is Wash(accent) {
+          let (head, foot) = mobile_tokens::surface_wash(th, accent, base)
+          guard tree.gradient_of(card.id()) is Some(g) else { abort("no wash over glass") }
+          // (on a higher dark step the tint may go all the way to zero to keep the second ink readable)
+          debug_assert(g.from == head && g.to == foot && (dark || head != foot), "both ends of the wash")
+        }
+      }
+      t.dispose()
+    }
+  }
 }

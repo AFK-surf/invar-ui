@@ -707,7 +707,7 @@ pub fn Pressable(
 ///| is not the target itself (a capsule inside a taller target, a disc inside its reach). `Sink` and `None` draw nothing
 ///| here (a sink is the target's own). The way between rest and pressed is `pressable_way_on`'s, as a sink's, so the
 ///| two come and go together. `Wash(kind)` washes `kind`'s fill as it stands where `face` is (a pill on a well its step
-///| darker: `surface_fill_on`). `shown` (followed, `0 … 1`, `Wash(kind)` only): how much of the surface is there under
+///| darker: `surface_fill_at`). `shown` (followed, `0 … 1`, `Wash(kind)` only): how much of the surface is there under
 ///| the wash, as `surface`'s `shown` fades it: none, a clear wash (`RowWash`'s); all, the surface's own wash; between,
 ///| the two in proportion. `radius`: `face`'s corners, where what the wash fills is a shape of no surface's own (a
 ///| capsule, a disc): `Auto` the corners of `Wash(kind)`'s surface; unsaid, `RowWash` takes `press_wash_r` (`r_s`) and any
@@ -914,9 +914,7 @@ fn pressable_fill(face : view::View, kind : SurfaceKind) -> Int64 {
   if (kind == SurfaceKind::Well || kind == SurfaceKind::Pill) && surface_on_glass(face) && liquid_drawn(face) {
     return mobile_tokens::liquid_pill_on_glass(th.dark)
   }
-  let here = surface_on(face)
-  let on = if here == kind { surface_under(face) } else { here }
-  surface_fill_on(th, kind, on)
+  if surface_on(face) == kind { surface_fill_here(face) } else { surface_fill_at(face, kind) }
 }
 
 ///| The target `v` reaching past what is seen of it, `visual` points across, to the least a finger presses: clear, as

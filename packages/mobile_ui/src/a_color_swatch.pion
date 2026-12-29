@@ -63,7 +63,7 @@ pub fn ColorTrack(parent : view::View, stops~ : () -> Array[Int64], count~ : Int
     .height(view::Live::Is(Some(h)))
     .radius(view::Live::Is(mobile_tokens::r_capsule(h)))
     .clips(view::Live::Is(true))
-    .ground(view::Live::By(fn() { surface_fill_on(mobile_tokens::theme(t), SurfaceKind::Pill, surface_on(t)) }))
+    .ground(view::Live::By(fn() { surface_fill_at(t, SurfaceKind::Pill) }))
     .points(view::Live::Is(false))
     for i = 0; i + 1 < count; i = i + 1 {
       let at = i

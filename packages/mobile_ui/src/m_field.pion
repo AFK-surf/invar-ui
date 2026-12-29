@@ -86,7 +86,9 @@ fn m_field_words(
     label_by=label,
     colors_by=fn() {
       let th = mobile_tokens::theme(holder)
-      (ink_of(th, Ink::Primary), ink_of(th, Ink::Tertiary), ink_of(th, Ink::Accent))
+      // (the row, even a filled one, keeps its parent's glass where the well lets it show through)
+      let hint = liquid_ink_on(holder, Ink::Tertiary).unwrap_or(ink_of(th, Ink::Tertiary))
+      (ink_of(th, Ink::Primary), hint, ink_of(th, Ink::Accent))
     },
   )
   entry_told(f, named~)

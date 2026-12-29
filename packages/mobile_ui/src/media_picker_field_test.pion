@@ -1392,3 +1392,31 @@ test "media_picker: a strip of forty goes after a picture put at its far end, th
   debug_assert(items.untracked()[0].id == "0" && held.value == "" && held.disabled, "off: \{held.describe()}")
   t.dispose()
 }
+
+test "media_picker_reorder: a tile lifted over its neighbour on glass has an opaque ground under the picture" {
+  for dark in [false, true] {
+    let items = [
+      MediaPickerItem::new("a", source="", label="Alpine sunrise", state=MediaUploadState::MediaReady),
+      MediaPickerItem::new("b", source="", label="Forest trail", state=MediaUploadState::MediaReady),
+    ]
+    let t = morph_tray_test_panel(dark, fn(p) {
+      let _ = MediaPickerField(p, title=fn() { "Media" }, items=fn() { items }, on_pick=fn() { () }, on_remove=fn(_) { () }, on_move=fn(_, _) { () })
+    })
+    let (x, y) = media_picker_test_tile_mid(t, "Alpine sunrise")
+    let (next, _) = media_picker_test_tile_mid(t, "Forest trail")
+    t.touch(0, x, y)
+    mobile_audit::walk_on(t, 60)
+    t.touch(1, x + 40.0, y)
+    let _ = t.frame(ms=16.0)
+    guard ui::view_tree() is Some(tree) else { abort("no tile") }
+    let tile = a_surface_test_find(t, "the lifted tile's backing", fn(d) {
+      tree.shadows_of(d.id).length() > 0 && d.w >= mobile_tokens::media_picker_tile && (d.x + d.w / 2.0 - x - 40.0).abs() < 1.5
+    })
+    debug_assert(tile.x + tile.w > next - mobile_tokens::media_picker_tile / 2.0, "over the next tile")
+    debug_assert((tile.ground & 0xFFL) == 0xFFL && tile.alpha == 1.0, "a solid ground even if the picture lets the background show")
+    t.touch(3, x + 40.0, y)
+    mobile_audit::walk_on(t, 90)
+    mobile_audit::assert_idle_quiet(t, label="tile set down")
+    t.dispose()
+  }
+}
