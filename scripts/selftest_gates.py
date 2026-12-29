@@ -1813,6 +1813,14 @@ fn by_hand(label? : () -> String, on : Bool, n : Int, s : Option[String]) -> Int
 """
 
 
+def test_upgrade_error_sites():
+    error = {"file": "src/a.pion", "line": 3, "col": 6, "message": upgrade.ARM, "expected": "() -> String", "found": "String"}
+    assert list(upgrade.error_sites(error)) == [error]
+    # Pion lists at most forty other places. A basename alone cannot tell the upgrader which file to edit.
+    folded = dict(error, fixit="return `() -> String` from every arm (also at 3:18, b.pion:7:3, 4:12 and 5 more)")
+    assert list(upgrade.error_sites(folded)) == [folded, dict(folded, col=18), dict(folded, line=4, col=12)]
+
+
 def test_upgrade_puts_right():
     def app(root, lines, more=""):
         body = "".join(f"  {line}\n" for line in lines)
@@ -2092,6 +2100,7 @@ def main():
         ("the playground's tests wait as a host does (EVERY_FRAME)", test_playground_waits_gate),
         ("a size read where only what is followed may be, or as drawn (SIZE_NOT_FOLLOWED, SIZE_LAID_AGAIN, SIZE_LAID_LATE, SIZE_AS_DRAWN)", test_followed_size_gate),
         ("a node drawn by a motion of its own that does not say so (MOTION_NOT_OWNED)", test_motion_owned_gate),
+        ("upgrade.py reads every reported position in the same file", test_upgrade_error_sites),
         ("upgrade.py puts words and lists in functions where the compiler asks for one", test_upgrade_puts_right),
         ("upgrade.py writes the name a gone one of mobile_ui took, and leaves what no other does", test_upgrade_turns_names),
         ("upgrade.py converts icon literals to invar_icons values, idempotent, dynamic strings untouched", test_upgrade_icons_by_value),

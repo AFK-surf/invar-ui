@@ -731,6 +731,18 @@ def put_right(text, errors, out, asked):
     return text, len(kept), left
 
 
+def error_sites(error):
+    """Pion reports repeated mistakes once. Each arm of a match still needs its own position."""
+    yield error
+    also = re.search(r"\(also at ([^()]+)\)$", error.get("fixit") or "")
+    if also:
+        for place in also[1].split(", "):
+            # Only a bare line:column is in this file. Never guess a path from another file's basename.
+            site = re.fullmatch(r"([1-9]\d*):([1-9]\d*)(?: and \d+ more)?", place)
+            if site:
+                yield dict(error, line=int(site[1]), col=int(site[2]))
+
+
 def check(app, more):
     run = subprocess.run([os.environ.get("PIONC", "pionc"), "check", "--json", "--include-tests", *more, "."], cwd=app, capture_output=True, text=True)
     try:
@@ -739,7 +751,7 @@ def check(app, more):
         sys.exit(f"the compiler did not run: {(run.stderr or run.stdout)[-2000:]}")
     if not said.get("ok") and not said.get("diagnostics"):
         sys.exit(f"the compiler said no error of a line: {said.get('error') or run.stderr[-2000:]}")
-    return [d for d in said.get("diagnostics", []) if d.get("code", "").startswith("E_")]
+    return [site for d in said.get("diagnostics", []) if d.get("code", "").startswith("E_") for site in error_sites(d)]
 
 
 def upgrade(app, out=(), dry=False, more=()):
