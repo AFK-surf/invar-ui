@@ -52,7 +52,7 @@ One thing is drawn one way in all of them: a star, a screen, a knob, a cloud and
 ## Adding one
 
 1. Draw it in its group in `scripts/color_icons` (`talk`, `papers`, `hours`, `make`, `money`, `devices`, `foldable`, `tools`, `travel`, `nature`, `signs`, `logos`).
-   A name is that of an icon of the outline set; only the ways a folding phone is held and the marks of `logos` have names of their own. A mark keeps its
+   A name is that of an icon of the outline set; only the ways a folding phone is held, `music-album` and the marks of `logos` have names of their own (`OWN` in the script). A mark keeps its
    owner's outline (`icon_trace` reads the path) and takes the light of the set, nothing else.
 2. `python3 scripts/gen_color_icons.py` writes the package's data; `--check` is what the gates ask.
 3. `pionc test -p invar_icons_color` holds every icon to its square: its margin, its size, its middle.
