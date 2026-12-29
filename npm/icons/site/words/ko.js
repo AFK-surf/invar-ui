@@ -23,7 +23,7 @@ export const ui = {
   "Found": "검색 결과",
   "{n} of {all}": "{all}개 중 {n}개",
   "No icons found": "찾은 아이콘이 없습니다",
-  "Navigation": "탐색", "Editing": "편집", "State": "상태", "Communication": "소통", "Media": "미디어", "Files": "파일", "Interface": "인터페이스", "Devices": "기기", "Development": "개발", "Typography": "타이포그래피", "Agent": "에이전트", "Workspace": "작업 공간", "Commerce": "상거래", "Weather": "날씨", "Nature": "자연", "Food": "음식", "Travel": "여행", "Health": "건강", "Faces": "표정", "Play": "놀이", "Objects": "사물", "Shapes": "도형", "Tools": "도구", "Home": "집", "Clothes": "의류",
+  "Navigation": "탐색", "Editing": "편집", "State": "상태", "Communication": "소통", "Media": "미디어", "Files": "파일", "Interface": "인터페이스", "Devices": "기기", "Development": "개발", "Typography": "타이포그래피", "Agent": "에이전트", "Workspace": "작업 공간", "Commerce": "상거래", "Weather": "날씨", "Nature": "자연", "Food": "음식", "Travel": "여행", "Health": "건강", "Faces": "표정", "Play": "놀이", "Objects": "사물", "Shapes": "도형", "Tools": "도구", "Home": "집", "Clothes": "의류", "Logos": "로고",
   "Style": "스타일", "Custom": "사용자 지정",
   "Default": "기본", "Playful": "발랄한", "Athletic": "스포티한", "Technical": "기술적인", "Soft": "부드러운", "Editorial": "에디토리얼",
   "Stroke": "선 굵기", "Corner": "모서리", "Fill": "채움", "Stance": "기울기",

@@ -931,6 +931,7 @@ pub let i18n_words : Array[(String, String, String, String, String, String)] = [
   ("Shapes", "形状", "도형", "図形", "Formen", "Formas"),
   ("Tools", "工具", "도구", "ツール", "Werkzeuge", "Herramientas"),
   ("Clothes", "服饰", "의류", "衣類", "Kleidung", "Ropa"),
+  ("Logos", "品牌标志", "로고", "ロゴ", "Logos", "Logotipos"),
   ("At rest", "静止", "정지", "静止", "In Ruhe", "En reposo"),
   ("Swings", "摆动", "흔들림", "揺れる", "Schwingt", "Se balancea"),
   ("Turns", "转动", "회전", "回る", "Dreht sich", "Gira"),

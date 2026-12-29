@@ -23,7 +23,7 @@ export const ui = {
   "Found": "找到",
   "{n} of {all}": "{n} / {all}",
   "No icons found": "沒有找到",
-  "Navigation": "導航", "Editing": "編輯", "State": "狀態", "Communication": "通訊", "Media": "媒體", "Files": "檔案", "Interface": "介面", "Devices": "裝置", "Development": "開發", "Typography": "排版", "Agent": "代理", "Workspace": "工作區", "Commerce": "商務", "Weather": "天氣", "Nature": "自然", "Food": "食物", "Travel": "出行", "Health": "健康", "Faces": "表情", "Play": "娛樂", "Objects": "物品", "Shapes": "形狀", "Tools": "工具", "Home": "家居", "Clothes": "服飾",
+  "Navigation": "導航", "Editing": "編輯", "State": "狀態", "Communication": "通訊", "Media": "媒體", "Files": "檔案", "Interface": "介面", "Devices": "裝置", "Development": "開發", "Typography": "排版", "Agent": "代理", "Workspace": "工作區", "Commerce": "商務", "Weather": "天氣", "Nature": "自然", "Food": "食物", "Travel": "出行", "Health": "健康", "Faces": "表情", "Play": "娛樂", "Objects": "物品", "Shapes": "形狀", "Tools": "工具", "Home": "家居", "Clothes": "服飾", "Logos": "品牌標誌",
   "Style": "風格", "Custom": "混搭",
   "Default": "預設", "Playful": "活潑", "Athletic": "運動", "Technical": "科技", "Soft": "柔和", "Editorial": "雜誌",
   "Stroke": "線寬", "Corner": "轉角", "Fill": "填充", "Stance": "姿態",

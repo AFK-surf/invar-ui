@@ -25,9 +25,9 @@ Three rules stand above all others.
    (`packages/invar_icons/src/draw.pion`) or the gesture. Mend it there, then see which other icons change. Redraw a single icon only when no
    rule was at fault.
 2. **Every drawing is original.** Other sets are a list of ideas and a measure of quality. Never trace, never copy a
-   coordinate, never commit a picture of someone else's icon. No company logos and no known characters,
-   but for the marks of the desktop systems (`apple-logo`, `windows-logo`, `linux-logo`): no other thing says which system a machine runs.
-   They come from drawings made elsewhere, so `icon_quality.TAKEN` names the rules two of them may break. The list is closed.
+   coordinate, never commit a picture of someone else's icon. No known characters.
+   The marks of companies are the one other kind: a mark is known by its exact outline, so it is taken over as it is and never drawn
+   anew ([The mark of a company](#the-mark-of-a-company)).
 3. **One drawing, and nothing beside it.** No second drawing for a size, a style or a platform, and no icon's name in the renderer. What
    differs there is asked of all icons alike. Only a solid may be drawn for itself, where the outline does not make a good one (step 5).
 
@@ -36,7 +36,7 @@ Three rules stand above all others.
 | Step | Do | Go on when |
 |---|---|---|
 | 1 Is it there? | Search `scripts/invar_icons.txt`, search words too. Often only a word is missing: add that | nothing in the set says it |
-| 2 Is it an icon? | One thing with one outline that a reader knows without its name. Not the mark of a brand or a company (but for the three above), a whole human figure, a sentence. Two ideas in one are a body with a mark in its corner | you can write "a reader knows it is a … by its …" |
+| 2 Is it an icon? | One thing with one outline that a reader knows without its name. Not a whole human figure, a sentence. The mark of a company goes [another way](#the-mark-of-a-company), without steps 4 to 8. Two ideas in one are a body with a mark in its corner | you can write "a reader knows it is a … by its …" |
 | 3 Has it relatives? | Take the body its relatives have (`icon_bodies.py`, the shard of the nearest one): a page, a cloud, a wheel looks the same everywhere | you know what is given and what is new |
 | 4 Draw | Ten drafts in a file outside the checkout, in the outline (`icon_proof.py --trial`, Drawing below). Squint: the best one is right at 12 px already | it is named right at 12 px by someone who was not told |
 | 5 The solid | It stands beside the outline on the same proof. Say `solid=` where a mark drowns or the outline of something else comes out | it is the same thing, and as heavy as its neighbours |
@@ -63,7 +63,7 @@ a little too narrow looks right alone, and three rounds went by before the two w
 4. **The helpers of the set are drawn for other sizes.** `numeral` is made for letters. In a ring, at half of that, take figures of their own
    (`fifteen`). Where a rule of the set and the look to be kept exclude each other, name the exception in the check with its reason, and say so.
 5. **Say what stays different** and why: the pen, the least gap.
-6. **It is a drawing of its own**, circles and lines of the kit that were set until they fit. Never take over a path or its coordinates (the marks of the systems were the one time). If it comes close to
+6. **It is a drawing of its own**, circles and lines of the kit that were set until they fit. Never take over a path or its coordinates (only the mark of a company is taken over). If it comes close to
    an outline of another set, tell the one who decides, before the merge.
 
 When someone corrects one icon, find the ones that are like it and correct those too, in the same change.
@@ -228,6 +228,22 @@ The generator says when a drawing has no row or a row no drawing, `check_icon_ir
 for motion does not fit the parts or many new icons stand in a category apart from their families (rows added at the end of the
 list all fall into its last one), and the test "glyph_mirrors" of `desktop_ui` when the third step is missing. A forgotten word
 stops nothing, for half of the set has none: with `--commits origin/main` the check names the new icons that rest.
+
+### The mark of a company
+
+It says who, not what: sign in with, share to, open in, works with. It belongs to its owner, so nothing of it is ours to change, and the rules for drawing do not ask
+anything of it. What the set gives it is its size and its place.
+
+1. **Is it one?** A sign that stands by itself and is told at 16 px. A name written out is none (at 16 px nobody reads it), nor is a sign the owner no longer uses.
+2. **Take the outline**, one colour, from the owner or from a set whose license lets it be passed on: a row in `scripts/icon_logos.txt` with where it is from.
+   A new source takes its row in `THIRD_PARTY_NOTICES.md`. Leave out a `®`. Never mend, round or simplify a mark by hand; one that fails at 16 px stays out.
+3. **List it** as `name-logo` under `[Logos]` in `scripts/invar_icons.txt`. A name that ends so never turns right to left, which a test holds.
+4. Generate, check and look at it at 12, 16 and 24 px beside its neighbours.
+
+`shard_zzzz_logos` does the rest by one rule for all: the outline in lines and true circles, no further from the given one than about a tenth of a pixel at 80 px, its box in
+the middle, 14 units on its long side and 13 where it fills its square. `icon_quality.given` holds it to that. It is one plate, the same in the outline and in the
+solid, at every pen and with every corner; it rests. `linux-logo` came first: it was drawn with the pen of the set, keeps its own
+shard, and `icon_quality.TAKEN` names the rules it may break.
 
 **A name is for good.** An app calls an icon by it (`air-fryer` is `invar_icons::air_fryer()`), so a row is never renamed or
 taken out, and the gate compares the list with the branch it goes into. A better name is a search word. A better drawing goes

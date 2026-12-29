@@ -1541,9 +1541,6 @@ laptop-cast           remote mirror screen share wireless
 laptop-down           download transfer update computer notebook
 laptop-clean          wipe screen dust
 laptop-x              close failed error disconnected computer
-apple-logo            mac macos ios os system platform
-windows-logo          microsoft pc os system platform
-linux-logo            tux penguin ubuntu os system platform
 smartphone            phone mobile cell device iphone
 smartphone-check      verified mobile phone ready done
 smartphone-alert      warning mobile phone error problem
@@ -3534,9 +3531,190 @@ polo-shirt            collar casual knit short sleeve
 long-sleeve-shirt     casual tee cotton crew garment
 shirt-sparkle         clean fresh laundry shiny garment
 
-
-
-
-
-
-
+[Logos] google-logo
+google-logo           search company account login
+apple-logo            mac macos ios os system platform
+microsoft-logo        company brand office
+windows-logo          microsoft pc os system platform
+linux-logo            tux penguin ubuntu os system platform
+amazon-logo           shop store retail company
+meta-logo             company brand social
+nvidia-logo           gpu chip graphics company
+adobe-logo            creative design company
+oracle-logo           database cloud company
+salesforce-logo       crm sales cloud company
+hp-logo               printer computer hardware
+qualcomm-logo         chip snapdragon mobile
+tesla-logo            car electric vehicle
+alibaba-logo          shop cloud company china
+baidu-logo            search paw company china
+bytedance-logo        douyin company china
+huawei-logo           phone hardware company china
+xiaomi-logo           mi phone hardware china
+youtube-logo          video play stream channel
+gmail-logo            google mail email inbox
+google-drive-logo     files cloud storage
+google-docs-logo      document text writing
+google-sheets-logo    spreadsheet table office cells
+google-slides-logo    presentation deck office slideshow
+google-calendar-logo  date schedule event
+google-meet-logo      video call conference
+google-photos-logo    pictures gallery images
+google-maps-logo      location place route
+google-play-logo      store apps android
+google-cloud-logo     gcp hosting platform
+android-logo          google robot phone os
+app-store-logo        apple download ios
+apple-music-logo      songs streaming player itunes
+apple-podcasts-logo   audio show episode
+microsoft-word-logo   document text office
+microsoft-excel-logo  spreadsheet table office
+microsoft-powerpoint-logo  slides deck office
+microsoft-outlook-logo  mail calendar office
+microsoft-teams-logo  chat meeting call
+onedrive-logo         microsoft cloud files storage
+azure-logo            microsoft cloud hosting
+aws-logo              amazon cloud hosting services
+facebook-logo         social meta network
+instagram-logo        social meta photos camera
+messenger-logo        facebook chat message
+whatsapp-logo         chat phone message meta
+threads-logo          social meta posts
+x-logo                twitter social posts tweet
+tiktok-logo           douyin video social music
+snapchat-logo         ghost social camera chat
+linkedin-logo         jobs work network social
+pinterest-logo        pins social ideas
+reddit-logo           forum social snoo community
+discord-logo          chat voice community game
+telegram-logo         chat message channel
+signal-logo           private chat message
+line-logo             chat message japan
+kakaotalk-logo        chat message korea
+mastodon-logo         social fediverse posts
+bluesky-logo          social butterfly posts
+quora-logo            questions answers forum
+tumblr-logo           blog social posts
+vk-logo               social network russia
+wechat-logo           weixin chat message china
+qq-logo               tencent penguin chat china
+weibo-logo            social posts china
+zhihu-logo            questions answers china
+douban-logo           film book reviews china
+bilibili-logo         video anime stream china
+spotify-logo          music streaming songs
+netflix-logo          film series streaming tv
+twitch-logo           live stream game video
+soundcloud-logo       music audio tracks
+netease-music-logo    songs streaming china
+shazam-logo           song music recognize
+vimeo-logo            video film player
+patreon-logo          creator support membership
+substack-logo         newsletter blog writer
+chrome-logo           google browser web
+safari-logo           apple browser web compass
+firefox-logo          mozilla browser web
+edge-logo             microsoft browser web
+brave-logo            browser web lion private
+opera-logo            browser web internet
+arc-logo              browser web internet
+openai-logo           chatgpt gpt ai model
+anthropic-logo        ai model company
+claude-logo           anthropic ai assistant model
+gemini-logo           google ai assistant model
+copilot-logo          microsoft ai assistant
+github-copilot-logo   ai code assistant
+perplexity-logo       ai search answers
+grok-logo             xai ai assistant model
+mistral-logo          ai model france
+deepseek-logo         ai model whale china
+qwen-logo             tongyi alibaba ai model
+kimi-logo             moonshot ai model assistant
+ollama-logo           ai local model llama
+runway-logo           ai video generation
+cursor-logo           ai code editor ide
+replit-logo           code ide online ai
+github-logo           git code repository
+gitlab-logo           git code repository ci
+bitbucket-logo        git atlassian repository
+vscode-logo           visual studio code editor
+jetbrains-logo        ide code editor intellij
+docker-logo           container whale deploy
+npm-logo              node package javascript
+postman-logo          api request testing
+stack-overflow-logo   questions code answers
+vercel-logo           deploy hosting nextjs
+netlify-logo          deploy hosting web
+cloudflare-logo       cdn dns network
+digitalocean-logo     cloud hosting server
+firebase-logo         google backend database
+supabase-logo         database backend postgres
+snowflake-logo        data warehouse cloud
+databricks-logo       data lake analytics
+sentry-logo           errors monitoring crash
+twilio-logo           sms phone api
+slack-logo            chat work channel team
+dingtalk-logo         alibaba chat work china
+wecom-logo            wechat tencent work chat
+tencent-meeting-logo  voov video call
+notion-logo           notes docs wiki workspace
+linear-logo           issues tasks tracker
+atlassian-logo        jira company software
+jira-logo             issues tasks tracker atlassian
+confluence-logo       wiki docs atlassian
+trello-logo           board cards kanban
+asana-logo            tasks projects work
+clickup-logo          tasks projects work
+miro-logo             whiteboard canvas team
+airtable-logo         database table base
+todoist-logo          tasks list todo
+evernote-logo         notes elephant memo
+obsidian-logo         notes markdown vault
+dropbox-logo          files cloud storage
+1password-logo        passwords vault security
+hubspot-logo          crm marketing sales
+zendesk-logo          support tickets help
+intercom-logo         support chat help
+mailchimp-logo        email newsletter marketing
+figma-logo            design interface prototype
+sketch-logo           design diamond mac
+framer-logo           design website prototype
+webflow-logo          website builder design
+wordpress-logo        blog website cms
+squarespace-logo      website builder shop hosting
+behance-logo          portfolio design adobe
+dribbble-logo         portfolio design shots
+product-hunt-logo     launch startup vote
+y-combinator-logo     startup hacker news yc
+shopify-logo          shop store bag ecommerce
+stripe-logo           payment checkout card
+paypal-logo           payment checkout wallet
+mastercard-logo       payment credit card
+alipay-logo           payment wallet china
+wechat-pay-logo       payment wallet china
+klarna-logo           payment installments checkout
+square-logo           payment block pos
+cash-app-logo         payment dollar transfer
+wise-logo             transfer money bank
+revolut-logo          bank money card
+robinhood-logo        stocks trading invest
+etsy-logo             shop handmade crafts store
+airbnb-logo           travel home stay booking
+doordash-logo         food delivery order
+instacart-logo        grocery delivery carrot
+yelp-logo             reviews restaurants local
+tripadvisor-logo      travel reviews owl
+strava-logo           running cycling fitness
+nike-logo             shoes sport swoosh
+adidas-logo           shoes sport stripes
+mcdonalds-logo        food burger restaurant
+steam-logo            game valve pc store
+playstation-logo      game sony console ps5
+xbox-logo             game microsoft console
+nintendo-switch-logo  game console joycon
+epic-games-logo       fortnite store launcher
+unity-logo            game engine 3d
+unreal-engine-logo    game 3d epic
+roblox-logo           game blocks play
+ubisoft-logo          game studio swirl
+ea-logo               game electronic arts sports

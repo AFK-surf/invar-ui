@@ -23,7 +23,7 @@ export const ui = {
   "Found": "Encontrados",
   "{n} of {all}": "{n} de {all}",
   "No icons found": "No hay iconos",
-  "Navigation": "Navegación", "Editing": "Edición", "State": "Estado", "Communication": "Comunicación", "Media": "Multimedia", "Files": "Archivos", "Interface": "Interfaz", "Devices": "Dispositivos", "Development": "Desarrollo", "Typography": "Tipografía", "Agent": "Agente", "Workspace": "Trabajo", "Commerce": "Comercio", "Weather": "Tiempo", "Nature": "Naturaleza", "Food": "Comida", "Travel": "Viajes", "Health": "Salud", "Faces": "Caras", "Play": "Ocio", "Objects": "Objetos", "Shapes": "Formas", "Tools": "Herramientas", "Home": "Casa", "Clothes": "Ropa",
+  "Navigation": "Navegación", "Editing": "Edición", "State": "Estado", "Communication": "Comunicación", "Media": "Multimedia", "Files": "Archivos", "Interface": "Interfaz", "Devices": "Dispositivos", "Development": "Desarrollo", "Typography": "Tipografía", "Agent": "Agente", "Workspace": "Trabajo", "Commerce": "Comercio", "Weather": "Tiempo", "Nature": "Naturaleza", "Food": "Comida", "Travel": "Viajes", "Health": "Salud", "Faces": "Caras", "Play": "Ocio", "Objects": "Objetos", "Shapes": "Formas", "Tools": "Herramientas", "Home": "Casa", "Clothes": "Ropa", "Logos": "Logotipos",
   "Style": "Estilo", "Custom": "Personalizado",
   "Default": "Normal", "Playful": "Divertido", "Athletic": "Deportivo", "Technical": "Técnico", "Soft": "Suave", "Editorial": "Editorial",
   "Stroke": "Trazo", "Corner": "Esquina", "Fill": "Relleno", "Stance": "Postura",
