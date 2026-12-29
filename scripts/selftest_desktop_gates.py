@@ -1085,6 +1085,10 @@ def test_icon_list():
         said=' '.join(check_icon_ir.listed(now,catalog=[rows[0]._replace(words=[word]*4)]))
         assert room != (f'{rows[0].name}: its search words take more than two lines' in said), said
     assert 'lemon-pie: a public name' in ' '.join(check_icon_ir.listed(now,icons('[Food] lemon-pie\nlemon-pie')))
+    # A new icon takes the next number, wherever its name stands: the rest keep theirs, whatever order they are given in.
+    was=['up','lemon','heart','lemon']
+    assert gen.in_order({'lemon','heart','up','apple','pie'},['up'],was)==['up','lemon','heart','apple','pie']
+    assert gen.in_order({'lemon','up'},['up'],[])==['up','lemon'] and gen.in_order({'heart','up'},['up'],was)==['up','heart']
     # Rows added at the end of the list are all in its last category. A few that are meant there are let be.
     fruit,wear='[Food] lemon\n'+''.join(f'lemon{n}\n' for n in ('','-pie','-tea','-ice')),'[Clothes] cap\ncap\n'
     new=lambda many: ''.join(f'lemon-{n}\n' for n in range(many))

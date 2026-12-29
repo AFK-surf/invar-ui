@@ -172,7 +172,8 @@ let invar_held : Double = 1.75
 ///| From this many times 16 points on, a heavy pen has its own width: 20 points.
 let invar_free : Double = 1.25
 
-///| A cache belongs to the caller. Slots are populated only on first use.
+///| A cache belongs to the caller. Slots are made and filled only on first use, so what is drawn does not go by how many icons
+///| the set has.
 ///| No cache or point array is allocated at module initialization.
 pub struct InvarCache {
   priv slots : Array[Option[Array[paint::Shape]]]
@@ -180,13 +181,14 @@ pub struct InvarCache {
 }
 
 pub fn InvarCache::new() -> InvarCache {
-  InvarCache::{ slots:Array::make(invar_count()*3,None), sides:Array::make(invar_count(),None) }
+  InvarCache::{ slots:[], sides:[] }
 }
 
 pub fn InvarCache::template(self : InvarCache,icon : Icon,size : Double) -> Option[Array[paint::Shape]] {
   let slot=if size==16.0 {0} else if size==20.0 {1} else if size==24.0 {2} else {-1}
   if slot<0 { return None }
   let index=3*icon.id+slot
+  while self.slots.length()<=index { self.slots.push(None) }
   if self.slots[index] is Some(_) { return self.slots[index] }
   let value=invar_draw(icon,size/invar_em,255L,invar_pen(2.25,size),InvarLook::usual(),optical=true)
   self.slots[index]=Some(value)
@@ -200,6 +202,7 @@ let invar_sides_most : Int = 8
 ///| place that draws it so. `how` tells apart what else turns the drawing (its corners, its fill, whether it is moved to
 ///| its optical middle).
 pub fn InvarCache::sides(self : InvarCache,icon : Icon,size : Double,pen : Double,how : Int,drawn : () -> (Double,Double)) -> (Double,Double) {
+  while self.sides.length()<=icon.id { self.sides.push(None) }
   let kept=match self.sides[icon.id] {
     Some(k)=>k
     None=>{
