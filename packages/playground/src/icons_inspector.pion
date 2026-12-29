@@ -38,6 +38,13 @@ pub fn icons_glyph(parent : view::View, name : () -> String, size : () -> Double
   })
 }
 
+///| The same in the style the page shows: a glyph of the outlines in the page's ink, or the icon in colour.
+pub fn icons_shown(parent : view::View, st : St, name : () -> String, size : () -> Double, by~ : () -> Double = fn() { 1.0 }) -> Unit {
+  parent.pick(fn() { st.icons.coloured.get() }, fn(at, coloured) {
+    let _ = if coloured { icons_colour_glyph(at, st, name, size, by~) } else { icons_glyph(at, name, size, fn() { st.icons_ink() }, by~) }
+  }, at_once=true, contents=true)
+}
+
 ///| Beside the icons, as tall as they are: a tray in the grey of a well, scrolled where the window is low.
 pub fn icons_inspector(parent : view::View, st : St) -> Unit {
   let name = fn() { st.icons.name.get() }
@@ -48,16 +55,19 @@ pub fn icons_inspector(parent : view::View, st : St) -> Unit {
       let _ = slot.padding(view::Live::Is((icons_inset, icons_inset, icons_inset, icons_inset))).gap(view::Live::Is(16.0))
       let _ = vcol(slot, 8.0, fn(c) {
         icons_stage_card(c, st, player)
-        let _ = player.bar(c)
+        c.show(fn() { !st.icons.coloured.get() }, fn(at) { let _ = player.bar(at) }, at_once=true)
       })
       let _ = vcol(slot, 8.0, fn(c) {
         icons_name(c, st)
         icons_copies(c, st)
       })
       icons_facts(slot, st)
-      icons_samples(slot, st, fn() { st.tr("Sizes", "尺寸") }, icons_sizes, fn(at, size) {
-        (icons_glyph(at, name, fn() { size.to_double() }, fn() { st.icons_ink() }), size.to_string())
-      })
+      slot.pick(fn() { st.icons.coloured.get() }, fn(at, coloured) {
+        icons_samples(at, st, fn() { st.tr("Sizes", "尺寸") }, if coloured { icons_colour_samples } else { icons_sizes }, fn(at, size) {
+          icons_shown(at, st, name, fn() { size.to_double() })
+          size.to_string()
+        })
+      }, at_once=true, contents=true)
       let _ = vcol(slot, 8.0, fn(c) { icons_snippet(c, st) })
     }, scroll=view::Scroll::list(), est=icons_stage_h * 3.0)
   })
@@ -75,7 +85,8 @@ fn icons_stage_card(parent : view::View, st : St, player : IconsPlayer) -> Unit 
     let _ = card.box(fn(square : view::View) {
       let _ = square.fixed(icons_stage, icons_stage)
       let _ = square.box(fn(lines : view::View) {
-        let _ = lines.over(view::Live::Is(true)).points(view::Live::Is(false)).hides(view::Live::Is(true)).shapes(view::Live::Is(icons_grid_shapes(icons_stage))).tint(view::Live::By(fn() { desktop_tokens::at_alpha(st.p().ink, if st.dark.get() { 0.16 } else { 0.11 }) }))
+        // (the grid is the outlines': those in colour are drawn on none)
+        let _ = lines.over(view::Live::Is(true)).points(view::Live::Is(false)).hides(view::Live::Is(true)).alpha(view::Live::By(fn() { if st.icons.coloured.get() { 0.0 } else { 1.0 } })).shapes(view::Live::Is(icons_grid_shapes(icons_stage))).tint(view::Live::By(fn() { desktop_tokens::at_alpha(st.p().ink, if st.dark.get() { 0.16 } else { 0.11 }) }))
       })
       let _ = player.stage(square, icons_stage)
     })
@@ -103,6 +114,9 @@ pub fn icons_lasts(name : String, feel~ : desktop_tokens::MotionFeel = desktop_t
   if whole <= 0.0 { "–" } else { "\{(whole + 0.5).to_int()} ms" }
 }
 
+///| The sizes of one in colour that stand side by side.
+let icons_colour_samples : Array[Int] = [16, 20, 24, 32, 40, 48]
+
 ///| A width in pixels, as a drawing tool says it: two decimals at most.
 fn icons_px(w : Double) -> String {
   let n = (w * 100.0 + 0.5).to_int()
@@ -116,7 +130,7 @@ fn icons_facts(parent : view::View, st : St) -> Unit {
   let entry = fn() { cat.all[cat.place(st.icons.name.get()).unwrap_or(0)] }
   let _ = vcol(parent, 6.0, fn(c) {
     let _ = c.padding(view::Live::Is((icons_inset, 0.0, icons_inset, 0.0)))
-    let fact = fn(name : () -> String, value : () -> String, lines : Int) {
+    let fact = fn(c : view::View, name : () -> String, value : () -> String, lines : Int) {
       let _ = hrow(c, 12.0, fn(r) {
         let _ = r.lines_up(view::Live::Is(Some(view::Along::Start)))
         let _ = r.box(fn(n : view::View) {
@@ -129,21 +143,23 @@ fn icons_facts(parent : view::View, st : St) -> Unit {
         }
       })
     }
-    let line = fn(name : () -> String, value : () -> String) { fact(name, value, 1) }
-    line(fn() { st.tr("Category", "分类") }, fn() { icons_kind_name(st, IconsKind::Group(entry().group)) })
-    line(fn() { st.tr("Motion", "动效") }, fn() {
-      let (en, zh) = icons_manner(entry().name)
-      st.tr(en, zh)
-    })
-    line(fn() { st.tr("Duration", "时长") }, fn() { icons_lasts(entry().name, feel=st.icons.feel.get()) })
-    // (as an app draws it at the size chosen, and as it is copied)
-    line(fn() { st.tr("Stroke", "线宽") }, fn() { icons_px(desktop_ui::glyph_pen(st.icons.points(), st.icons.look.get())) })
-    fact(fn() { st.tr("Keywords", "关键词") }, fn() { entry().words.trim().to_string().split(" ").join(", ") }, 2)
+    let line = fn(c : view::View, name : () -> String, value : () -> String) { fact(c, name, value, 1) }
+    line(c, fn() { st.tr("Category", "分类") }, fn() { icons_kind_name(st, IconsKind::Group(entry().group)) })
+    c.show(fn() { !st.icons.coloured.get() }, fn(c) {
+      line(c, fn() { st.tr("Motion", "动效") }, fn() {
+        let (en, zh) = icons_manner(entry().name)
+        st.tr(en, zh)
+      })
+      line(c, fn() { st.tr("Duration", "时长") }, fn() { icons_lasts(entry().name, feel=st.icons.feel.get()) })
+      // (as an app draws it at the size chosen, and as it is copied)
+      line(c, fn() { st.tr("Stroke", "线宽") }, fn() { icons_px(desktop_ui::glyph_pen(st.icons.points(), st.icons.look.get())) })
+    }, at_once=true, contents=true)
+    fact(c, fn() { st.tr("Keywords", "关键词") }, fn() { entry().words.trim().to_string().split(" ").join(", ") }, 2)
   })
 }
 
 ///| A row of the chosen icon as it stands in several places, each named under it. `make` draws one of `keys`.
-fn icons_samples(parent : view::View, st : St, title : () -> String, keys : Array[Int], make : (view::View, Int) -> (view::View, String)) -> Unit {
+fn icons_samples(parent : view::View, st : St, title : () -> String, keys : Array[Int], make : (view::View, Int) -> String) -> Unit {
   let _ = vcol(parent, 8.0, fn(c) {
     let _ = c.box(fn(t : view::View) {
       let _ = t.padding(view::Live::Is((icons_inset, 0.0, 0.0, 0.0)))
@@ -158,9 +174,8 @@ fn icons_samples(parent : view::View, st : St, title : () -> String, keys : Arra
           let _ = one.grow(view::Live::Is(1.0)).min_width(view::Live::Is(Some(0.0))).gap(view::Live::Is(4.0)).lines_up(view::Live::Is(Some(view::Along::Middle)))
           let mut called = ""
           let _ = one.box(fn(at : view::View) {
-            let _ = at.height(view::Live::Is(Some(32.0))).center()
-            let (_, said) = make(at, key)
-            called = said
+            let _ = at.height(view::Live::Is(Some(keys[keys.length() - 1].to_double()))).center()
+            called = make(at, key)
           })
           let words = called
           let _ = desktop_ui::Label(one, text=fn() { words }, style=desktop_tokens::TextStyle::Caption, ink=desktop_ui::Ink::Tertiary, lines=desktop_ui::Lines::One, tabular=true)
@@ -176,6 +191,17 @@ let icons_dock_name_w : Double = 300.0
 
 ///|
 let icons_dock_bar_w : Double = 280.0
+
+///| What stands under its name there: how it moves, or of one in colour, which stands still, its category.
+fn icons_said_of(st : St) -> String {
+  let name = st.icons.name.get()
+  if st.icons.coloured.get() {
+    let cat = icons_catalog()
+    return icons_kind_name(st, IconsKind::Group(cat.all[cat.place(name).unwrap_or(0)].group))
+  }
+  let (en, zh) = icons_manner(name)
+  st.tr(en, zh)
+}
 
 ///| At a phone's foot, under a thumb: the icon large enough to be watched, its name and how it moves, play, and what can be copied of it.
 pub fn icons_dock(parent : view::View, st : St) -> Unit {
@@ -194,14 +220,11 @@ pub fn icons_dock(parent : view::View, st : St) -> Unit {
           let _ = vcol(r, 2.0, fn(w) {
             let _ = w.grow(view::Live::Is(1.0)).min_width(view::Live::Is(Some(0.0)))
             let _ = desktop_ui::Label(w, text=fn() { st.icons.name.get() }, style=desktop_tokens::TextStyle::Headline, weight=desktop_tokens::w_semibold, lines=desktop_ui::Lines::One)
-            let _ = desktop_ui::Label(w, text=fn() {
-              let (en, zh) = icons_manner(st.icons.name.get())
-              st.tr(en, zh)
-            }, style=desktop_tokens::TextStyle::Footnote, ink=desktop_ui::Ink::Secondary, lines=desktop_ui::Lines::One)
+            let _ = desktop_ui::Label(w, text=fn() { icons_said_of(st) }, style=desktop_tokens::TextStyle::Footnote, ink=desktop_ui::Ink::Secondary, lines=desktop_ui::Lines::One)
           })
           icons_copy_menu(r, st)
         })
-        let _ = player.bar(c).grow(view::Live::Is(1000.0)).basis(view::Live::Is(Some(icons_dock_bar_w)))
+        c.show(fn() { !st.icons.coloured.get() }, fn(at) { let _ = player.bar(at).grow(view::Live::Is(1000.0)).basis(view::Live::Is(Some(icons_dock_bar_w))) }, at_once=true, contents=true)
       })
     } else {
       let _ = slot.box(fn(col : view::View) {
@@ -217,14 +240,11 @@ pub fn icons_dock(parent : view::View, st : St) -> Unit {
             let _ = w.grow(view::Live::Is(1.0)).min_width(view::Live::Is(Some(0.0))).gap(view::Live::Is(mobile_tokens::sp_2))
             // (a long name, or large words on a narrow phone, takes a second line, never dots)
             let _ = mobile_ui::Label(w, text=fn() { st.icons.name.get() }, style=mobile_tokens::TextStyle::Headline, weight=mobile_tokens::w_semibold, lines=mobile_ui::Lines::Max(2))
-            let _ = mobile_ui::Footnote(w, text=fn() {
-              let (en, zh) = icons_manner(st.icons.name.get())
-              st.tr(en, zh)
-            }, ink=mobile_ui::Ink::Secondary, lines=mobile_ui::Lines::One)
+            let _ = mobile_ui::Footnote(w, text=fn() { icons_said_of(st) }, ink=mobile_ui::Ink::Secondary, lines=mobile_ui::Lines::One)
           })
           icons_copy_menu_mobile(r, st)
         })
-        let _ = player.bar_mobile(col)
+        col.show(fn() { !st.icons.coloured.get() }, fn(at) { let _ = player.bar_mobile(at) }, at_once=true, contents=true)
       })
     }
   }, at_once=true, contents=true)

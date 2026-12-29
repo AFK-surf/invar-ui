@@ -128,6 +128,41 @@ fn pg_shot_list() -> Array[PgShot] {
       s.go(Page::Icons)
     }, script="wait 1600\ntap 风格 默认\nwait 500"),
     pg_shot("icons_moves_menu", 1280.0, 800.0, fn(s) { s.go(Page::Icons) }, script="wait 1600\ntap Motion All\nwait 500"),
+    pg_shot("icons_color", 1440.0, 900.0, fn(s) {
+      s.lang.set(Lang::Zh)
+      s.icons.to_colour(true)
+      s.go(Page::Icons)
+    }, script="wait 1600"),
+    pg_shot("icons_color_dark", 1440.0, 900.0, fn(s) {
+      s.dark.set(true)
+      s.lang.set(Lang::Zh)
+      s.icons.to_colour(true)
+      s.go(Page::Icons)
+    }, script="wait 1600"),
+    pg_shot("icons_color_mark", 1440.0, 900.0, fn(s) {
+      s.dark.set(true)
+      s.lang.set(Lang::Zh)
+      s.icons.to_colour(true)
+      let cat = icons_catalog()
+      s.icons.kind.set(IconsKind::Group(cat.all[cat.place("comma-logo").unwrap_or(0)].group))
+      s.icons.name.set("comma-logo")
+      s.go(Page::Icons)
+    }, script="wait 1600"),
+    pg_shot("icons_color_menu", 1440.0, 900.0, fn(s) {
+      s.lang.set(Lang::Zh)
+      s.icons.to_colour(true)
+      s.go(Page::Icons)
+    }, script="wait 1600\ntap 风格 彩色\nwait 500"),
+    pg_shot("icons_color_phone", 390.0, 844.0, fn(s) {
+      s.lang.set(Lang::Zh)
+      s.icons.to_colour(true)
+      s.go(Page::Icons)
+    }, script="wait 1600"),
+    pg_shot("icons_color_sheet", 390.0, 844.0, fn(s) {
+      s.lang.set(Lang::Zh)
+      s.icons.to_colour(true)
+      s.go(Page::Icons)
+    }, script="wait 1600\ntap 图标样式\nwait 900"),
     pg_shot("icons_wide", 1920.0, 1080.0, fn(s) { s.go(Page::Icons) }, script="wait 1600"),
     pg_shot("icons_phone_playful", 390.0, 844.0, fn(s) {
       s.lang.set(Lang::Zh)

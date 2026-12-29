@@ -33,10 +33,10 @@ pub struct IconsPlayer {
 ///| is played once from its start.
 pub fn IconsPlayer::new(by : view::View, st : St) -> IconsPlayer {
   let p = IconsPlayer::{ st, by, clock: motion::NodeWay::new(0.0), on: signals::signal(false), next: None }
-  by.reacts(fn() { (st.icons.name.get(), st.icons.feel.get()) }, fn(_now) {
+  by.reacts(fn() { (st.icons.name.get(), st.icons.feel.get(), st.icons.coloured.get()) }, fn(_now) {
     p.hold()
     p.clock.put(0.0)
-    if !ui::reduced_motion() {
+    if !ui::reduced_motion() && !st.icons.coloured.untracked() {
       p.play()
     }
   }, at_start=false)
@@ -51,7 +51,7 @@ fn IconsPlayer::line(self : IconsPlayer) -> IconsLine {
 
 ///| Whether there is anything to play (followed).
 fn IconsPlayer::moves(self : IconsPlayer) -> Bool {
-  desktop_tokens::icon_motion(icons_named(self.st.icons.name.get())) != desktop_tokens::IconMotion::Still
+  self.st.icons.moving(self.st.icons.name.get())
 }
 
 ///| How far along its line it is drawn, `0 … 1` (followed).
@@ -115,8 +115,12 @@ pub fn IconsPlayer::stage(self : IconsPlayer, parent : view::View, size : Double
   parent.box(fn(box : view::View) {
     let _ = box.fixed(size, size).shrink(view::Live::Is(0.0)).points(view::Live::Is(false)).hides(view::Live::Is(true))
     icons_dressed(box, self.st)
-    box.pick(fn() { (self.st.icons.name.get(), self.st.icons.points()) }, fn(slot, one) {
-      let (name, points) = one
+    box.pick(fn() { (self.st.icons.name.get(), self.st.icons.points(), self.st.icons.coloured.get()) }, fn(slot, one) {
+      let (name, points, coloured) = one
+      if coloured {
+        let _ = icons_colour_glyph(slot, self.st, fn() { name }, fn() { points }, by=fn() { size / points })
+        return
+      }
       let line = slot.memo(fn() { icons_line(name, feel=self.st.icons.feel.get()) })
       let _ = desktop_ui::AnimatedGlyph(slot, name=icons_named(name), size=points, enlarged=size / points, ink_by=fn() { self.st.icons_ink() }, progress=fn() { line().progress(self.at()) })
     }, at_once=true, contents=true)

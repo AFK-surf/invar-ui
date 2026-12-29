@@ -3,6 +3,11 @@
 import "invar_icons"
 import "desktop_tokens"
 
+///| Every outline of the set.
+fn icons_test_outlines() -> Array[IconsEntry] {
+  afilter(icons_catalog().all, fn(e) { e.outlined })
+}
+
 ///| The names `query` finds among `kind`.
 fn icons_test_found(kind : IconsKind, query : String) -> Array[String] {
   let cat = icons_catalog()
@@ -21,7 +26,7 @@ test "icons: every outline of the set once, a filled name led to its outline, ev
       debug_assert(cat.all[i].name == name, name)
     }
   }
-  debug_assert(cat.all.length() + solid == invar_icons::invar_names().length(), "a name is counted twice")
+  debug_assert(cat.count(IconsKind::All) + solid == invar_icons::invar_names().length(), "a name is counted twice")
   debug_assert(cat.place("no-such-icon") is None, "found what is not there")
   let groups = cat.kinds()
   debug_assert(groups.length() == cat.groups.length(), "a part is not offered")
@@ -33,7 +38,7 @@ test "icons: every outline of the set once, a filled name led to its outline, ev
   for kind in groups {
     sum = sum + cat.count(kind)
   }
-  debug_assert(sum == cat.all.length(), "the categories hold \{sum}")
+  debug_assert(sum == cat.count(IconsKind::All), "the categories hold \{sum}")
 }
 
 test "icons: found by name, by the start of its words, by its search words; the nearest first; every word asked for is met" {
@@ -61,14 +66,14 @@ test "icons: found by name, by the start of its words, by its search words; the 
   let file = icons_test_found(all, "file")
   debug_assert(file[0] == "file" && has_str(file, "file-text"), file.join(" "))
   debug_assert(icons_test_found(all, "zzzz").length() == 0 && icons_test_found(all, "arrow zzzz").length() == 0, "a word not met")
-  debug_assert(icons_test_found(all, "").length() == icons_catalog().all.length() && icons_test_found(all, "  - ").length() == icons_catalog().all.length(), "nothing asked for")
+  debug_assert(icons_test_found(all, "").length() == icons_catalog().count(IconsKind::All) && icons_test_found(all, "  - ").length() == icons_catalog().count(IconsKind::All), "nothing asked for")
   debug_assert(!has_str(icons_test_found(IconsKind::Group(1), "arrow"), "arrow-up"), "found outside its part")
 }
 
 test "icons: how they move and their category are asked for together, and each icon moves in one way" {
   let cat = icons_catalog()
   let count = fn(kind : IconsKind, moves : IconsMoves) { cat.found(kind, "", moves~).length() }
-  let all = cat.all.length()
+  let all = cat.count(IconsKind::All)
   let sum = fn(kind : IconsKind) { count(kind, IconsMoves::Acts) + count(kind, IconsMoves::Turns) + count(kind, IconsMoves::Runs) }
   debug_assert(count(IconsKind::All, IconsMoves::Any) == all, "not all")
   for i in 0..<cat.groups.length() {
@@ -85,7 +90,7 @@ test "icons: how they move and their category are asked for together, and each i
 }
 
 test "icons: each motion begins and ends at rest on its line; what turns goes there, stays and comes back" {
-  for e in icons_catalog().all {
+  for e in icons_test_outlines() {
     let line = icons_line(e.name)
     debug_assert((line.whole > 0.0) == (line.motion != desktop_tokens::IconMotion::Still), "\{e.name}: \{line.whole} ms")
     let (first, last) = (line.progress(0.0), line.progress(1.0))
@@ -114,7 +119,7 @@ test "icons: each motion begins and ends at rest on its line; what turns goes th
 }
 
 test "icons: a springy one takes longer and a brisk one less, but what runs goes round as it does" {
-  for e in icons_catalog().all {
+  for e in icons_test_outlines() {
     let whole = fn(feel : desktop_tokens::MotionFeel) { icons_line(e.name, feel~).whole }
     let calm = icons_line(e.name).whole
     let (slow, quick) = (whole(desktop_tokens::MotionFeel::Lively), whole(desktop_tokens::MotionFeel::Brisk))
@@ -146,7 +151,7 @@ test "icons: the Pion it writes names the drawing shown and what sets it going" 
   for part in ["IconCorner::C1", "IconStroke::S1_5", "IconFill::Outlined", "IconStance::Leaning", "MotionFeel::Brisk"] {
     debug_assert(own.contains(part), "\{part}: \{own}")
   }
-  for e in icons_catalog().all {
+  for e in icons_test_outlines() {
     debug_assert(icons_code(e.name, ink=Some(0xFFL)).split("\n").length() <= 8, "\{e.name}: the block grows")
   }
   // (whole as it is: it makes the signal it reads, and is drawn in what every component is given)

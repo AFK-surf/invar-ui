@@ -1,0 +1,108 @@
+///| An icon in colour as an SVG file of its own (`color_svg`): what `color_shapes` draws at a size, an arc an arc of its
+///| circle, a paint a gradient of the file's own.
+
+import "paint"
+
+///| `x` with two decimals at most.
+fn color_num(x : Double) -> String {
+  let n = (x.abs() * 100.0 + 0.5).to_int()
+  let part = n % 100
+  let tail = if part == 0 { "" } else if part % 10 == 0 { ".\{part / 10}" } else if part < 10 { ".0\{part}" } else { ".\{part}" }
+  "\{if x < 0.0 && n > 0 { "-" } else { "" }}\{n / 100}\{tail}"
+}
+
+///| A colour's `RRGGBB`, and how much of it is there.
+fn color_ink(c : Int64) -> (String, Double) {
+  let digits = "0123456789ABCDEF"
+  let out = StringBuilder::new()
+  for i in 0..<6 {
+    let d = ((c >> (28 - 4 * i)) & 15L).to_int()
+    out.write_string(digits.slice(d, d + 1).to_string())
+  }
+  (out.to_string(), (c & 255L).to_double() / 255.0)
+}
+
+///| The loops as the `d` of one path, `k` times as large.
+fn color_d(loops : Array[ColorLoop], k : Double) -> String {
+  let out = StringBuilder::new()
+  for one in loops {
+    let mut x = one.from.0
+    let mut y = one.from.1
+    out.write_string("M\{color_num(x * k)} \{color_num(y * k)}")
+    for piece in one.pieces {
+      let (u, v, t) = piece
+      let chord = ((u - x) * (u - x) + (v - y) * (v - y)).sqrt() * k
+      // (of a sweep s, t is tan(s/4): the sine of its half is 2t/(1+t²))
+      let r = chord * (1.0 + t * t) / (4.0 * t.abs())
+      if t == 0.0 || chord < 0.005 {
+        out.write_string("L\{color_num(u * k)} \{color_num(v * k)}")
+      } else {
+        out.write_string("A\{color_num(r)} \{color_num(r)} 0 \{if t.abs() > 1.0 { 1 } else { 0 }} \{if t > 0.0 { 1 } else { 0 }} \{color_num(u * k)} \{color_num(v * k)}")
+      }
+      x = u
+      y = v
+    }
+    out.write_string("Z")
+  }
+  out.to_string()
+}
+
+///| Where a gradient at `angle` over what `loops` cover begins and ends, as `paint` lays it: through the middle, as long
+///| as the corners need.
+fn color_span(loops : Array[ColorLoop], angle : Double, k : Double) -> String {
+  let mut l = 1.0e9
+  let mut t = 1.0e9
+  let mut r = -1.0e9
+  let mut b = -1.0e9
+  for one in loops {
+    for i, p in color_points(one, k) {
+      if i % 2 == 0 {
+        if p < l { l = p }
+        if p > r { r = p }
+      } else {
+        if p < t { t = p }
+        if p > b { b = p }
+      }
+    }
+  }
+  let (dx, dy) = paint::linear_gradient(from=0L, to=0L, angle~).direction()
+  let half = ((r - l) * dx.abs() + (b - t) * dy.abs()) / 2.0
+  let (x, y) = ((l + r) / 2.0, (t + b) / 2.0)
+  "x1=\"\{color_num(x - dx * half)}\" y1=\"\{color_num(y - dy * half)}\" x2=\"\{color_num(x + dx * half)}\" y2=\"\{color_num(y + dy * half)}\""
+}
+
+///| The icon as an SVG file `size` points square, with what is drawn of it at that size. `dark`: it is to stand on a dark
+///| ground. The names of its gradients begin with its own, so several stand in one page.
+pub fn color_svg(icon : ColorIcon, size~ : Double = 32.0, dark~ : Bool = false) -> String {
+  let k = size / color_side
+  let paints = StringBuilder::new()
+  let body = StringBuilder::new()
+  let made : Map[String, Int] = Map::new()
+  for layer in color_layers(icon, size) {
+    let (angle, from, to) = color_paint(layer.paint, dark)
+    let (ink, share) = color_ink(from)
+    let fill = if from == to {
+      let thin = if share < 0.998 { " fill-opacity=\"\{color_num(share)}\"" } else { "" }
+      "#\{ink}\"\{thin}"
+    } else {
+      let stop = fn(at : Int, c : Int64) -> String {
+        let (ink, share) = color_ink(c)
+        "<stop offset=\"\{at}\" stop-color=\"#\{ink}\"\{if share < 0.998 { " stop-opacity=\"\{color_num(share)}\"" } else { "" }}/>"
+      }
+      let said = "gradientUnits=\"userSpaceOnUse\" \{color_span(layer.loops, angle, k)}>\{stop(0, from)}\{stop(1, to)}</linearGradient>"
+      let id = match made.get(said) {
+        Some(n) => n
+        None => {
+          let n = made.length() + 1
+          made.set(said, n)
+          paints.write_string("    <linearGradient id=\"\{icon.name}-\{n}\" \{said}\n")
+          n
+        }
+      }
+      "url(#\{icon.name}-\{id})\""
+    }
+    body.write_string("  <path fill=\"\{fill} d=\"\{color_d(layer.loops, k)}\"/>\n")
+  }
+  let side = color_num(size)
+  "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"\{side}\" height=\"\{side}\" viewBox=\"0 0 \{side} \{side}\" fill=\"none\">\n  <defs>\n\{paints.to_string()}  </defs>\n\{body.to_string()}</svg>\n"
+}

@@ -17,6 +17,10 @@ fn mail_badge(parent : view::View, dark : Bool) -> Unit {
 
 `color_shapes(icon, size, dark~)` gives the shapes from the back to the front. Under 24 points what is finer than a pixel is left out, and an icon that has
 a simpler sign for small sizes takes it. `dark` turns paints alone, never a shape. `color_icons()` lists them all, for a page that shows them.
+Where an icon is shown larger than it will stand, `color_shapes(icon, size, enlarged=4.0)` keeps the parts it has at `size`.
+
+`color_svg(icon, size=32.0, dark~)` writes the same drawing as a file, for a web page, a mail or a document. The Playground's `#/icons` shows the set
+under Style, Full color, and copies or downloads each one there.
 
 ## Where it belongs
 
@@ -47,8 +51,9 @@ One thing is drawn one way in all of them: a star, a screen, a knob, a cloud and
 
 ## Adding one
 
-1. Draw it in its group in `scripts/color_icons` (`talk`, `papers`, `hours`, `make`, `money`, `devices`, `foldable`, `tools`, `travel`, `nature`, `signs`).
-   A name is that of an icon of the outline set; only the ways a folding phone is held have names of their own.
+1. Draw it in its group in `scripts/color_icons` (`talk`, `papers`, `hours`, `make`, `money`, `devices`, `foldable`, `tools`, `travel`, `nature`, `signs`, `logos`).
+   A name is that of an icon of the outline set; only the ways a folding phone is held and the marks of `logos` have names of their own. A mark keeps its
+   owner's outline (`icon_trace` reads the path) and takes the light of the set, nothing else.
 2. `python3 scripts/gen_color_icons.py` writes the package's data; `--check` is what the gates ask.
 3. `pionc test -p invar_icons_color` holds every icon to its square: its margin, its size, its middle.
 4. Look at it: `DESKTOP_SHOTS_ONLY=icons-color INVAR_COLOR_ICONS=mail,lock` with `packages/desktop_shots` draws it large and at 32, 24, 20 and 16, on light and on dark.

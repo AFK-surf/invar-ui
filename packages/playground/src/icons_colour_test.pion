@@ -1,0 +1,141 @@
+///| The icons in colour on `#/icons`: a style of the menu, which are shown then and what is offered with them, what is copied,
+///| and that the page is itself again once another style is taken.
+
+import "desktop_tokens"
+import "invar_icons_color"
+import "mobile_audit"
+import "ui"
+import "view"
+
+test "icons in colour: each is found under its outline's name and category, one with no outline beside the one it goes on from" {
+  let cat = icons_catalog()
+  let all = invar_icons_color::color_icons()
+  debug_assert(cat.count(IconsKind::All, coloured=true) == all.length(), "\{cat.count(IconsKind::All, coloured=true)} of \{all.length()}")
+  for icon in all {
+    debug_assert(cat.colour(icon.name) is Some(one) && one.name == icon.name, icon.name)
+  }
+  let mut sum = 0
+  for kind in cat.kinds(coloured=true) {
+    debug_assert(cat.count(kind, coloured=true) > 0 && cat.count(kind, coloured=true) == cat.found(kind, "", coloured=true).length(), "a part of none")
+    sum = sum + cat.count(kind, coloured=true)
+  }
+  debug_assert(sum == all.length(), "the categories hold \{sum}")
+  let at = cat.place("foldable-phone-back").unwrap_or(0)
+  let (back, whole) = (cat.all[at], cat.all[cat.place("foldable-phone").unwrap_or(0)])
+  debug_assert(!back.outlined && whole.outlined && back.group == whole.group && back.words == whole.words, "not beside its outline")
+  debug_assert(!cat.found(IconsKind::All, "foldable phone back").contains(at), "found among the outlines")
+  debug_assert(cat.stands_for("foldable-phone-back", IconsKind::All, false) == "foldable-phone" && cat.stands_for("bell", IconsKind::All, true) == "bell", "another stands for it")
+}
+
+test "icons in colour: a company's mark stands with the marks, bare and on its tile, and turns light on a dark ground" {
+  let cat = icons_catalog()
+  let marks = cat.all[cat.place("apple-logo").unwrap_or(0)].group
+  for name in ["comma-logo", "comma-logo-tile"] {
+    let e = cat.all[cat.place(name).unwrap_or(0)]
+    debug_assert(e.name == name && !e.outlined && e.group == marks, name)
+    debug_assert(cat.found(IconsKind::All, "company logo", coloured=true).contains(cat.place(name).unwrap_or(0)), "\{name} is not found")
+    debug_assert(cat.stands_for(name, IconsKind::All, false) != "comma", "a mark is taken for the sign of its name")
+  }
+  let mark = invar_icons_color::comma_logo()
+  debug_assert(invar_icons_color::color_svg(mark) != invar_icons_color::color_svg(mark, dark=true), "dark on dark")
+}
+
+test "icons in colour: a style of the menu; only those there are are shown, with what they have to choose, and the outlines again after" {
+  let (t, st) = icons_test_open(1440.0, 900.0)
+  let offered = fn(c : IconsChoice) { afilter(t.all(view::Role::Button), fn(b) { b.label.starts_with(c.called(st) + " " + c.worded(st, c.chosen())) }).length() }
+  let s = st.icons
+  debug_assert(icons_test_there(t, "arrow-right") && s.name.get() == icons_first, "not the outlines at first")
+  s.moves.set(IconsMoves::Runs)
+  pg_test_wait(t, n=30)
+  let style = fn() { t.all(view::Role::Button, label=icons_test_menu(t, st, icons_by_manner(s)))[0].rect }
+  let stood = style()
+  icons_test_take(t, st, "Full color")
+  pg_test_wait(t, n=30)
+  let first = s.name.get()
+  debug_assert(s.coloured.get() && icons_catalog().colour(first) is Some(_) && st.route() == "#/icons/" + first, "\{st.route()} in colour")
+  debug_assert(icons_test_chosen(t, st, "Full color"), "the menu does not say so")
+  debug_assert((style().0, style().1) == (stood.0, stood.1), "the menu went from under the hand")
+  debug_assert(icons_test_there(t, "clipboard") && !icons_test_there(t, "arrow-right"), "not those in colour alone")
+  debug_assert(offered(icons_by_moves(s)) == 0 && offered(icons_by_size(s, coloured=true)) == 1 && offered(icons_by_zoom(s)) == 1, "not what they have to choose")
+  for part in icons_by_parts(s) {
+    debug_assert(offered(part) == 0, "\{part.name.0} is offered")
+  }
+  debug_assert(icons_test_on_page(t, "Copy animation").length() == 0 && icons_test_on_page(t, "Play").length() == 0, "one that stands still is played")
+  mobile_audit::assert_idle_quiet(t, ms=1000.0, label="in colour")
+  // (chosen and looked for as the outlines are)
+  icons_test_press(t, "clipboard")
+  pg_test_wait(t, n=30)
+  debug_assert(st.route() == "#/icons/clipboard", st.route())
+  icons_test_take(t, st, "Playful")
+  pg_test_wait(t, n=30)
+  debug_assert(!s.coloured.get() && s.manner() == Some(desktop_tokens::IconManner::Playful) && s.name.get() == "clipboard", "not as it was")
+  debug_assert(offered(icons_by_moves(s)) == 1 && offered(icons_by_size(s)) == 1, "the outlines have less to choose than they had")
+  t.dispose()
+}
+
+test "icons in colour: a category they have none of gives way to all; a link opens an icon in the style that has it" {
+  let st = St::new()
+  let s = st.icons
+  let cat = icons_catalog()
+  let bare = afilter(cat.kinds(), fn(k) { cat.count(k, coloured=true) == 0 })
+  debug_assert(bare.length() > 0, "every category has some")
+  s.kind.set(bare[0])
+  s.to_colour(true)
+  debug_assert(s.kind.get() == IconsKind::All && s.found().length() == cat.count(IconsKind::All, coloured=true), "a page of none")
+  st.follow_route("#/icons/arrow-right", fn(_id) { true })
+  debug_assert(!s.coloured.get() && s.name.get() == "arrow-right", "an outline alone, in colour")
+  st.follow_route("#/icons/foldable-phone-tent", fn(_id) { true })
+  debug_assert(s.coloured.get() && s.name.get() == "foldable-phone-tent", "one in colour alone, as an outline")
+  s.to_colour(false)
+  debug_assert(s.name.get() == "foldable-phone", s.name.get())
+}
+
+test "icons in colour: what is copied and downloaded is the icon as it is seen, on a light ground and a dark one" {
+  let st = St::new()
+  let s = st.icons
+  s.to_colour(true)
+  s.name.set("mail")
+  let size = s.points().to_int()
+  let light = icons_copied(st, IconsCopy::Svg)
+  debug_assert(light.contains("width=\"\{size}\"") && light.contains("linearGradient id=\"mail-1\""), light)
+  s.name.set("search")
+  let (day, by_day) = (icons_copied(st, IconsCopy::Svg), icons_pack_look(s))
+  st.dark.set(true)
+  let (night, by_night) = (icons_copied(st, IconsCopy::Svg), icons_pack_look(s, dark=true))
+  debug_assert(day != night, "one file for both grounds")
+  let (file, dark_file) = (icons_pack_files("search", by_day), icons_pack_files("search", by_night))
+  debug_assert(file.length() == 1 && file[0].0 == "Invar icon/search/search.svg" && file[0].1 == day && dark_file[0].1 == night, "not what is copied")
+  s.name.set("shield-check")
+  debug_assert(icons_copied(st, IconsCopy::Code).contains("invar_icons_color::shield_check(), \{size}.0, dark~)"), icons_copied(st, IconsCopy::Code))
+  for target in icons_colour_targets {
+    s.target.set(target)
+    let code = icons_copied(st, IconsCopy::Code)
+    debug_assert(s.made_with() == target && code.contains(if target == IconsTarget::Pion { "shield_check" } else { "shield-check" }) && code.contains(size.to_string()), code)
+  }
+  // (what the style has no code for: Pion, and the choice is still there for the outlines)
+  s.target.set(IconsTarget::Vue)
+  debug_assert(s.made_with() == IconsTarget::Pion && icons_copied(st, IconsCopy::Code).contains("color_shapes"), "no code")
+  s.to_colour(false)
+  debug_assert(s.made_with() == IconsTarget::Vue, "the choice is lost")
+}
+
+test "icons in colour: on a phone taken in the sheet, its category under its name and nothing that plays" {
+  let (t, st) = icons_test_open(390.0, 844.0)
+  icons_test_press(t, "Icon style")
+  pg_test_wait(t)
+  t.click(view::Role::Radio, label="Full color")
+  pg_test_wait(t)
+  let s = st.icons
+  debug_assert(s.coloured.get() && t.all(view::Role::Radio, label="Full color", checked=view::Check::On).length() == 1, "not taken")
+  for gone in ["Outline", "Filled", "Upright", "Calm"] {
+    debug_assert(t.all(view::Role::Radio, label=gone).length() == 0, "\{gone} is offered")
+  }
+  t.click(view::Role::Radio, label="Size 48")
+  pg_test_wait(t)
+  debug_assert(s.points() == 48.0, "\{s.points()}")
+  s.sheet.close()
+  pg_test_wait(t)
+  debug_assert(icons_test_there(t, "clipboard") && t.all(view::Role::Slider).length() == 0, "a scrubber for what stands still")
+  mobile_audit::assert_idle_quiet(t, ms=1000.0, label="on a phone")
+  t.dispose()
+}

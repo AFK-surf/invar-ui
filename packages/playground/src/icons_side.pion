@@ -16,10 +16,11 @@ pub fn icons_side(col : view::View, st : St) -> Unit {
   })
   let _ = col.box(fn(rest : view::View) {
     let _ = rest.fill().padding(view::Live::Is((10.0, 6.0, 10.0, 0.0)))
-    let _ = rest.list_reused(fn() { ["Categories"] }, fn(part, _key) {
+    // (those in colour are of fewer parts: a list of their own)
+    let _ = rest.list_reused(fn() { [if st.icons.coloured.get() { "colour" } else { "outline" }] }, fn(part, key) {
       let _ = part.gap(view::Live::Is(1.0))
       let _ = desktop_ui::SidebarRow(part, label=fn() { st.tr("Categories", "分类") }, kind=desktop_ui::SidebarRowKind::Title, density=desktop_tokens::SidebarDensity::Roomy)
-      for k in cat.kinds() {
+      for k in cat.kinds(coloured=key() == "colour") {
         icons_side_row(part, st, k)
       }
     }, scroll=view::Scroll::list(), est=400.0, foot=fn(f) { let _ = f.height(view::Live::Is(Some(12.0))) })
@@ -29,9 +30,8 @@ pub fn icons_side(col : view::View, st : St) -> Unit {
 ///|
 fn icons_side_row(parent : view::View, st : St, kind : IconsKind) -> Unit {
   let cat = icons_catalog()
-  let count = cat.count(kind).to_string()
   side_row(parent, st, fn() { icons_kind_name(st, kind) }, fn() { st.icons.kind.get() == kind }, fn() {
     st.icons.kind.set(kind)
     st.drawer.set(false)
-  }, icon=icons_named(cat.cover(kind)), count=fn() { count })
+  }, icon=icons_named(cat.cover(kind)), count=fn() { cat.count(kind, coloured=st.icons.coloured.get()).to_string() })
 }

@@ -66,7 +66,7 @@ pub fn sidebar(side : view::View, st : St, folds~ : Bool = true) -> Unit {
       }, fn() { st.library(saved=true) }, icon=invar_icons::bookmark(), count=fn() { st.saved.get().length().to_string() })
       side_row(nav, st, fn() { st.tr("Product Styles", "产品风格") }, fn() { st.page.get() == Page::Styles }, fn() { st.open_style("") }, icon=invar_icons::palette(), count=fn() { desktop_style_brands().length().to_string() })
       side_row(nav, st, fn() { st.tr("Colors", "颜色") }, fn() { st.page.get() == Page::Colors }, fn() { st.go(Page::Colors) }, count=fn() { desktop_tokens::palette_hues.length().to_string() }, lead=fn(at, size, ink) { let _ = ico_in(at, invar_icons::droplet(), size, ink) })
-      side_row(nav, st, fn() { st.tr("Icons", "图标") }, fn() { st.page.get() == Page::Icons }, fn() { st.go(Page::Icons) }, icon=invar_icons::tiles(), count=fn() { icons_catalog().all.length().to_string() })
+      side_row(nav, st, fn() { st.tr("Icons", "图标") }, fn() { st.page.get() == Page::Icons }, fn() { st.go(Page::Icons) }, icon=invar_icons::tiles(), count=fn() { icons_catalog().count(IconsKind::All).to_string() })
       side_row(nav, st, fn() { st.tr("Create", "定制") }, fn() { st.page.get() == Page::Create }, fn() { st.go(Page::Create) }, icon=invar_icons::sliders())
     })
     let _ = col.box(fn(under : view::View) {

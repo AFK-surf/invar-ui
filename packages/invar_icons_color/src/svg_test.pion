@@ -1,0 +1,21 @@
+///| How often `part` stands in `s`.
+fn svg_test_times(s : String, part : String) -> Int {
+  s.split(part).length() - 1
+}
+
+test "color_svg: a path a shape, every gradient it names its own, and a dark one of the same paths" {
+  for icon in color_icons() {
+    for size in [16.0, 32.0] {
+      let svg = color_svg(icon, size~)
+      debug_assert(svg_test_times(svg, "<path ") == color_shapes(icon, size).length(), icon.name)
+      let side = size.to_int()
+      debug_assert(svg.starts_with("<svg ") && svg.ends_with("</svg>\n") && svg.contains("viewBox=\"0 0 \{side} \{side}\""), icon.name)
+      let named = svg_test_times(svg, "<linearGradient id=\"\{icon.name}-")
+      debug_assert(named > 0 && named == svg_test_times(svg, "<linearGradient "), icon.name)
+      for i in 1..<(named + 1) { debug_assert(svg.contains("url(#\{icon.name}-\{i})"), "\{icon.name}: gradient \{i} is not used") }
+      debug_assert(!svg.contains("NaN") && !svg.contains("inf"), icon.name)
+      let dark = color_svg(icon, size~, dark=true)
+      debug_assert(svg_test_times(dark, " d=\"") == svg_test_times(svg, " d=\""), icon.name)
+    }
+  }
+}

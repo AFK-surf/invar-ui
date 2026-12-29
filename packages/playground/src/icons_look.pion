@@ -2,6 +2,9 @@
 ///| its words, its choices in their order, which one it is and how another is taken (`IconsChoice`). The bar over the
 ///| icons and a phone's sheet (`icons_filters.pion`) both draw these, so neither has a choice the other lacks.
 ///|
+///| Those in colour (`invar_icons_color`) are a style beside the manners: their paints, corners and light are their own, so
+///| nothing else of a look is offered with them.
+///|
 ///| A manner (`desktop_tokens::IconManner`) is a stroke, a corner, a fill, a stance and a feel at once. Which one it is is
 ///| read off those five, never kept beside them: turn one, and it is a mix of one's own.
 
@@ -115,6 +118,10 @@ pub struct IconsSt {
   pub look : signals::Signal[desktop_tokens::IconVariant]
   pub feel : signals::Signal[desktop_tokens::MotionFeel]
   pub size : signals::Signal[Int]
+  ///| Whether they are the ones in colour, a style that has paints of its own and nothing to turn; and their size, a place
+  ///| in `icons_colour_sizes`.
+  pub coloured : signals::Signal[Bool]
+  pub colour_size : signals::Signal[Int]
   ///| Whether a mix of one's own was asked for, though it may still be as a manner is; and the last one there was.
   own : signals::Signal[Bool]
   mix : signals::Ref[Option[(desktop_tokens::IconVariant, desktop_tokens::MotionFeel)]]
@@ -152,6 +159,9 @@ pub fn IconsSt::new() -> IconsSt {
     feel: signals::signal(desktop_tokens::MotionFeel::Restrained),
     // (16, as most of an app draws them)
     size: signals::signal(2),
+    coloured: signals::signal(false),
+    // (32, as they stand in a list or a card)
+    colour_size: signals::signal(3),
     own: signals::signal(false),
     mix: signals::ref_new(None),
     ink: signals::signal(None),
@@ -172,6 +182,8 @@ pub fn IconsSt::new() -> IconsSt {
   s.look.set_broadcast(true)
   s.feel.set_broadcast(true)
   s.size.set_broadcast(true)
+  s.coloured.set_broadcast(true)
+  s.colour_size.set_broadcast(true)
   s.ink.set_broadcast(true)
   s.zoom.set_broadcast(true)
   s
@@ -207,6 +219,35 @@ pub fn IconsSt::to_manner(self : IconsSt, manner : Option[desktop_tokens::IconMa
   })
 }
 
+///| The outlines, or (`coloured`) those in colour: the category and the icon chosen are kept where the style has them.
+pub fn IconsSt::to_colour(self : IconsSt, coloured : Bool) -> Unit {
+  if self.coloured.untracked() == coloured {
+    return
+  }
+  let cat = icons_catalog()
+  signals::batch(fn() {
+    self.coloured.set(coloured)
+    if cat.count(self.kind.untracked(), coloured~) == 0 {
+      self.kind.set(IconsKind::All)
+    }
+    let name = cat.stands_for(self.name.untracked(), self.kind.untracked(), coloured)
+    if name != self.name.untracked() {
+      self.name.set(name)
+    }
+  })
+}
+
+///| Which are found, as places in the set (followed). None in colour moves, so none is left out for how it does.
+pub fn IconsSt::found(self : IconsSt) -> Array[Int] {
+  let coloured = self.coloured.get()
+  icons_catalog().found(self.kind.get(), self.field.text(), moves=if coloured { IconsMoves::Any } else { self.moves.get() }, coloured~)
+}
+
+///| Whether `name` moves as it is shown now (followed).
+pub fn IconsSt::moving(self : IconsSt, name : String) -> Bool {
+  !self.coloured.get() && desktop_tokens::icon_motion(icons_named(name)) != desktop_tokens::IconMotion::Still
+}
+
 ///| Every icon shown: of every category, moving or not.
 pub fn IconsSt::shows_all(self : IconsSt) -> Unit {
   signals::batch(fn() {
@@ -217,11 +258,16 @@ pub fn IconsSt::shows_all(self : IconsSt) -> Unit {
 
 ///| Whether every icon is shown but for what is looked for (followed).
 pub fn IconsSt::all_shown(self : IconsSt) -> Bool {
-  self.kind.get() == IconsKind::All && self.moves.get() == IconsMoves::Any
+  self.kind.get() == IconsKind::All && (self.coloured.get() || self.moves.get() == IconsMoves::Any)
 }
 
-///| `name` as a link opens it: among all of them, wherever the page was left.
+///| `name` as a link opens it: among all of them, wherever the page was left, in the other style where this has it not.
 pub fn IconsSt::open(self : IconsSt, name : String) -> Unit {
+  let cat = icons_catalog()
+  let coloured = self.coloured.untracked()
+  if cat.place(name) is Some(i) && !cat.all[i].drawn(coloured) {
+    self.coloured.set(!coloured)
+  }
   if self.name.untracked() != name {
     self.name.set(name)
     self.shows_all()
@@ -231,7 +277,7 @@ pub fn IconsSt::open(self : IconsSt, name : String) -> Unit {
 
 ///| How large they are drawn now, and copied (followed): in points, the line as wide as an app draws it at that size.
 pub fn IconsSt::points(self : IconsSt) -> Double {
-  icons_sizes[self.size.get()].to_double()
+  if self.coloured.get() { icons_colour_sizes[self.colour_size.get()].to_double() } else { icons_sizes[self.size.get()].to_double() }
 }
 
 ///| How many times as large as that they are seen (followed).
@@ -256,6 +302,9 @@ pub fn icons_dressed(v : view::View, st : St) -> Unit {
 ///| large they are looked at.
 pub let icons_sizes : Array[Int] = [12, 14, 16, 18, 20, 24, 32]
 
+///| Those in colour stand where there is more room: on a card, an empty page, a list of apps.
+pub let icons_colour_sizes : Array[Int] = [16, 20, 24, 32, 40, 48, 64]
+
 ///|
 let icons_zooms : Array[Int] = [1, 2, 3]
 
@@ -272,6 +321,8 @@ pub struct IconsChoice {
   pub unit : String
   pub seen : Option[(Int) -> (String, desktop_tokens::IconVariant)]
   pub mark : String
+  ///| The one of its choices that is the icons in colour (none: -1), which has no look to be seen in.
+  pub colour : Int
   pub chosen : () -> Int
   pub choose : (Int) -> Unit
 }
@@ -306,6 +357,7 @@ fn icons_choice_of[T : Eq](name : (String, String), all : Array[(T, String, Stri
     unit: "",
     seen: None,
     mark: "",
+    colour: -1,
     chosen: fn() {
       let it = now()
       for i, o in all {
@@ -373,20 +425,53 @@ pub fn icons_manner_words(manner : desktop_tokens::IconManner) -> (String, Strin
 ///| The icon a whole look is told by: a body and four corners, and nothing else to look at.
 let icons_sample : String = "square"
 
-///| The manners, and one's own mix after them.
+///| A style the icons are shown in.
+#derive(Eq)
+pub enum IconsStyle {
+  ///| The outlines drawn and moved in a manner.
+  Manner(desktop_tokens::IconManner)
+  ///| Those in colour.
+  Colour
+  ///| The outlines, in a mix of one's own.
+  Own
+}
+
+///| The manners, those in colour after them, and one's own mix.
 pub fn icons_by_manner(s : IconsSt) -> IconsChoice {
-  let all : Array[(Option[desktop_tokens::IconManner], String, String)] = amap(desktop_tokens::icon_manners, fn(m) {
+  let all : Array[(IconsStyle, String, String)] = amap(desktop_tokens::icon_manners, fn(m) {
     let (en, zh) = icons_manner_words(m)
-    (Some(m), en, zh)
+    (IconsStyle::Manner(m), en, zh)
   })
-  all.push((None, "Custom", "混搭"))
+  let colour = all.length()
+  all.push((IconsStyle::Colour, "Full color", "彩色"))
+  all.push((IconsStyle::Own, "Custom", "混搭"))
+  let now = fn() {
+    if s.coloured.get() {
+      return IconsStyle::Colour
+    }
+    match s.manner() {
+      Some(m) => IconsStyle::Manner(m)
+      None => IconsStyle::Own
+    }
+  }
+  let to = fn(style : IconsStyle) {
+    signals::batch(fn() {
+      s.to_colour(style == IconsStyle::Colour)
+      match style {
+        Manner(m) => s.to_manner(Some(m))
+        Own => s.to_manner(None)
+        Colour => ()
+      }
+    })
+  }
   {
-    ..icons_choice_of(("Style", "风格"), all, fn() { s.manner() }, fn(to) { s.to_manner(to) }),
+    ..icons_choice_of(("Style", "风格"), all, now, to),
     named: true,
+    colour,
     seen: Some(fn(i) {
       let look = match (all[i].0, s.mix.v) {
-        (Some(m), _) => m.variant()
-        (None, Some((look, _feel))) if s.manner() is Some(_) => look
+        (Manner(m), _) => m.variant()
+        (Own, Some((look, _feel))) if s.manner() is Some(_) => look
         _ => s.look.get()
       }
       (icons_sample, look)
@@ -434,9 +519,9 @@ pub fn icons_by_parts(s : IconsSt) -> Array[IconsChoice] {
   ]
 }
 
-///| How large they are drawn.
-pub fn icons_by_size(s : IconsSt) -> IconsChoice {
-  icons_figures(("Size", "尺寸"), icons_sizes, s.size, unit=" px")
+///| How large they are drawn; those in colour (`coloured`) have sizes of their own.
+pub fn icons_by_size(s : IconsSt, coloured~ : Bool = false) -> IconsChoice {
+  if coloured { icons_figures(("Size", "尺寸"), icons_colour_sizes, s.colour_size, unit=" px") } else { icons_figures(("Size", "尺寸"), icons_sizes, s.size, unit=" px") }
 }
 
 ///| How closely they are looked at.

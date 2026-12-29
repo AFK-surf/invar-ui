@@ -109,4 +109,7 @@ PAINTS = {
     "well": same("4B2100E6", "6B2F00E0"),
     "slot": same("14161AFF", "2C2F36FF"),
     "seam": same("0000003D", "0000003D"),
+    # A mark that stands by itself: dark on light ground, light on dark.
+    "graphite_turned": (180, "474A53FF", "0E0F12FF", "FFFFFFFF", "D3D5DAFF"),
+    "black": same("3A3D45FF", "0E0F12FF"),
 }

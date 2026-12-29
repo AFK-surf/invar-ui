@@ -118,9 +118,10 @@ fn icons_room(v : view::View, st : St, g : Double) -> Double {
 ///| Entry point for `#/icons`.
 pub fn icons_page(page : view::View, st : St, g : Double) -> Unit {
   let s = st.icons
-  let cat = icons_catalog()
   // (another word looked for turns every tile in sight: a broadcast by design)
-  let found = signals::broadcast_computed(fn(_p) { cat.found(s.kind.get(), s.field.text(), moves=s.moves.get()) })
+  let found = signals::broadcast_computed(fn(_p) { s.found() })
+  // (another style may have chosen another icon, one it has: the address says so)
+  page.reacts(fn() { s.coloured.get() }, fn(_on) { (st.routed)(icons_route_of(s.name.untracked())) }, at_start=false)
   page.pick(fn() { icons_room(page, st, g) >= icons_two_at * scale_of(st.scale.get()) }, fn(body, two) {
     let _ = body.fill()
     desktop_tokens::provide_suite(body, fn() { desktop_tokens::SuitePreset::default().with_dark(st.dark.get()) }, faces=site_faces)
@@ -196,7 +197,7 @@ pub fn icons_page(page : view::View, st : St, g : Double) -> Unit {
           let _ = at.padding(view::Live::Is((g, 0.0, g, 8.0)))
           icons_filters(at, st, view=fn() { true }, room=fn() { icons_room(page, st, g) + 6.0 })
         } else {
-          icons_moves_row(at, st, g)
+          at.show(fn() { !s.coloured.get() }, fn(row) { icons_moves_row(row, st, g) }, at_once=true, contents=true)
         }
       }, at_once=true)
       let _ = body.box(fn(under : view::View) {
@@ -314,7 +315,8 @@ pub fn icons_kind_sheet_layer(root : view::View, st : St) -> Unit {
         at,
         host=st.icons.kind_sheet,
         options=fn() {
-          amap(acat([IconsKind::All], cat.kinds()), fn(k) { mobile_ui::SelectOption::new(icons_kind_key(k), icons_kind_name(st, k), detail=cat.count(k).to_string()) })
+          let coloured = st.icons.coloured.get()
+          amap(acat([IconsKind::All], cat.kinds(coloured~)), fn(k) { mobile_ui::SelectOption::new(icons_kind_key(k), icons_kind_name(st, k), detail=cat.count(k, coloured~).to_string()) })
         },
         selected=fn() { Some(icons_kind_key(st.icons.kind.get())) },
         on_select=fn(key) { st.icons.kind.set(icons_kind_of_key(key)) },
@@ -348,12 +350,13 @@ fn icons_search(parent : view::View, st : St) -> view::View {
 ///| The parts of the set as a menu's rows, in the sidebar's order.
 fn icons_kind_entries(st : St) -> Array[desktop_ui::MenuEntry] {
   let cat = icons_catalog()
+  let coloured = st.icons.coloured.get()
   let entry = fn(kind : IconsKind) -> desktop_ui::MenuEntry {
-    desktop_ui::MenuEntry::radio(icons_kind_name(st, kind), chosen=fn() { st.icons.kind.get() == kind }, on_choose=fn() { st.icons.kind.set(kind) }, note=cat.count(kind).to_string(), lead=fn(at) {
+    desktop_ui::MenuEntry::radio(icons_kind_name(st, kind), chosen=fn() { st.icons.kind.get() == kind }, on_choose=fn() { st.icons.kind.set(kind) }, note=cat.count(kind, coloured~).to_string(), lead=fn(at) {
       let _ = desktop_ui::Glyph(at, name=icons_named(cat.cover(kind)), size=desktop_tokens::menu_glyph, ink=desktop_ui::Ink::Secondary)
     })
   }
-  acat([entry(IconsKind::All), desktop_ui::MenuEntry::rule()], amap(cat.kinds(), entry))
+  acat([entry(IconsKind::All), desktop_ui::MenuEntry::rule()], amap(cat.kinds(coloured~), entry))
 }
 
 ///| The icons found, in rows. One stop of Tab, whatever is in sight: the arrows go from the chosen one to the next and
@@ -445,7 +448,7 @@ fn icons_tiles(parent : view::View, st : St, found : signals::Computed[Array[Int
       was.v = now
     })
     // (another part or another word: its own list, from its top)
-    grid.reacts(fn() { (s.kind.get(), s.moves.get(), s.field.text()) }, fn(_f) { sc.put(0.0) }, at_start=false)
+    grid.reacts(fn() { (s.kind.get(), s.moves.get(), s.field.text(), s.coloured.get()) }, fn(_f) { sc.put(0.0) }, at_start=false)
     let _ = grid.on_focused_key(fn(k : view::Key) -> Bool {
       let all = signals::untracked(fn() { found.get() })
       if k.mods != 0 || all.length() == 0 {
@@ -581,7 +584,7 @@ fn icons_tile(row : view::View, st : St, of : () -> String, turn : () -> Int, ch
         if !on() { (0.0, 0.0, 0L) } else if grid.focus_shown() { (desktop_tokens::focus_w, 0.0, desktop_tokens::theme(tile).focus) } else { (1.5, 0.0, st.p().ink) }
       }))
       let ink = fn() { st.icons_ink() }
-      let _ = icons_glyph(tile, fn() { if awake.get() == "" { name() } else { "" } }, size, ink, by~)
+      icons_shown(tile, st, fn() { if awake.get() == "" { name() } else { "" } }, size, by~)
       tile.pick(fn() { if awake.get() == "" { ("", 0.0, 1.0) } else { (awake.get(), size(), by()) } }, fn(slot, as_) {
         let (moving, size, enlarged) = as_
         if moving != "" {
@@ -601,7 +604,7 @@ fn icons_tile(row : view::View, st : St, of : () -> String, turn : () -> Int, ch
       let _ = b.on_pointer_moved(fn() {
         stays()
         let n = signals::untracked(name)
-        if awake.untracked() != n && desktop_tokens::icon_motion(icons_named(n)) != desktop_tokens::IconMotion::Still {
+        if awake.untracked() != n && signals::untracked(fn() { st.icons.moving(n) }) {
           awake.set(n)
         }
       })
@@ -640,8 +643,8 @@ fn icons_tile(row : view::View, st : St, of : () -> String, turn : () -> Int, ch
         }))
       }
     }, at_start=false)
-    // (given to another row while its icon was still under way)
-    b.reacts(name, fn(_n) {
+    // (given to another row, or to the other style, while its icon was still under way)
+    b.reacts(fn() { (name(), st.icons.coloured.get()) }, fn(_n) {
       stays()
       ended()
       awake.set("")

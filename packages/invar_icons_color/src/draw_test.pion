@@ -45,3 +45,14 @@ test "color_shapes: a small icon has no more to it than a large one, and a dark 
     for i, sh in dark { debug_assert(sh.outlines == large[i].outlines, icon.name) }
   }
 }
+
+test "color_shapes: seen enlarged, a small icon is the small one's shapes, larger" {
+  for icon in color_icons() {
+    let (small, seen) = (color_shapes(icon, 16.0), color_shapes(icon, 16.0, enlarged=3.0))
+    debug_assert(small.length() == seen.length(), icon.name)
+    for i, sh in seen {
+      let (a, b) = (color_test_box(small[i]), color_test_box(sh))
+      for j in 0..<4 { debug_assert((a[j] * 3.0 - b[j]).abs() < 0.2, icon.name) }
+    }
+  }
+}
