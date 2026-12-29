@@ -8,6 +8,8 @@
 ///| it (words, photos) is a stop of Tab itself (`scroll_stop`), ringed as every control is, the arrows, Page Up, Page Down,
 ///| Home and End scrolling it: `label` says what it is called.
 
+import "desktop_tokens"
+import "paint"
 import "view"
 
 ///| Which way a scroll area scrolls.
@@ -21,7 +23,9 @@ pub enum ScrollAxis {
 
 ///| A scroll area in `parent`, scrolling `axis`-wise, `height` tall where said (else as tall as what holds it gives
 ///| it), `scroll` saying how far it is scrolled (one its owner keeps, to read or set it; else its own); `children`
-///| is what it holds. `label`: what it is called.
+///| is what it holds. `label`: what it is called. `scroll_edge`: optional top-edge progressive blur (omitted: reads
+///| `desktop_tokens::scroll_edge`, which defaults to `None`); `edge_size` sets the blur band height; `blur` sets its
+///| radius; `scroll_edge_easing` selects the falloff curve (defaults to `paint::ProgressiveEasing::EaseOut`).
 #render_thread
 pub fn ScrollArea(
   parent : view::View,
@@ -29,24 +33,56 @@ pub fn ScrollArea(
   height? : Double,
   scroll? : view::Scroll,
   label? : () -> String,
+  scroll_edge? : () -> desktop_tokens::ScrollEdgeEffect,
+  edge_size~ : Double = desktop_tokens::scroll_edge_h,
+  blur~ : Double = desktop_tokens::progressive_blur,
+  scroll_edge_easing~ : paint::ProgressiveEasing = paint::ProgressiveEasing::EaseOut,
   children~ : (view::View) -> Unit,
 ) -> view::View {
-  parent.box(fn(area : view::View) -> Unit {
-    let _ = area.fills_across(view::Live::Is(true)).min_height(view::Live::Is(Some(0.0)))
-    let s = match scroll {
-      Some(s) => s
-      None =>
-      match axis {
-        ScrollY => view::Scroll::new()
-        ScrollX => view::Scroll::across()
-      }
+  let s = match scroll {
+    Some(s) => s
+    None =>
+    match axis {
+      ScrollY => view::Scroll::new()
+      ScrollX => view::Scroll::across()
     }
-    let _ = area.scrolls(s, children, bar=scroll_bar_of(area), fades=false)
-    scroll_stop(area, s, label?=label)
-    // (said after it scrolls, which gives way by itself)
+  }
+  let has_edge = axis == ScrollAxis::ScrollY && !s.is_across() && (scroll_edge is Some(_) || desktop_tokens::scroll_edge_ctx.try_untracked(parent) is Some(_))
+  let size_box = fn(v : view::View) -> Unit {
     match height {
-      Some(h) => { let _ = area.height(view::Live::Is(Some(h))).shrink(view::Live::Is(0.0)) }
-      None => { let _ = gives_way(area) }
+      Some(h) => { let _ = v.height(view::Live::Is(Some(h))).shrink(view::Live::Is(0.0)) }
+      None => { let _ = gives_way(v) }
     }
+  }
+  if !has_edge {
+    return parent.box(fn(area : view::View) -> Unit {
+      let _ = area.fills_across(view::Live::Is(true)).min_height(view::Live::Is(Some(0.0)))
+      let _ = area.scrolls(s, children, bar=scroll_bar_of(area), fades=false)
+      scroll_stop(area, s, label?=label)
+      // (said after it scrolls, which gives way by itself)
+      size_box(area)
+    })
+  }
+  parent.box(fn(viewport : view::View) -> Unit {
+    let eff = match scroll_edge {
+      Some(f) => f
+      None => fn() { desktop_tokens::scroll_edge(viewport) }
+    }
+    let cap = progressive_blur_edge_cap(viewport, edge_size)
+    let _ = viewport.fills_across(view::Live::Is(true)).min_height(view::Live::Is(Some(0.0)))
+    let _ = viewport.box(fn(area : view::View) -> Unit {
+      let _ = area.fills_across(view::Live::Is(true)).min_height(view::Live::Is(Some(0.0)))
+      let _ = area.scrolls(
+        s,
+        children,
+        bar=scroll_bar_of(area),
+        fades=false,
+        top_covered=fn() { if eff() == desktop_tokens::ScrollEdgeEffect::None { 0.0 } else { cap() } },
+      )
+      scroll_stop(area, s, label?=label, ring_on=viewport)
+      let _ = gives_way(area)
+    })
+    progressive_blur_scroll_edge(viewport, s, eff, cap, blur, scroll_edge_easing)
+    size_box(viewport)
   })
 }

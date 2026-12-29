@@ -1,0 +1,93 @@
+///| 3× Metal offscreen comparison shots for desktop progressive blur: default `None` vs `ProgressiveBlur` (tinted) vs
+///| `PureProgressiveBlur` (untinted), light and dark, over identical vivid scrolled content.
+
+import "desktop_tokens"
+import "desktop_ui"
+import "paint"
+import "view"
+
+///| Vivid colour bands, stripes, and text rows scrolled under the top edge.
+fn shots_progressive_blur_rows(col : view::View) -> Unit {
+  let tones : Array[Int64] = [0x0A84FFFFL, 0xFF9F0AFFL, 0x30D158FFL, 0xFF375FFFL, 0xBF5AF2FFL, 0x64D2FFFFL]
+  for i in 0..<10 {
+    let tone = tones[i % tones.length()]
+    let _ = col.box(fn(band : view::View) -> Unit {
+      let _ = band
+      .fills_across(view::Live::Is(true))
+      .height(view::Live::Is(Some(72.0)))
+      .radius(view::Live::Is(desktop_tokens::r_m))
+      .ground(view::Live::Is(tone))
+      .padding(view::Live::Is((desktop_tokens::sp_16, desktop_tokens::sp_12, desktop_tokens::sp_16, desktop_tokens::sp_12)))
+      .gap(view::Live::Is(desktop_tokens::sp_6))
+      let _ = desktop_ui::Label(
+        band,
+        text=fn() { if i % 2 == 0 { "Desktop Progressive Blur Band #\{i + 1}" } else { "桌面端渐进模糊光学对比 #\{i + 1}" } },
+        style=desktop_tokens::TextStyle::Headline,
+        ink_by=fn() { 0xFFFFFFFFL },
+      )
+      let _ = band.box(fn(stripes : view::View) -> Unit {
+        let _ = stripes.row(view::Live::Is(true)).height(view::Live::Is(Some(12.0)))
+        for k = 0; k < 64; k = k + 1 {
+          let _ = stripes.box(fn(s : view::View) -> Unit {
+            let _ = s
+            .width(view::Live::Is(Some(6.0)))
+            .height(view::Live::Is(Some(12.0)))
+            .ground(view::Live::Is(if k % 2 == 0 { 0x000000FFL } else { 0xFFFFFFFFL }))
+          })
+        }
+      })
+    })
+  }
+}
+
+///| Builds one desktop comparison frame scrolled past the top edge: strictly identical `Page`, content, size, and scroll
+///| offset across `None`, `Soft`, and `EaseOut` for both `ProgressiveBlur` and `PureProgressiveBlur`.
+fn shots_progressive_blur_one(
+  dir : String,
+  name : String,
+  dark : Bool,
+  effect : desktop_tokens::ScrollEdgeEffect,
+  easing : paint::ProgressiveEasing,
+) -> Bool {
+  let sc = view::Scroll::new()
+  sc.put(96.0)
+  shot(dir, name, 640.0, 420.0, dark, fn(root : view::View) {
+    desktop_frame(root, dark, fn(p : view::View) {
+      desktop_tokens::provide_scroll_edge(p, fn() { effect })
+      let _ = desktop_ui::Page(
+        p,
+        title=fn() { "Library" },
+        description=fn() { "Scrolled content beneath the top viewport edge" },
+        scroll=sc,
+        edge_size=56.0,
+        scroll_edge_easing=easing,
+        children=shots_progressive_blur_rows,
+      )
+    })
+  })
+}
+
+///| Renders light & dark 3× Metal shots comparing `None` default, `Soft` legacy curve, and `EaseOut` easing-gradient curve
+///| for both tinted `ProgressiveBlur` and untinted `PureProgressiveBlur`.
+pub fn shots_progressive_blur(dir : String) -> Int {
+  let mut failed = 0
+  for dark in [false, true] {
+    let tag = if dark { "dark" } else { "light" }
+    if !shots_progressive_blur_one(dir, "progressive_blur_none-\{tag}", dark, desktop_tokens::ScrollEdgeEffect::None, paint::ProgressiveEasing::EaseOut) {
+      failed = failed + 1
+    }
+    if !shots_progressive_blur_one(dir, "progressive_blur_tinted_soft-\{tag}", dark, desktop_tokens::ScrollEdgeEffect::ProgressiveBlur, paint::ProgressiveEasing::Soft) {
+      failed = failed + 1
+    }
+    if !shots_progressive_blur_one(dir, "progressive_blur_tinted_easeout-\{tag}", dark, desktop_tokens::ScrollEdgeEffect::ProgressiveBlur, paint::ProgressiveEasing::EaseOut) {
+      failed = failed + 1
+    }
+    if !shots_progressive_blur_one(dir, "progressive_blur_pure_soft-\{tag}", dark, desktop_tokens::ScrollEdgeEffect::PureProgressiveBlur, paint::ProgressiveEasing::Soft) {
+      failed = failed + 1
+    }
+    if !shots_progressive_blur_one(dir, "progressive_blur_pure_easeout-\{tag}", dark, desktop_tokens::ScrollEdgeEffect::PureProgressiveBlur, paint::ProgressiveEasing::EaseOut) {
+      failed = failed + 1
+    }
+  }
+  failed
+}

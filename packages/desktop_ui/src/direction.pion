@@ -202,6 +202,12 @@ pub fn corners_from_start(v : view::View, corners : (Double, Double, Double, Dou
   if runs_rtl(v) { (ea, sa, sb, eb) } else { corners }
 }
 
+///| `fades`, `(start, top, end, foot)`, as `View::fades` takes them (`(left, top, right, bottom)`) in `v` (followed).
+pub fn fades_from_start(v : view::View, fades : (Double, Double, Double, Double)) -> (Double, Double, Double, Double) {
+  let (s, t, e, b) = fades
+  if runs_rtl(v) { (e, t, s, b) } else { fades }
+}
+
 ///| What is done as each window, or something in it, turns round to read the other way (`direction_turns`).
 let direction_told : Map[Int, () -> Unit] = Map::new()
 

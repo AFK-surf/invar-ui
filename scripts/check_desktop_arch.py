@@ -94,6 +94,7 @@ CORE_TOKEN_FILES = {
     "shadow.pion",
     "spacing.pion",
     "material.pion",
+    "scroll_edge.pion",
     "preset.pion",
     "icon_variant.pion",
     "face.pion",

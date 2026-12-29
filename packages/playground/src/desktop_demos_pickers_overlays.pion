@@ -8,6 +8,7 @@ import "desktop_tokens"
 import "desktop_ui"
 import "headless_core"
 import "invar_icons"
+import "paint"
 import "player"
 import "signals"
 import "ui"
@@ -2182,13 +2183,46 @@ fn dpo_scroll_area(b : view::View, _st : St, card : Bool) -> Unit {
       })
     })
     ddai_part(c, "Recent photos", fn(p) {
-      let _ = desktop_ui::ScrollArea(p, axis=desktop_ui::ScrollAxis::ScrollX, height=96.0, label=fn() { "Recent photos" }, children=fn(v) {
-        let ps = demo_gallery_photos()
-        let _ = v.row(view::Live::Is(true)).gap(view::Live::Is(desktop_tokens::sp_8))
-        for i in 0..<10 {
-          let _ = desktop_ui::Photo(v, source=fn() { ps[i % ps.length()] }, label=fn() { "Dec \{19 - i}" }, radius=desktop_ui::SurfaceRadius::R(desktop_tokens::r_m)).fixed(120.0, 80.0)
-        }
+      let blur_on = signals::signal(false)
+      let curve_idx = signals::signal(0)
+      let _ = p.box(fn(frame : view::View) {
+        let _ = frame.fills_across(view::Live::Is(true)).height(view::Live::Is(Some(96.0)))
+        let _ = desktop_ui::ScrollArea(frame, axis=desktop_ui::ScrollAxis::ScrollX, height=96.0, label=fn() { "Recent photos" }, children=fn(v) {
+          let ps = demo_gallery_photos()
+          let _ = v.row(view::Live::Is(true)).gap(view::Live::Is(desktop_tokens::sp_8))
+          for i in 0..<10 {
+            let _ = desktop_ui::Photo(v, source=fn() { ps[i % ps.length()] }, label=fn() { "Dec \{19 - i}" }, radius=desktop_ui::SurfaceRadius::R(desktop_tokens::r_m)).fixed(120.0, 80.0)
+          }
+        })
+        frame.pick(fn() { curve_idx.get() }, fn(slot : view::View, idx : Int) -> Unit {
+          let easing = match idx {
+            1 => paint::ProgressiveEasing::Soft
+            2 => paint::ProgressiveEasing::Linear
+            _ => paint::ProgressiveEasing::EaseOut
+          }
+          let _ = desktop_ui::ProgressiveBlur(
+            slot,
+            edge=desktop_ui::BlurEdge::Top,
+            size=fn(_v) { if blur_on.get() { desktop_tokens::scroll_edge_h } else { 0.0 } },
+            pure=true,
+            shield=false,
+            easing~,
+          )
+        }, at_once=true, contents=true)
       })
+      let _ = p.box(fn(row : view::View) {
+        let _ = row.row(view::Live::Is(true)).lines_up(view::Live::Is(Some(view::Along::Middle))).gap(view::Live::Is(desktop_tokens::sp_8))
+        let _ = desktop_ui::Switch(row, label=fn() { "Progressive blur" }, on=fn() { blur_on.get() }, on_change=fn(v) { blur_on.set(v) })
+        let _ = desktop_ui::Label(row, text=fn() { "Progressive blur" }, style=desktop_tokens::TextStyle::Footnote, ink=desktop_ui::Ink::Secondary).hides(view::Live::Is(true))
+      })
+      let _ = desktop_ui::Segmented(
+        p,
+        labels=fn() { ["Ease out", "Soft", "Linear"] },
+        selected=fn() { curve_idx.get() },
+        on_select=fn(i) { curve_idx.set(i) },
+        size=desktop_ui::SegmentedSize::Compact,
+        label=fn() { "Easing curve" },
+      )
     })
   })
 }

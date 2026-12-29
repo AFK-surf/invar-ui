@@ -21,6 +21,7 @@ fn overlay_layer_looks() -> Array[(String, (view::View, view::View) -> Bool)] {
     ("optical strength", overlay_layer_same(desktop_tokens::optical_strength)),
     ("icons moving", overlay_layer_same(desktop_tokens::icons_move)),
     ("material", overlay_layer_same(desktop_tokens::material)),
+    ("scroll edge", overlay_layer_same(desktop_tokens::scroll_edge)),
     ("glass", overlay_layer_same(desktop_tokens::glass_drawn)),
     ("frost", overlay_layer_same(desktop_tokens::frost_drawn)),
     ("motion's feel", overlay_layer_same(desktop_tokens::motion_feel)),
@@ -45,6 +46,7 @@ test "overlay_layer: all that says how a subtree looks is read in every overlay 
   }
   let look = signals::signal(on)
   let material = signals::signal(desktop_tokens::SurfaceMaterial::LiquidGlass)
+  let scroll_edge = signals::signal(desktop_tokens::ScrollEdgeEffect::ProgressiveBlur)
   let scale = signals::signal(1.25)
   let dir = signals::signal(TextDirection::Rtl)
   let own = signals::signal(false)
@@ -64,6 +66,7 @@ test "overlay_layer: all that says how a subtree looks is read in every overlay 
       desktop_tokens::provide_theme_by(s, fn() { look.get() })
       desktop_tokens::provide_icon_motion(s)
       desktop_tokens::provide_material(s, fn() { material.get() })
+      desktop_tokens::provide_scroll_edge(s, fn() { scroll_edge.get() })
       desktop_tokens::provide_type_scale(s, fn() { scale.get() })
       desktop_tokens::provide_platform(s, desktop_tokens::DesktopPlatform::Windows)
       desktop_tokens::provide_reach(s, desktop_tokens::Reach::Finger)
@@ -108,6 +111,7 @@ test "overlay_layer: all that says how a subtree looks is read in every overlay 
   told("as opened")
   look.set(desktop_tokens::SuitePreset::{ ..desktop_tokens::SuitePreset::default(), feel: desktop_tokens::MotionFeel::Instant, body: desktop_tokens::BodyFont::{ font: desktop_tokens::FontChoice::System } })
   material.set(desktop_tokens::SurfaceMaterial::Frosted)
+  scroll_edge.set(desktop_tokens::ScrollEdgeEffect::PureProgressiveBlur)
   scale.set(0.875)
   dir.set(TextDirection::Ltr)
   own.set(true)

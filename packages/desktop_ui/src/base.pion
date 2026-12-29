@@ -378,6 +378,9 @@ fn overlay_look(to : view::View, from : view::View) -> Unit {
   desktop_tokens::theme_ctx.provide_by(to, fn() { desktop_tokens::theme(from) })
   desktop_tokens::provide_icons_of(to, from)
   desktop_tokens::provide_material(to, fn() { desktop_tokens::material(from) })
+  if desktop_tokens::scroll_edge_ctx.try_untracked(from) is Some(_) {
+    desktop_tokens::scroll_edge_ctx.provide_by(to, fn() { desktop_tokens::scroll_edge(from) })
+  }
   desktop_tokens::motion_feel_ctx.provide_by(to, fn() { desktop_tokens::motion_feel_ctx.get(from) })
   desktop_tokens::type_scale_ctx.provide_by(to, fn() { desktop_tokens::type_scale_ctx.get(from) })
   desktop_tokens::platform_ctx.provide_by(to, fn() { desktop_tokens::platform(from) })

@@ -10,6 +10,7 @@
 ///| what its neighbours leave (`DataTable(fills=true)`, a board, a chat).
 
 import "desktop_tokens"
+import "paint"
 import "view"
 
 ///| How wide a page's column grows in a window with more room.
@@ -34,6 +35,9 @@ pub enum PageWidth {
 ///| looks over by what stands in its head, a span of time or a filter among its `actions`. (With `fills` every head does.)
 ///| `scroll`: the page's own, where an app reads it or sends it somewhere; `label`: what the page is called, its
 ///| title where unsaid, as a stop of Tab itself, which it is where nothing in it takes the keys (words alone).
+///| `scroll_edge`: optional top-edge progressive blur over the scrolling viewport (omitted: reads
+///| `desktop_tokens::scroll_edge`, which defaults to `None`); `edge_size` sets the blur band height; `blur` sets its
+///| radius; `scroll_edge_easing` selects the falloff curve (defaults to `paint::ProgressiveEasing::EaseOut`).
 #render_thread
 pub fn Page(
   parent : view::View,
@@ -48,6 +52,10 @@ pub fn Page(
   gap? : Double,
   scroll? : view::Scroll,
   label? : () -> String,
+  scroll_edge? : () -> desktop_tokens::ScrollEdgeEffect,
+  edge_size~ : Double = desktop_tokens::scroll_edge_h,
+  blur~ : Double = desktop_tokens::progressive_blur,
+  scroll_edge_easing~ : paint::ProgressiveEasing = paint::ProgressiveEasing::EaseOut,
   children~ : (view::View) -> Unit,
 ) -> view::View {
   let settings = width == PageWidth::Settings
@@ -122,19 +130,41 @@ pub fn Page(
       let under = page.memo(fn() { s.drawn_now() > 0.5 })
       let _ = Separator(page, shown=fn() { if under() { 1.0 } else { 0.0 } })
     }
-    let _ = page.box(fn(area : view::View) -> Unit {
-      let _ = area.fills_across(view::Live::Is(true)).min_height(view::Live::Is(Some(0.0))).scrolls(s, fn(holder : view::View) -> Unit {
-        // (what its head keeps under itself and the hairline are of the room between them: at rest both ways look alike)
-        let above = if stays { gap - desktop_tokens::page_head_below - desktop_tokens::rule_w } else { desktop_tokens::page_above }
-        column(holder, if above > 0.0 { above } else { 0.0 }, desktop_tokens::page_below, fn(col : view::View) -> Unit {
-          if !stays { head(col) }
-          children(col)
-        })
-      }, bar=scroll_bar_of(area), fades=false)
-      // (ringed within itself: it reaches to the window's edges)
-      scroll_stop(area, s, label?=label, called?=title, inside=true)
-      let _ = gives_way(area)
-    })
+    let has_edge = !s.is_across() && (scroll_edge is Some(_) || desktop_tokens::scroll_edge_ctx.try_untracked(page) is Some(_))
+    let build_area = fn(holder : view::View, covered : Option[() -> Double], ring_on : Option[view::View]) -> Unit {
+      let _ = holder.box(fn(area : view::View) -> Unit {
+        let sc_body = fn(sc_holder : view::View) -> Unit {
+          // (what its head keeps under itself and the hairline are of the room between them: at rest both ways look alike)
+          let above = if stays { gap - desktop_tokens::page_head_below - desktop_tokens::rule_w } else { desktop_tokens::page_above }
+          column(sc_holder, if above > 0.0 { above } else { 0.0 }, desktop_tokens::page_below, fn(col : view::View) -> Unit {
+            if !stays { head(col) }
+            children(col)
+          })
+        }
+        let _ = area.fills_across(view::Live::Is(true)).min_height(view::Live::Is(Some(0.0)))
+        match covered {
+          Some(tc) => { let _ = area.scrolls(s, sc_body, bar=scroll_bar_of(area), fades=false, top_covered=tc) }
+          None => { let _ = area.scrolls(s, sc_body, bar=scroll_bar_of(area), fades=false) }
+        }
+        // (ringed within itself: it reaches to the window's edges)
+        scroll_stop(area, s, label?=label, called?=title, inside=true, ring_on?=ring_on)
+        let _ = gives_way(area)
+      })
+    }
+    if !has_edge {
+      build_area(page, None, None)
+    } else {
+      let _ = page.box(fn(viewport : view::View) -> Unit {
+        let eff = match scroll_edge {
+          Some(f) => f
+          None => fn() { desktop_tokens::scroll_edge(viewport) }
+        }
+        let cap = progressive_blur_edge_cap(viewport, edge_size)
+        let _ = gives_way(viewport).fills_across(view::Live::Is(true)).min_height(view::Live::Is(Some(0.0)))
+        build_area(viewport, Some(fn() { if eff() == desktop_tokens::ScrollEdgeEffect::None { 0.0 } else { cap() } }), Some(viewport))
+        progressive_blur_scroll_edge(viewport, s, eff, cap, blur, scroll_edge_easing)
+      })
+    }
   })
 }
 

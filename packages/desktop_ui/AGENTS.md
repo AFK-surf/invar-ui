@@ -180,7 +180,9 @@ Solid by default. Liquid glass is a material a subtree switches its floating chr
 it is drawn by the one atom `a_liquid_glass.pion`, the only file that touches `View::glass` or `paint`'s glass, every
 number of it in `desktop_tokens/src/liquid_glass.pion`. Glass the system draws solid (less transparency asked for) is
 drawn as `Solid`. No blur at rest, but where a video shows through what stands over it (its bar, its close button, its
-scrim: `media_glass`), and those are there only while they are used. Frosted glass (`SurfaceMaterial::Frosted`: what is
+scrim: `media_glass`), and those are there only while they are used. Progressive blur (`ScrollEdgeEffect`,
+`ProgressiveBlur`) is an explicit opt-in via `provide_scroll_edge` or `ScrollArea` / `Page` `scroll_edge=`; the default
+remains `ScrollEdgeEffect::None` (zero blur at rest), drawn only inside `a_liquid_glass.pion`. Frosted glass (`SurfaceMaterial::Frosted`: what is
 under a regular sheet blurred, no bend, drawn once and at rest after) is a subtree's alone, said with
 `provide_material`; a suite preset draws it `Solid`.
 

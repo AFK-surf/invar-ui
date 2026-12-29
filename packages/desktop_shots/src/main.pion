@@ -16,6 +16,7 @@ fn main() -> Int {
     ("tokens", shots_tokens),
     ("palette", shots_palette),
     ("surfaces", shots_surfaces),
+    ("progressive-blur", shots_progressive_blur),
     ("buttons", shots_buttons),
     ("optical", shots_optical),
     ("icons", shots_icons_bench),
