@@ -1515,3 +1515,248 @@ test "a_surface: a well or a pill whose layer goes from a solid sheet to a glass
     t.dispose()
   }
 }
+
+test "a_surface: OledBlack elevates Well inside Sheet by at least 0.065 L while keeping home canvas Well, Dialog fills, and Standard dark and light fills unchanged" {
+  let oled = mobile_tokens::Theme::from_preset(mobile_tokens::MobilePreset::default().with_dark(true).with_canvas(.OledBlack))
+  let toned_oled = mobile_tokens::canvas_toned(mobile_tokens::Theme::dark(), .OledBlack)
+  let sheet_fill = surface_fill(oled, SurfaceKind::Sheet)
+  let well_in_sheet = surface_fill_on(oled, SurfaceKind::Well, SurfaceKind::Sheet)
+  let pill_in_sheet_well = surface_fill_in(oled, SurfaceKind::Pill, SurfaceKind::Well, SurfaceKind::Sheet)
+  let home_well = surface_fill_on(oled, SurfaceKind::Well, SurfaceKind::Canvas)
+  let home_pill = surface_fill_in(oled, SurfaceKind::Pill, SurfaceKind::Well, SurfaceKind::Canvas)
+  let dialog_well = surface_fill_in(oled, SurfaceKind::Well, SurfaceKind::Dialog, SurfaceKind::Canvas)
+  debug_assert(well_in_sheet == oled.pill, "OledBlack Well on Sheet steps up to pill")
+  debug_assert(surface_fill_on(toned_oled, SurfaceKind::Well, SurfaceKind::Sheet) == toned_oled.pill, "canvas_toned OledBlack matches from_preset Well on Sheet")
+  debug_assert(pill_in_sheet_well == mobile_tokens::pill_on_sheet_well_oled, "OledBlack Pill on Well inside Sheet steps up to pill_on_sheet_well_oled")
+  debug_assert(home_well == mobile_tokens::well_oled && (home_well & 0xFFFFFFFFL) == 0x16181AFFL, "OledBlack home Well on Canvas stays #16181A")
+  debug_assert(home_pill == mobile_tokens::pill_on_well_oled && (home_pill & 0xFFFFFFFFL) == 0x303237FFL, "OledBlack home Pill on Well stays #303237")
+  debug_assert(dialog_well == mobile_tokens::pill_on_well_oled && (dialog_well & 0xFFFFFFFFL) == 0x303237FFL, "OledBlack Dialog Well stays #303237")
+  let l_sheet = mobile_tokens::oklch_of(sheet_fill).0
+  let l_well = mobile_tokens::oklch_of(well_in_sheet).0
+  let l_pill = mobile_tokens::oklch_of(pill_in_sheet_well).0
+  debug_assert(l_well - l_sheet >= 0.065, "OledBlack Sheet -> Well delta L >= 0.065, got \{l_well - l_sheet}")
+  debug_assert(l_pill - l_well >= 0.055, "OledBlack Well-in-Sheet -> Pill delta L >= 0.055, got \{l_pill - l_well}")
+  for std in [mobile_tokens::Theme::dark(), mobile_tokens::Theme::light()] {
+    debug_assert(surface_fill_on(std, SurfaceKind::Well, SurfaceKind::Sheet) == std.well, "Standard Well on Sheet stays std.well")
+    debug_assert(surface_fill_on(std, SurfaceKind::Well, SurfaceKind::Canvas) == std.well, "Standard Well on Canvas stays std.well")
+    debug_assert(surface_fill_in(std, SurfaceKind::Pill, SurfaceKind::Well, SurfaceKind::Sheet) == std.pill_on_well, "Standard Pill on Well in Sheet stays std.pill_on_well")
+  }
+}
+
+test "OLED dark tinted label reads on Sheet's actual Well" {
+  let th = mobile_tokens::Theme::from_preset(mobile_tokens::MobilePreset::default().with_dark(true).with_canvas(.OledBlack))
+  let under = surface_fill_in(th, .Well, .Sheet, .Canvas)
+  let paint = mobile_tokens::control_paint(th, mobile_tokens::ButtonStyle::new(.Accent, .Tinted), under)
+  let lc = mobile_tokens::apca_min(paint.ink, paint.ground)
+  debug_assert(lc >= mobile_tokens::accent_least - 0.005, "Tinted on Sheet > Well: got Lc \{lc}")
+}
+
+test "a_surface: all 384 dark OLED presets meet control contrast floors on Sheet's elevated Well, and drawn buttons and active MetaChips read cleanly" {
+  let seeds : Array[Int64] = [
+    0xFF0000FFL, 0xFF7A00FFL, 0xFFD400FFL, 0xFFFF00FFL, 0x9BE300FFL, 0x00C853FFL, 0x00E5FFFFL, 0x00B8D4FFL,
+    0x2962FFFFL, 0x0A1F44FFL, 0x6200EAFFL, 0xD500F9FFL, 0xFF4081FFL, 0x800020FFL, 0x5B5BD6FFL, 0x14B8A6FFL,
+    0xF5F5DCFFL, 0x101010FFL, 0xFFFFFFFFL, 0x808080FFL, 0xB5651DFFL, 0x7FFFD4FFL, 0x3B0A45FFL, 0xFFE4E1FFL,
+  ]
+  let neutrals = [mobile_tokens::NeutralChroma::Whisper, .Soft, .Paper, .BrandTint]
+  let mut checked = 0
+  for seed in seeds {
+    for neutral in neutrals {
+      for fill in [mobile_tokens::AccentFill::Readable, .Vivid] {
+        for cta in [mobile_tokens::MobileCta::Accent, .Ink] {
+          let th = mobile_tokens::Theme::from_preset({ ..mobile_tokens::MobilePreset::default(), brand: Some(seed), canvas: .OledBlack, neutral, dark: true, fill, cta })
+          let under = surface_fill_in(th, .Well, .Sheet, .Canvas)
+          let quiet_bg = surface_fill_in(th, .Pill, .Well, .Sheet)
+          for pair in [
+            (mobile_tokens::ButtonStyle::new(.Accent, .Tinted), mobile_tokens::accent_least),
+            (mobile_tokens::ButtonStyle::new(.Danger, .Tinted), mobile_tokens::accent_least),
+            (mobile_tokens::ButtonStyle::new(.Positive, .Tinted), mobile_tokens::tone_words_least),
+            (mobile_tokens::ButtonStyle::new(.Warning, .Tinted), mobile_tokens::tone_words_least),
+            (mobile_tokens::ButtonStyle::new(.Accent, .Plain), mobile_tokens::accent_least),
+          ] {
+            let (style, least) = pair
+            let paint = mobile_tokens::control_paint(th, style, under)
+            let lc = mobile_tokens::apca_min(paint.ink, paint.ground)
+            debug_assert(lc >= least, "seed=\{seed} lc=\{lc} < \{least}")
+          }
+          for qpair in [
+            (mobile_tokens::ButtonStyle::new(.Accent, .Quiet), mobile_tokens::accent_least),
+            (mobile_tokens::ButtonStyle::new(.Danger, .Quiet), mobile_tokens::accent_least),
+            (mobile_tokens::ButtonStyle::new(.Positive, .Quiet), mobile_tokens::tone_words_least),
+            (mobile_tokens::ButtonStyle::new(.Warning, .Quiet), mobile_tokens::tone_words_least),
+            (mobile_tokens::ButtonStyle::new(.Neutral, .Quiet), mobile_tokens::accent_least),
+          ] {
+            let (qstyle, qleast) = qpair
+            let qink = mobile_tokens::control_ink_on(th, qstyle, quiet_bg)
+            let qlc = mobile_tokens::apca_min(qink, quiet_bg)
+            debug_assert(qlc >= qleast, "quiet seed=\{seed} lc=\{qlc} < \{qleast}")
+          }
+          for bg in [th.sheet, under] {
+            let aink = mobile_tokens::ensure_lc(th.accent, bg, mobile_tokens::accent_least)
+            let alc = mobile_tokens::apca_min(aink, bg)
+            debug_assert(alc >= mobile_tokens::accent_least, "accent label seed=\{seed} lc=\{alc} < 45")
+          }
+          checked = checked + 1
+        }
+      }
+    }
+  }
+  debug_assert(checked == 384, "checked all 384 dark OLED presets: \{checked}")
+
+  // Verify real drawn Button (4 tinted tones + 4 colored Quiet + Neutral Quiet + Text), Label(ink=.Accent), and active MetaChip on OLED Sheet -> Well against actual drawn backgrounds
+  let oled_preset = mobile_tokens::MobilePreset::default().with_dark(true).with_canvas(.OledBlack)
+  let brand_preset = oled_preset.with_brand(0x0A1F44FFL)
+  let observed_bg = fn(t : ui::Tester, words : view::Drawn) -> Int64 {
+    let cx = words.x + words.w / 2.0
+    let cy = words.y + words.h / 2.0
+    let mut bg = 0L
+    for d in t.drawn() {
+      if d.id == words.id { break }
+      if (d.ground & 255L) == 255L && d.x <= cx && cx < d.x + d.w && d.y <= cy && cy < d.y + d.h {
+        bg = d.ground
+      }
+    }
+    bg
+  }
+  let t = a_surface_test_preset(fn() { oled_preset }, fn(p) {
+    let _ = Surface(p, kind=SurfaceKind::Sheet, children=fn(sh) {
+      let _ = Surface(sh, kind=SurfaceKind::Well, children=fn(w) {
+        let _ = Button(w, label=fn() { "AccentTint" }, kind=ButtonKind::Tinted, on_press=fn() { () })
+        let _ = Button(w, label=fn() { "DangerTint" }, kind=ButtonKind::Destructive, on_press=fn() { () })
+        let _ = Button(w, label=fn() { "PosTint" }, style=mobile_tokens::ButtonStyle::new(.Positive, .Tinted), on_press=fn() { () })
+        let _ = Button(w, label=fn() { "WarnTint" }, style=mobile_tokens::ButtonStyle::new(.Warning, .Tinted), on_press=fn() { () })
+        let _ = Button(w, label=fn() { "QuietAcc" }, style=mobile_tokens::ButtonStyle::new(.Accent, .Quiet), on_press=fn() { () })
+        let _ = Button(w, label=fn() { "QuietDang" }, style=mobile_tokens::ButtonStyle::new(.Danger, .Quiet), on_press=fn() { () })
+        let _ = Button(w, label=fn() { "QuietPos" }, style=mobile_tokens::ButtonStyle::new(.Positive, .Quiet), on_press=fn() { () })
+        let _ = Button(w, label=fn() { "QuietWarn" }, style=mobile_tokens::ButtonStyle::new(.Warning, .Quiet), on_press=fn() { () })
+        let _ = Button(w, label=fn() { "QuietNeut" }, style=mobile_tokens::ButtonStyle::new(.Neutral, .Quiet), on_press=fn() { () })
+        let _ = Button(w, label=fn() { "PlainAcc" }, kind=ButtonKind::Text, on_press=fn() { () })
+        let _ = MetaChip(w, label=fn() { "ChipAcc" }, active=fn() { true }, on_press=fn() { () })
+        let _ = MetaChip(w, label=fn() { "ChipWarn" }, active=fn() { true }, tone=.Warning, on_press=fn() { () })
+      })
+    })
+  })
+  let check_observed = fn(word : String, least : Double) {
+    let d = a_surface_test_words_of(t, word, "oled sheet well")
+    let bg = observed_bg(t, d)
+    let lc = mobile_tokens::apca_min(d.ink, bg)
+    debug_assert(bg != 0L && lc >= least, "\{word}: ink \{d.ink} on bg \{bg}, Lc \{lc} < \{least}")
+  }
+  check_observed("AccentTint", mobile_tokens::accent_least)
+  check_observed("DangerTint", mobile_tokens::accent_least)
+  check_observed("PosTint", mobile_tokens::tone_words_least)
+  check_observed("WarnTint", mobile_tokens::tone_words_least)
+  check_observed("QuietAcc", mobile_tokens::accent_least)
+  check_observed("QuietDang", mobile_tokens::accent_least)
+  check_observed("QuietPos", mobile_tokens::tone_words_least)
+  check_observed("QuietWarn", mobile_tokens::tone_words_least)
+  check_observed("QuietNeut", mobile_tokens::accent_least)
+  check_observed("PlainAcc", mobile_tokens::accent_least)
+  check_observed("ChipAcc", mobile_tokens::accent_least)
+  check_observed("ChipWarn", mobile_tokens::tone_words_least)
+  t.dispose()
+
+  // Verify Label(ink=.Accent) on dark OLED Sheet and Sheet -> Well for low-luminance brand seed
+  let tb = a_surface_test_preset(fn() { brand_preset }, fn(p) {
+    let _ = Surface(p, kind=SurfaceKind::Sheet, children=fn(sh) {
+      let _ = Label(sh, text=fn() { "SheetAccent" }, ink=Ink::Accent)
+      let _ = Surface(sh, kind=SurfaceKind::Well, children=fn(w) {
+        let _ = Label(w, text=fn() { "WellAccent" }, ink=Ink::Accent)
+      })
+    })
+  })
+  for name in ["SheetAccent", "WellAccent"] {
+    let d = a_surface_test_words_of(tb, name, "brand oled accent")
+    let bg = observed_bg(tb, d)
+    let lc = mobile_tokens::apca_min(d.ink, bg)
+    debug_assert(bg != 0L && lc >= mobile_tokens::accent_least, "\{name}: ink \{d.ink} on bg \{bg}, Lc \{lc} < 45")
+  }
+  tb.dispose()
+}
+
+test "a_surface: OLED sheet contrast lift leaves non-OLED themes, Dialog Wells, and home-card active MetaChip untouched" {
+  // 1. Standard dark Sheet -> Well keeps exact base control_ink / th.accent
+  let std_preset = mobile_tokens::MobilePreset::default().with_dark(true)
+  let std_th = mobile_tokens::Theme::from_preset(std_preset)
+  let t_std = a_surface_test_preset(fn() { std_preset }, fn(p) {
+    let _ = Surface(p, kind=SurfaceKind::Sheet, children=fn(sh) {
+      let _ = Surface(sh, kind=SurfaceKind::Well, children=fn(w) {
+        let _ = Button(w, label=fn() { "StdTint" }, kind=ButtonKind::Tinted, on_press=fn() { () })
+        let _ = Button(w, label=fn() { "StdDang" }, kind=ButtonKind::Destructive, on_press=fn() { () })
+        let _ = Label(w, text=fn() { "StdAcc" }, ink=Ink::Accent)
+        let _ = MetaChip(w, label=fn() { "StdChip" }, active=fn() { true }, on_press=fn() { () })
+      })
+    })
+  })
+  debug_assert(a_surface_test_words_of(t_std, "StdTint", "std").ink == mobile_tokens::control_ink(std_th, mobile_tokens::ButtonStyle::new(.Accent, .Tinted)), "Standard dark Tinted unchanged")
+  debug_assert(a_surface_test_words_of(t_std, "StdDang", "std").ink == mobile_tokens::control_ink(std_th, mobile_tokens::ButtonStyle::new(.Danger, .Tinted)), "Standard dark Destructive unchanged")
+  debug_assert(a_surface_test_words_of(t_std, "StdAcc", "std").ink == std_th.accent, "Standard dark Label(Accent) unchanged")
+  debug_assert(a_surface_test_words_of(t_std, "StdChip", "std").ink == std_th.accent, "Standard dark active MetaChip unchanged")
+  t_std.dispose()
+
+  // 2. OledBlack dark Dialog -> Well and home-card Well keep exact base control_ink / th.accent
+  let oled_preset = mobile_tokens::MobilePreset::default().with_dark(true).with_canvas(.OledBlack)
+  let oled_th = mobile_tokens::Theme::from_preset(oled_preset)
+  let t_oled = a_surface_test_preset(fn() { oled_preset }, fn(p) {
+    let _ = Surface(p, kind=SurfaceKind::Well, children=fn(home_w) {
+      let _ = MetaChip(home_w, label=fn() { "HomeChip" }, active=fn() { true }, on_press=fn() { () })
+      let _ = Button(home_w, label=fn() { "HomeTint" }, kind=ButtonKind::Tinted, on_press=fn() { () })
+    })
+    let _ = Surface(p, kind=SurfaceKind::Dialog, children=fn(dlg) {
+      let _ = Surface(dlg, kind=SurfaceKind::Well, children=fn(dlg_w) {
+        let _ = Button(dlg_w, label=fn() { "DlgTint" }, kind=ButtonKind::Tinted, on_press=fn() { () })
+        let _ = Button(dlg_w, label=fn() { "DlgDang" }, kind=ButtonKind::Destructive, on_press=fn() { () })
+        let _ = MetaChip(dlg_w, label=fn() { "DlgChip" }, active=fn() { true }, on_press=fn() { () })
+      })
+    })
+  })
+  debug_assert(a_surface_test_words_of(t_oled, "HomeChip", "oled").ink == oled_th.accent, "OLED home active MetaChip unchanged")
+  debug_assert(a_surface_test_words_of(t_oled, "HomeTint", "oled").ink == mobile_tokens::control_ink(oled_th, mobile_tokens::ButtonStyle::new(.Accent, .Tinted)), "OLED home Tinted unchanged")
+  debug_assert(a_surface_test_words_of(t_oled, "DlgTint", "oled").ink == mobile_tokens::control_ink(oled_th, mobile_tokens::ButtonStyle::new(.Accent, .Tinted)), "OLED Dialog -> Well Tinted unchanged")
+  debug_assert(a_surface_test_words_of(t_oled, "DlgDang", "oled").ink == mobile_tokens::control_ink(oled_th, mobile_tokens::ButtonStyle::new(.Danger, .Tinted)), "OLED Dialog -> Well Destructive unchanged")
+  debug_assert(a_surface_test_words_of(t_oled, "DlgChip", "oled").ink == oled_th.accent, "OLED Dialog -> Well active MetaChip unchanged")
+  t_oled.dispose()
+}
+
+test "a_surface: bare-canvas fallback helpers and nested Well Cut resolve against actual drawn fills in OledBlack" {
+  let oled_preset = mobile_tokens::MobilePreset::default().with_dark(true).with_canvas(.OledBlack)
+  let oled = mobile_tokens::Theme::from_preset(oled_preset)
+  let bare_well_probe : signals::Ref[Option[view::View]] = ui::ref_new(None)
+  let nested_well_probe : signals::Ref[Option[view::View]] = ui::ref_new(None)
+  let t = a_surface_test_preset(fn() { oled_preset }, fn(p) {
+    // 1. Bare-canvas Well (no explicit Surface(Canvas) ancestor)
+    let _ = Surface(p, kind=SurfaceKind::Well, children=fn(w) {
+      let _ = w.box(fn(leaf) {
+        bare_well_probe.v = Some(leaf)
+        let _ = leaf.fixed(40.0, 12.0)
+      })
+    })
+    // 2. Sheet -> Well -> Well (outer Well elevated to #2A2C30, inner Well #16181A)
+    let _ = Surface(p, kind=SurfaceKind::Sheet, children=fn(sh) {
+      let _ = Surface(sh, kind=SurfaceKind::Well, children=fn(outer_w) {
+        let _ = Surface(outer_w, kind=SurfaceKind::Well, children=fn(inner_w) {
+          let _ = inner_w.box(fn(leaf) {
+            nested_well_probe.v = Some(leaf)
+            let _ = leaf.fixed(40.0, 12.0)
+          })
+        })
+      })
+    })
+  })
+  let bare = match bare_well_probe.v { Some(v) => v; None => abort("no bare_well_probe") }
+  let nested = match nested_well_probe.v { Some(v) => v; None => abort("no nested_well_probe") }
+  let got_here = signals::untracked(fn() { surface_fill_here(bare) })
+  let got_at_pill = signals::untracked(fn() { surface_fill_at(bare, SurfaceKind::Pill) })
+  let got_press_well = signals::untracked(fn() { pressable_fill(bare, SurfaceKind::Well) })
+  let got_press_pill = signals::untracked(fn() { pressable_fill(bare, SurfaceKind::Pill) })
+  let got_rule = signals::untracked(fn() { separator_ink(bare, SeparatorTone::Rule) })
+  let got_bare_cut = signals::untracked(fn() { separator_ink(bare, SeparatorTone::Cut) })
+  let got_nested_cut = signals::untracked(fn() { separator_ink(nested, SeparatorTone::Cut) })
+  debug_assert(got_here == mobile_tokens::well_oled, "surface_fill_here on bare-canvas Well must be #16181A")
+  debug_assert(got_at_pill == mobile_tokens::pill_on_well_oled, "surface_fill_at Pill on bare-canvas Well must be #303237")
+  debug_assert(got_press_well == mobile_tokens::well_oled, "pressable_fill Well on bare-canvas Well must be #16181A")
+  debug_assert(got_press_pill == mobile_tokens::pill_on_well_oled, "pressable_fill Pill on bare-canvas Well must be #303237")
+  debug_assert(got_rule == mobile_tokens::over(mobile_tokens::well_oled, oled.press), "Rule on bare-canvas Well resolves against #16181A")
+  debug_assert(got_bare_cut == mobile_tokens::canvas_oled, "Cut on bare-canvas Well resolves to Canvas #000000, not Sheet")
+  debug_assert(got_nested_cut == oled.pill && got_nested_cut != mobile_tokens::well_oled, "Cut on Sheet -> Well -> Well resolves to elevated outer Well #2A2C30")
+  t.dispose()
+}

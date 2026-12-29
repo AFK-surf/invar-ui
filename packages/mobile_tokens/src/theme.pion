@@ -432,9 +432,9 @@ pub fn most_tint(tints : Array[Double]) -> Double {
 ///| one step up (`fill_step`), so no surface is ever lost in what holds it.
 pub fn fill_ladder(th : Theme) -> Array[Int64] {
   match (th.preset.canvas, th.dark) {
-    // (a canvas tone stands the cards over or under its canvas, `CanvasTone`: a true black's cards under its floating
-    // surfaces, a faint grey's white cards over it)
-    (OledBlack, true) => [th.canvas, th.sheet, th.well, th.floating, th.pill, th.pill_on_well]
+    // (a canvas tone stands the cards over or under its canvas, `CanvasTone`: a true black's cards sit directly above
+    // black, under its elevated sheet and floating surfaces; a faint grey's white cards stand over it)
+    (OledBlack, true) => [th.canvas, th.well, th.sheet, th.floating, th.pill, th.pill_on_well]
     (Tinted, false) => [th.well, th.canvas, th.pill_on_well]
     (PureWhite, false) => [th.canvas, th.menu, th.pill]
     (_, true) => [th.canvas, th.sheet, th.floating, th.well, th.pill, th.pill_on_well]

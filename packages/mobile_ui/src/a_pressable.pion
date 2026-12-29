@@ -916,7 +916,7 @@ fn pressable_fill(face : view::View, kind : SurfaceKind) -> Int64 {
   }
   let place = surface_place_ctx.get(face)
   let here = place.on.unwrap_or(SurfaceKind::Canvas)
-  let under = place.under.unwrap_or(SurfaceKind::Sheet)
+  let under = place.under.unwrap_or(SurfaceKind::Canvas)
   if here == kind {
     surface_fill_in(th, here, under, place.beneath.unwrap_or(SurfaceKind::Canvas))
   } else {
