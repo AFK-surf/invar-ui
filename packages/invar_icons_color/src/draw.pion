@@ -21,8 +21,9 @@ fn color_word(b : String, i : Int) -> Int {
   (b[i] - 35) * 89 + b[i + 1] - 35
 }
 
-fn color_at(b : String, i : Int, k : Double) -> Double {
-  (color_word(b, i).to_double() / 256.0 - 6.0) * k
+///| Where it is on the square.
+fn color_at(b : String, i : Int) -> Double {
+  color_word(b, i).to_double() / 256.0 - 6.0
 }
 
 ///| The points of an arc from (`x`, `y`) to (`u`, `v`), after the first. `t` is the tangent of a quarter of its sweep.
@@ -53,25 +54,28 @@ fn color_arc(out : Array[Double], x : Double, y : Double, u : Double, v : Double
 ///| How far, in points, a chord may lie from its arc: a tenth of a pixel at 3x.
 let color_tol : Double = 0.03
 
-///| The shapes of `icon`, `size` points square, from the back to the front. `dark`: it stands on a dark ground.
-pub fn color_shapes(icon : ColorIcon, size : Double, dark~ : Bool = false) -> Array[paint::Shape] {
+///| One loop of a layer on the square: where it begins, and each piece's end with the tangent of a quarter of its sweep
+///| (0: a straight line).
+struct ColorLoop {
+  from : (Double, Double)
+  pieces : Array[(Double, Double, Double)]
+}
+
+///| What is painted at once: its paint, a row of `color_paints`, and its loops.
+struct ColorLayer {
+  paint : Int
+  loops : Array[ColorLoop]
+}
+
+///| The layers of `icon` that are drawn `size` points large, from the back to the front, a rim's bands each one.
+fn color_layers(icon : ColorIcon, size : Double) -> Array[ColorLayer] {
   let b = icon.rail
-  let k = size / color_side
-  let out : Array[paint::Shape] = []
+  let out : Array[ColorLayer] = []
   let mut at = 2
   for _ in 0..<color_word(b, 0) {
     let kind = b[at] - 35
-    let row = 5 * color_word(b, at + 1)
-    let side = if dark { 3 } else { 1 }
-    let (angle, from, to) = (color_paints[row].to_double(), color_paints[row + side], color_paints[row + side + 1])
-    let put = fn(outlines : Array[(Array[Double], Bool)]) {
-      out.push(if from == to {
-        paint::shape_of(outlines, fill=from)
-      } else {
-        paint::shape_of(outlines, fill_gradient=Some(paint::linear_gradient(from~, to~, angle~)))
-      })
-    }
-    let (body, next) = color_loops(b, at + 3, k)
+    let paint = 5 * color_word(b, at + 1)
+    let (body, next) = color_loops(b, at + 3)
     at = next
     // 0 at every size, 1 from `color_fine_from`, 2 only under it; 3 more, a rim.
     let when = kind % 3
@@ -80,46 +84,83 @@ pub fn color_shapes(icon : ColorIcon, size : Double, dark~ : Bool = false) -> Ar
       let bands = b[at] - 35
       at = at + 1
       for _ in 0..<bands {
-        let (inner, next) = color_loops(b, at, k)
+        let (inner, next) = color_loops(b, at)
         at = next
         if shown {
-          let ring = body.copy()
-          for loop in inner { ring.push(loop) }
-          put(ring)
+          let loops = body.copy()
+          for loop in inner { loops.push(loop) }
+          out.push(ColorLayer::{ paint, loops })
         }
       }
     } else if shown {
-      put(body)
+      out.push(ColorLayer::{ paint, loops: body })
     }
   }
   out
 }
 
 ///| The loops of a layer that begin at `at`, and where what follows them begins.
-fn color_loops(b : String, at : Int, k : Double) -> (Array[(Array[Double], Bool)], Int) {
-  let outlines : Array[(Array[Double], Bool)] = []
+fn color_loops(b : String, at : Int) -> (Array[ColorLoop], Int) {
+  let loops : Array[ColorLoop] = []
   let mut i = at + 1
   for _ in 0..<(b[at] - 35) {
     let n = color_word(b, i)
-    let mut x = color_at(b, i + 2, k)
-    let mut y = color_at(b, i + 4, k)
+    let from = (color_at(b, i + 2), color_at(b, i + 4))
     i = i + 6
-    let pts = [x, y]
+    let pieces : Array[(Double, Double, Double)] = []
     for _ in 0..<n {
       let round = b[i] != 35
-      let (u, v) = (color_at(b, i + 1, k), color_at(b, i + 3, k))
+      let (u, v) = (color_at(b, i + 1), color_at(b, i + 3))
       i = i + 5
+      pieces.push((u, v, if round { color_word(b, i).to_double() / 3960.0 - 1.0 } else { 0.0 }))
       if round {
-        color_arc(pts, x, y, u, v, color_word(b, i).to_double() / 3960.0 - 1.0)
         i = i + 2
-      } else {
-        pts.push(u)
-        pts.push(v)
       }
-      x = u
-      y = v
     }
-    outlines.push((pts, true))
+    loops.push(ColorLoop::{ from, pieces })
   }
-  (outlines, i)
+  (loops, i)
+}
+
+///| The points of `loop` made `k` times as large.
+fn color_points(one : ColorLoop, k : Double) -> Array[Double] {
+  let mut x = one.from.0 * k
+  let mut y = one.from.1 * k
+  let pts = [x, y]
+  for piece in one.pieces {
+    let (u, v) = (piece.0 * k, piece.1 * k)
+    if piece.2 != 0.0 {
+      color_arc(pts, x, y, u, v, piece.2)
+    } else {
+      pts.push(u)
+      pts.push(v)
+    }
+    x = u
+    y = v
+  }
+  pts
+}
+
+///| The angle of a paint and its two ends on such a ground.
+fn color_paint(row : Int, dark : Bool) -> (Double, Int64, Int64) {
+  let side = if dark { 3 } else { 1 }
+  (color_paints[row].to_double(), color_paints[row + side], color_paints[row + side + 1])
+}
+
+///| The shapes of `icon`, `size` points square, from the back to the front. `dark`: it stands on a dark ground.
+///| `enlarged`: seen so many times as large, with no more to it than at `size`.
+pub fn color_shapes(icon : ColorIcon, size : Double, dark~ : Bool = false, enlarged~ : Double = 1.0) -> Array[paint::Shape] {
+  let k = size * enlarged / color_side
+  let out : Array[paint::Shape] = []
+  for layer in color_layers(icon, size) {
+    let (angle, from, to) = color_paint(layer.paint, dark)
+    let outlines : Array[(Array[Double], Bool)] = []
+    for one in layer.loops { outlines.push((color_points(one, k), true)) }
+    out.push(if from == to {
+      paint::shape_of(outlines, fill=from)
+    } else {
+      paint::shape_of(outlines, fill_gradient=Some(paint::linear_gradient(from~, to~, angle~)))
+    })
+  }
+  out
 }

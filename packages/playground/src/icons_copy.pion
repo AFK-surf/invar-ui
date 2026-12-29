@@ -27,6 +27,13 @@ pub fn icons_copied(st : St, what : IconsCopy) -> String {
 fn icons_copied_in(st : St, what : IconsCopy, ink : Option[Int64]) -> String {
   let s = st.icons
   let name = s.name.get()
+  if s.coloured.get() {
+    return match what {
+      Name => name
+      Svg | Motion => icons_colour_svg(name, size=s.points(), dark=st.dark.get())
+      Code => icons_colour_code(s.made_with(), name, size=s.points().to_int())
+    }
+  }
   match what {
     Name => name
     Svg => icons_svg(name, size=s.points(), look=s.look.get(), ink~)
@@ -47,7 +54,7 @@ fn icons_copy_word(st : St, what : IconsCopy) -> String {
 
 ///| Whether the chosen icon has none of it (followed): one that stands still has no motion.
 fn icons_copy_none(st : St, what : IconsCopy) -> Bool {
-  what == IconsCopy::Motion && desktop_tokens::icon_motion(icons_named(st.icons.name.get())) == desktop_tokens::IconMotion::Still
+  what == IconsCopy::Motion && !st.icons.moving(st.icons.name.get())
 }
 
 ///| The button that copies it: a glyph alone, or with its word.
@@ -56,12 +63,12 @@ pub fn icons_copy(parent : view::View, st : St, what : IconsCopy, labelled~ : Bo
   let _ = desktop_ui::CopyButton(parent, text=fn() { signals::untracked(fn() { icons_copied(st, what) }) }, words~, labelled~, copy_text=site_copy_text, disabled=fn() { icons_copy_none(st, what) })
 }
 
-///| The two files, a button each.
+///| The two files, a button each; one in colour has no other that moves.
 pub fn icons_copies(parent : view::View, st : St) -> Unit {
   let _ = hrow(parent, 8.0, fn(r) {
     let _ = r.wraps(view::Live::Is(Some(8.0)))
     icons_copy(r, st, IconsCopy::Svg, labelled=true)
-    icons_copy(r, st, IconsCopy::Motion, labelled=true)
+    r.show(fn() { !st.icons.coloured.get() }, fn(at) { icons_copy(at, st, IconsCopy::Motion, labelled=true) }, at_once=true)
   })
 }
 
@@ -97,10 +104,11 @@ pub fn icons_copy_menu(parent : view::View, st : St) -> Unit {
     })
   }
   desktop_ui::dropdown_menu_hang(b, card, label=fn() { st.tr("Copy", "复制") }, entries=fn() {
-    let all = amap([IconsCopy::Name, IconsCopy::Svg, IconsCopy::Motion], fn(what) {
+    let whats = if st.icons.coloured.get() { [IconsCopy::Name, IconsCopy::Svg] } else { [IconsCopy::Name, IconsCopy::Svg, IconsCopy::Motion] }
+    let all = amap(whats, fn(what) {
       desktop_ui::MenuEntry::item(icons_copy_word(st, what), on_press=fn() { copy(what) }, disabled=fn() { icons_copy_none(st, what) })
     })
-    all.push(desktop_ui::MenuEntry::sub(icons_copy_word(st, IconsCopy::Code), entries=amap(icons_targets, fn(target) {
+    all.push(desktop_ui::MenuEntry::sub(icons_copy_word(st, IconsCopy::Code), entries=amap(st.icons.made_withs(), fn(target) {
       desktop_ui::MenuEntry::item(target.name(), on_press=fn() {
         st.icons.target.set(target)
         copy(IconsCopy::Code)
@@ -193,7 +201,7 @@ pub fn icons_snippet(parent : view::View, st : St) -> Unit {
       None => ()
     }
   }
-  let target = st.icons.target
+  let target = fn() { st.icons.made_with() }
   // (what it is for, chosen in a menu: there are more of them than stand side by side here)
   let _ = hrow(parent, 8.0, fn(r) {
     let _ = r.padding(view::Live::Is((icons_inset, 0.0, 0.0, 0.0)))
@@ -203,17 +211,17 @@ pub fn icons_snippet(parent : view::View, st : St) -> Unit {
     })
     let _ = desktop_ui::MenuButton(
       r,
-      label=fn() { target.get().name() },
+      label=fn() { target().name() },
       menu=fn() { st.tr("Code", "代码") },
       entries=fn() {
-        amap(icons_targets, fn(t) { desktop_ui::MenuEntry::radio(t.name(), chosen=fn() { target.get() == t }, on_choose=fn() { target.set(t) }) })
+        amap(st.icons.made_withs(), fn(t) { desktop_ui::MenuEntry::radio(t.name(), chosen=fn() { target() == t }, on_choose=fn() { st.icons.target.set(t) }) })
       },
       kind=desktop_ui::ButtonKind::Secondary,
       size=desktop_ui::ButtonSize::S,
       along=view::Along::End,
     )
   })
-  let block = desktop_ui::CodeBlock(parent, code=fn() { icons_copied_in(st, IconsCopy::Code, said.get()) }, numbers=false, title=fn() { target.get().file() }, lang=fn() { target.get().lang() }, words=site_copy_words(st), copy_text=site_copy_text)
+  let block = desktop_ui::CodeBlock(parent, code=fn() { icons_copied_in(st, IconsCopy::Code, said.get()) }, numbers=false, title=fn() { target().file() }, lang=fn() { target().lang() }, words=site_copy_words(st), copy_text=site_copy_text)
   .min_height(view::Live::Is(Some(icons_snippet_h)))
   block.reacts(fn() { ink.get() }, fn(now) {
     stop()

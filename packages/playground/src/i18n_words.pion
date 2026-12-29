@@ -976,6 +976,7 @@ pub let i18n_words : Array[(String, String, String, String, String, String)] = [
   ("Athletic", "运动", "스포티", "スポーティ", "Sportlich", "Deportivo"),
   ("Technical", "科技", "테크", "テック", "Technisch", "Técnico"),
   ("Soft", "柔和", "부드러움", "ソフト", "Weich", "Suave"),
+  ("Full color", "彩色", "풀 컬러", "フルカラー", "Mehrfarbig", "A todo color"),
   ("Custom", "混搭", "사용자 설정", "カスタム", "Eigene", "Propio"),
   ("Icon style", "图标样式", "아이콘 스타일", "アイコンのスタイル", "Icon-Stil", "Estilo del icono"),
   ("Zoom", "放大", "확대", "拡大", "Zoom", "Zoom"),

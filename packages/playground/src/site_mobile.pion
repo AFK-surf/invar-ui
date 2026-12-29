@@ -234,7 +234,7 @@ fn site_mobile_nav_body(c : view::View, st : St) -> Unit {
         icon=invar_icons::tiles(),
         selected=fn() { st.page.get() == Page::Icons },
         on_select=fn() { st.go(Page::Icons) },
-        trailing_mark=fn(m) { site_mobile_count_mark(m, fn() { icons_catalog().all.length().to_string() }) },
+        trailing_mark=fn(m) { site_mobile_count_mark(m, fn() { icons_catalog().count(IconsKind::All).to_string() }) },
       )
       let _ = mobile_ui::RadioRow(
         g,

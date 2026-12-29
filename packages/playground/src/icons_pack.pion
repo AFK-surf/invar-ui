@@ -1,7 +1,8 @@
 ///| Every icon of the set in one download: a zip that opens as one folder, `Invar icon`, with a folder of each icon's own in
 ///| it: its SVG and, where it moves, one that plays its motion by itself. All as the page draws and moves them as the button
 ///| is pressed (its size, look, feel and colour), and the files what the copy buttons give of one icon
-///| (`icons_copy.pion`). Which icons the page shows then says nothing here: the whole set comes.
+///| (`icons_copy.pion`). Which icons the page shows then says nothing here: the whole style comes, the outlines or those in
+///| colour, these for the ground the page has.
 ///|
 ///| They are drawn a few a frame, and what is written is handed on in parts, so the page goes on as it was meanwhile and
 ///| the file is never whole in the app's own memory.
@@ -47,11 +48,13 @@ struct IconsPackLook {
   look : desktop_tokens::IconVariant
   feel : desktop_tokens::MotionFeel
   ink : Option[Int64]
+  ///| Those in colour, and whether for a dark ground.
+  colour : Option[Bool]
 }
 
 ///|
-fn icons_pack_look(s : IconsSt) -> IconsPackLook {
-  signals::untracked(fn() { IconsPackLook::{ size: s.points(), look: s.look.get(), feel: s.feel.get(), ink: s.ink.get() } })
+fn icons_pack_look(s : IconsSt, dark~ : Bool = false) -> IconsPackLook {
+  signals::untracked(fn() { IconsPackLook::{ size: s.points(), look: s.look.get(), feel: s.feel.get(), ink: s.ink.get(), colour: if s.coloured.get() { Some(dark) } else { None } } })
 }
 
 ///| An SVG file of `name`.
@@ -68,6 +71,9 @@ pub fn icons_svg_moving(name : String, size~ : Double, look~ : desktop_tokens::I
 ///| What stands in the zip of `name`: each file's path in it and what is in the file.
 fn icons_pack_files_of(name : String, icon : invar_icons::Icon, by : IconsPackLook) -> Array[(String, String)] {
   let at = "\{icons_pack_folder}/\{name}/\{name}"
+  if by.colour is Some(dark) {
+    return [(at + ".svg", icons_colour_svg(name, size=by.size, dark~))]
+  }
   let out = [(at + ".svg", desktop_ui::glyph_svg(icon, size=by.size, variant=by.look, ink?=by.ink))]
   if desktop_tokens::icon_motion(icon) != desktop_tokens::IconMotion::Still {
     let line = icons_line(name, feel=by.feel)
@@ -133,8 +139,8 @@ pub fn icons_pack_save(st : St) -> Unit {
       return
     }
   }
-  let by = icons_pack_look(s)
-  let all = icons_catalog().all
+  let by = icons_pack_look(s, dark=st.dark.untracked())
+  let all = afilter(icons_catalog().all, fn(e) { e.drawn(by.colour is Some(_)) })
   let part = IconsPackPart::{ keep, held: Bytes::new(icons_pack_part), n: 0 }
   let z = zip::ZipStreamWriter::new(fn(b) { if part.takes(b) { Ok(()) } else { Err("not kept") } })
   // (a zip's times are the clock's on the wall where it was made)

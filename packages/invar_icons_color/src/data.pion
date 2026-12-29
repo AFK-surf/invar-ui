@@ -147,6 +147,8 @@ let color_paints : ImmArray[Int64] = [
   180L, 0x4B2100E6L, 0x6B2F00E0L, 0x4B2100E6L, 0x6B2F00E0L, // well
   180L, 0x14161AFFL, 0x2C2F36FFL, 0x14161AFFL, 0x2C2F36FFL, // slot
   180L, 0x0000003DL, 0x0000003DL, 0x0000003DL, 0x0000003DL, // seam
+  180L, 0x474A53FFL, 0x0E0F12FFL, 0xFFFFFFFFL, 0xD3D5DAFFL, // graphite_turned
+  180L, 0x3A3D45FFL, 0x0E0F12FFL, 0x3A3D45FFL, 0x0E0F12FFL, // black
 ]
 
 ///| Every icon in colour, for a page that shows them all. An app calls each by its own function, and holds no other.
@@ -232,6 +234,8 @@ pub fn color_icons() -> Array[ColorIcon] {
     puzzle(),
     trash(),
     user(),
+    comma_logo(),
+    comma_logo_tile(),
   ]
 }
 
@@ -633,4 +637,14 @@ pub fn trash() -> ColorIcon {
 ///| `user` in colour.
 pub fn user() -> ColorIcon {
   ColorIcon::{ name: "user", rail: "#7###$#+8VA5$A58Vau#UA8V$]yA5au#]yUA$UA]yau#A5]y$8VUAau#8VA5'#K$#+8VA5$A58Vau#UA8V$]yA5au#]yUA$UA]yau#A5]y$8VUAau#8VA5+$#+8mA5#8mUA$A5]b=)#UA]b$]bUA=)#]bA5$UA8m=)#A58m$8mA5=)$#+98A5#98UA$A5]>=)#UA]>$]>UA=)#]>A5$UA98=)#A598$98A5=)$#+9cA5#9cUA$A5\\l=)#UA\\l$\\lUA=)#\\lA5$UA9c=)#A59c$9cA5=)$#+:;A5#:;UA$A5\\;=)#UA\\;$\\;UA=)#\\;A5$UA:;=)#A5:;$:;A5=)$#+:pA5#:pUA$A5[_=)#UA[_$[_UA=)#[_A5$UA:p=)#A5:p$:pA5=)$#+;OA5#;OUA$A5['=)#UA['$['UA=)#['A5$UA;O=)#A5;O$;OA5=)$#+<3A5#<3UA$A5ZC=)#UAZC$ZCUA=)#ZCA5$UA<3=)#A5<3$<3A5=)$#+<rA5#<rUA$A5Y]=)#UAY]$Y]UA=)#Y]A5$UA<r=)#A5<r$<rA5=)'#W$#+8VA5$A58Vau#UA8V$]yA5au#]yUA$UA]yau#A5]y$8VUAau#8VA5+$#+8mA5#8mUA$A5]b=)#UA]b$]bUA=)#]bA5$UA8m=)#A58m$8mA5=)$#+98A5#98UA$A5]>=)#UA]>$]>UA=)#]>A5$UA98=)#A598$98A5=)$#+9cA5#9cUA$A5\\l=)#UA\\l$\\lUA=)#\\lA5$UA9c=)#A59c$9cA5=)$#+:;A5#:;UA$A5\\;=)#UA\\;$\\;UA=)#\\;A5$UA:;=)#A5:;$:;A5=)$#+:pA5#:pUA$A5[_=)#UA[_$[_UA=)#[_A5$UA:p=)#A5:p$:pA5=)$#+;OA5#;OUA$A5['=)#UA['$['UA=)#['A5$UA;O=)#A5;O$;OA5=)$#+<3A5#<3UA$A5ZC=)#UAZC$ZCUA=)#ZCA5$UA<3=)#A5<3$<3A5=)$#+<rA5#<rUA$A5Y]=)#UAY]$Y]UA=)#Y]A5$UA<r=)#A5<r$<rA5=)$#c$#5<^\\_$=$[`PH$>/YPQU$?]WTQO$ARUoQI$CaTOQC$F+SNQ>$H\\RpQ;$MsRpS$$PKSNQ;$RnTOQ>$U$UoQC$VrWTQI$XGYPQO$YR[`QU$Yq\\_PH$UA]yUa#A5]y$<^\\_Ua$#c$#5<h\\e$=/[dPK$>9YWQU$?fW\\QO$AYUyQI$CfTYQC$F.SYQ>$H^R{Q;$MqR{S$$PHSYQ;$RiTYQ>$TvUyQC$ViW\\QI$X=YWQO$YG[dQU$Yg\\ePK$UA]yUQ#A5]y$<h\\eUQ$#c$#5<q\\j$=8[hPM$>AY\\QU$?mWcQO$A_V(QI$CkTbQC$F2SbQ>$H_S,Q;$MpS,S$$PDSbQ;$RdTbQ>$TpV(QC$VbWcQI$X5Y\\QO$Y>[hQU$Y^\\jPM$UA]yUD#A5]y$<q\\jUD$#c$#5<x\\o$=\x40[kPN$>HYaQU$?sWhQO$AdV.QI$CoTiQC$F4SjQ>$HaS4Q;$MnS4S$$PBSjQ;$R`TiQ>$TkV.QC$V\\WhQI$X.YaQO$Y6[kQU$YW\\oPN$UA]yU9#A5]y$<x\\oU9$#c$#5=%\\r$=F[nPP$>NYdQU$?xWmQO$AhV4QI$CrToQC$F6SqQ>$HbS;Q;$MmS;S$$P\x40SqQ;$R]ToQ>$TgV4QC$VWWmQI$X(YdQO$Y0[nQU$YQ\\rPP$UA]yU0#A5]y$=%\\rU0##c$#5=(\\t$=I[oPP$>QYfQU$?zWoQO$AjV6QI$CsTrQC$F7StQ>$HbS>Q;$MmS>S$$P?StQ;$R\\TrQ>$TeV6QC$VUWoQI$X%YfQO$Y-[oQU$YN\\tPP$UA]yU,#A5]y$=(\\tU,##u$#5YR\\q$UA]yU2#A5]y$=$\\qU2$=N[LPo$>UYDQU$\x40%WNQO$AmUoQI$CuTRQC$F9STQ>$HcRxQ;$MlRxS$$P=STQ;$RZTRQ>$TbUoQC$VQWNQI$WzYDQO$Y([LQU$YR\\qPo$$\x40$#CYR\\q$YK\\uOZ$Y)[mNJ$W{YeMI$VRWoMO$TcV6MU$RZTrM[$P>StM`$MlS?Mc$HcS?Kz$F8StMc$CuTrM`$AlV6M[$\x40$WoMU$>TYeMO$=M[mMI$=+\\uNJ$=$\\qOZ$=N[LPo$>UYDQU$\x40%WNQO$AmUoQI$CuTRQC$F9STQ>$HcRxQ;$MlRxS$$P=STQ;$RZTRQ>$TbUoQC$VQWNQI$WzYDQO$Y([LQU$YR\\qPo&#?$#+8VA5$A58Vau#UA8V$]yA5au#]yUA$UA]yau#A5]y$8VUAau#8VA5)$#+8cA5#8cUA$A5]l=)#UA]l$]lUA=)#]lA5$UA8c=)#A58c$8cA5=)$#+8pA5#8pUA$A5]_=)#UA]_$]_UA=)#]_A5$UA8p=)#A58p$8pA5=)$#+9&A5#9&UA$A5]P=)#UA]P$]PUA=)#]PA5$UA9&=)#A59&$9&A5=)$#+98A5#98UA$A5]>=)#UA]>$]>UA=)#]>A5$UA98=)#A598$98A5=)$#+9LA5#9LUA$A5]*=)#UA]*$]*UA=)#]*A5$UA9L=)#A59L$9LA5=)$#+9iA5#9iUA$A5\\f=)#UA\\f$\\fUA=)#\\fA5$UA9i=)#A59i$9iA5=)$$V$#)8uA/$A58ual#UA8u$]ZA/al$UA9<=f#A59<$8uA/=f$#c$#&K;?($RXKfi3$CwKfi3$K;?(i3$#c$#&K;?8$RKK^i3$D+K^i3$K;?8i3$#c$#&K;?F$R?KWi3$D7KWi3$K;?Fi3$#c$#&K;?R$R5KRi3$DAKRi3$K;?Ri3$#c$#&K;?[$R-KMi3$DIKMi3$K;?[i3##c$#&K;?a$R'KJi3$DOKJi3$K;?ai3##u$#&K;?4$R#Jni3$DSJni3$K;?4i3" }
+}
+
+///| `comma-logo` in colour.
+pub fn comma_logo() -> ColorIcon {
+  ColorIcon::{ name: "comma-logo", rail: "#(#$[%#-K;7/$Zz>^YZ$^uO[YZ$^PO{^E$]{Ob\\d$LnLr9,$O-^.9-$OE^\\\\c$O$_(^G$77M0c0$K;7/c1#2[RWh$[SWiO8$[SWiOf$[KWxOo$[BX.Oi$ZcY)Q<$YwYsQ9$V/\\eS9$QY^2S4$QF^(^i$QL]l^i$R_\\lN6$Sm[cO4$OZOli[$[xROi[$[RWhWy&$>$#-K;7/$Zz>^YZ$^uO[YZ$^PO{^E$]{Ob\\d$LnLr9,$O-^.9-$OE^\\\\c$O$_(^G$77M0c0$K;7/c1)$#0K;7<$7DM.;m$Nz^t;n$Nz^tOO$O8^[\x40W$O&^9B;$O&^9OP$LeLheq$^-O\\er$^OOoB:$^iOX\x40Y$^iOXOO$Zp>fED$K;7<ED$#0K;7I$7QM-;m$Nx^h;n$Nx^hOO$O+^Z\x40W$Ny^DB;$Ny^DOP$L\\L_eq$^9OVer$^NObB:$^\\OU\x40Y$^\\OUOO$Zf>nED$K;7IED$#0K;7X$7`M,;m$Nu^Y;n$Nu^YOO$Nu^X\x40W$Nr^RB;$Nr^ROP$LQLTeq$^FOOer$^MORB;$^MOR\x40Y$^MOROO$ZZ>xED$K;7XED$#)K;7j$7rM*;m$NH^N<2$LELGeC$^EO%eD$ZL?*E]$K;7jED$#)K;8%$8-M(;m$Mh^B<W$L7L9d[$^:NEd]$Z<?7F%$K;8%ED$#)K;8B$8IM&;m$Lv^.=/$L#L$cb$^(MRcc$Z&?IFQ$K;8BED&$>$#2[RWh$[SWiO8$[SWiOf$[KWxOo$[BX.Oi$ZcY)Q<$YwYsQ9$V/\\eS9$QY^2S4$QF^(^i$QL]l^i$R_\\lN6$Sm[cO4$OZOli[$[xROi[$[RWhWy$$#8[IWq$[GWb]h$[lRRG%$OdOu5C$Sp[V5C$Sv[ljg$Rg\\vOj$QT]vPh$QR^#\x405$QW^&\x405$V*\\ZKj$YnYjKe$YoYjP5$ZYXzMe$[7X(Mb$[7X'P$$[\x40WrO5$[BWmOE$['X)7t$[DX:7t$[JWr7t$[IWqOf$$V%#)K;7N$Zb>rYZ$_(JnVn$Zc?9HC$K;7nED$7NJn=W$K;7Na]#*I6U4$Nw^ICx$Nw^ION$O&^Y\\c$Nw^c^G$Nw^cOO$Nn^dOT$I6U4[?$$V%#)QO^1$QL]lhe$R_\\lN6$SP\\&O<$Sk\\,O$$R^]4Oj$QO^1Pd#)MlTU$OZOlWT$[xROi[$\\;TURe$[yRpLm$OZP45C$MlTUH%" }
+}
+
+///| `comma-logo-tile` in colour.
+pub fn comma_logo_tile() -> ColorIcon {
+  ColorIcon::{ name: "comma-logo-tile", rail: "#(##u$#+7oA5$A57oau#UA7o$^`A5au#^`UA$UA^`au#A5^`$7oUAau#7oA5&$9$#+7oA5$A57oau#UA7o$^`A5au#^`UA$UA^`au#A5^`$7oUAau#7oA5)$#+8#A5#8#UA$A5^S=)#UA^S$^SUA=)#^SA5$UA8#=)#A58#$8#A5=)$#+80A5#80UA$A5^F=)#UA^F$^FUA=)#^FA5$UA80=)#A580$80A5=)$#+8?A5#8?UA$A5^7=)#UA^7$^7UA=)#^7A5$UA8?=)#A58?$8?A5=)$#+8QA5#8QUA$A5^%=)#UA^%$^%UA=)#^%A5$UA8Q=)#A58Q$8QA5=)$#+8eA5#8eUA$A5]j=)#UA]j$]jUA=)#]jA5$UA8e=)#A58e$8eA5=)$#+9)A5#9)UA$A5]M=)#UA]M$]MUA=)#]MA5$UA9)=)#A59)$9)A5=)$$V$#)85A-$A585aj#UA85$^AA-aj$UA8U=d#A58U$85A-=d$#w%#-K;=m$V&C#YZ$XfN[YZ$XLNr^E$X,N`\\d$LBLf9,$MsXV9-$N+Xv\\c$MmY6^G$=RLvc0$K;=mc1#2VHT7$VIT7O8$VIT7Of$VCTBOo$V=TLOi$UpU,Q<$UAU_Q9$RcW[S9$OZXYS4$OMXR^i$OQXC^i$PBW`N6$Q0VuO4$N:Ngi[$VbPXi[$VHT7Wy#$\\%#-K;=L$V&B[YZ$XfN:YZ$XLNP^E$X,N?\\d$LBLD9,$MsX59-$N+XT\\c$MmXn^G$=RLTc0$K;=Lc1#2VHSn$VISoO8$VISoOf$VCSyOo$V=T*Oi$UpTdQ<$UAU>Q9$RcW9S9$OZX8S4$OMX0^i$OQW{^i$PBW>N6$Q0VTO4$N:NFi[$VbP7i[$VHSnWy" }
 }

@@ -33,6 +33,7 @@
 
 import "desktop_icon_pack"
 import "invar_icons"
+import "invar_icons_color"
 import "desktop_tokens"
 import "headless_core"
 
@@ -43,6 +44,14 @@ pub struct IconsEntry {
   title : String
   words : String
   pub motion : desktop_tokens::IconMotion
+  ///| Whether it has an outline, and its drawing in colour where it has one: a few have only that.
+  pub outlined : Bool
+  pub colour : Option[invar_icons_color::ColorIcon]
+}
+
+///| Whether it is there in the style shown: in colour (`coloured`), or as an outline.
+pub fn IconsEntry::drawn(self : IconsEntry, coloured : Bool) -> Bool {
+  if coloured { self.colour is Some(_) } else { self.outlined }
 }
 
 ///| A part of the set.
@@ -106,13 +115,42 @@ fn icons_sorted() -> IconsCatalog {
   let words = invar_icons::invar_words()
   let all : Array[IconsEntry] = []
   let at : Map[String, Int] = Map::new()
+  let colours : Map[String, invar_icons_color::ColorIcon] = Map::new()
+  for icon in invar_icons_color::color_icons() {
+    colours.set(icon.name, icon)
+  }
   for i, name in invar_icons::invar_names() {
     if !name.ends_with("-filled") {
       at.set(name, all.length())
-      all.push(IconsEntry::{ name, group: group_of[i], title: icons_spaced(name), words: icons_spaced(words[i]) + " ", motion: desktop_tokens::icon_motion(icons_named(name)) })
+      all.push(IconsEntry::{ name, group: group_of[i], title: icons_spaced(name), words: icons_spaced(words[i]) + " ", motion: desktop_tokens::icon_motion(icons_named(name)), outlined: true, colour: colours.get(name) })
+    }
+  }
+  // (one in colour alone stands with the outline its name goes on from, another state of the same thing; a company's mark
+  // with the marks)
+  for icon in invar_icons_color::color_icons() {
+    if at.get(icon.name) is None {
+      let mark = icon.name.contains("-logo")
+      guard (if mark { at.get("apple-logo") } else { icons_stem(at, icon.name) }) is Some(i) else { continue }
+      at.set(icon.name, all.length())
+      all.push(IconsEntry::{ name: icon.name, group: all[i].group, title: icons_spaced(icon.name), words: if mark { " brand company logo " } else { all[i].words }, motion: desktop_tokens::IconMotion::Still, outlined: false, colour: Some(icon) })
     }
   }
   IconsCatalog::{ all, groups: invar_icons::invar_groups(), covers: invar_icons::invar_covers(), at }
+}
+
+///| The place of the longest name that `name` goes on from, word by word.
+fn icons_stem(at : Map[String, Int], name : String) -> Option[Int] {
+  let parts = name.split("-")
+  for n in 1..<parts.length() {
+    let mut stem = parts[0].to_string()
+    for k in 1..<(parts.length() - n) {
+      stem = stem + "-" + parts[k].to_string()
+    }
+    if at.get(stem) is Some(i) {
+      return Some(i)
+    }
+  }
+  None
 }
 
 ///| `s` in small letters, a space before every word of it, its hyphens too.
@@ -141,23 +179,46 @@ pub fn IconsCatalog::holds(self : IconsCatalog, kind : IconsKind, e : IconsEntry
 }
 
 ///|
-pub fn IconsCatalog::count(self : IconsCatalog, kind : IconsKind) -> Int {
+pub fn IconsCatalog::count(self : IconsCatalog, kind : IconsKind, coloured~ : Bool = false) -> Int {
   let mut n = 0
   for e in self.all {
-    if self.holds(kind, e) {
+    if self.holds(kind, e) && e.drawn(coloured) {
       n = n + 1
     }
   }
   n
 }
 
-///| The categories, in the order in which a list offers them after the whole set.
-pub fn IconsCatalog::kinds(self : IconsCatalog) -> Array[IconsKind] {
+///| The categories, in the order in which a list offers them after the whole set: those that hold an icon of the style.
+pub fn IconsCatalog::kinds(self : IconsCatalog, coloured~ : Bool = false) -> Array[IconsKind] {
   let groups : Array[IconsKind] = []
   for i in 0..<self.groups.length() {
-    groups.push(IconsKind::Group(i))
+    if self.count(IconsKind::Group(i), coloured~) > 0 {
+      groups.push(IconsKind::Group(i))
+    }
   }
   groups
+}
+
+///| The icon `name` in colour, if it has such a drawing.
+pub fn IconsCatalog::colour(self : IconsCatalog, name : String) -> Option[invar_icons_color::ColorIcon] {
+  match self.place(name) {
+    Some(i) => self.all[i].colour
+    None => None
+  }
+}
+
+///| The one to show for `name` in a style: itself where it is there, else the outline it goes on from, else the first of
+///| `kind`.
+pub fn IconsCatalog::stands_for(self : IconsCatalog, name : String, kind : IconsKind, coloured : Bool) -> String {
+  if self.place(name) is Some(i) && self.all[i].drawn(coloured) {
+    return name
+  }
+  if !coloured && !name.contains("-logo") && icons_stem(self.at, name) is Some(i) {
+    return self.all[i].name
+  }
+  let first = self.found(kind, "", coloured~)
+  if first.length() > 0 { self.all[first[0]].name } else { name }
 }
 
 ///| The icon that stands for `kind`.
@@ -192,8 +253,8 @@ fn icons_rank(e : IconsEntry, word : String) -> Int {
 let icons_miss : Int = 6
 
 ///| What of `kind`, moving as `moves` says, answers `query`, as places in the set: every word of it met, the best met first,
-///| else in the set's order.
-pub fn IconsCatalog::found(self : IconsCatalog, kind : IconsKind, query : String, moves~ : IconsMoves = IconsMoves::Any) -> Array[Int] {
+///| else in the set's order. `coloured`: of those in colour, not of the outlines.
+pub fn IconsCatalog::found(self : IconsCatalog, kind : IconsKind, query : String, moves~ : IconsMoves = IconsMoves::Any, coloured~ : Bool = false) -> Array[Int] {
   let whole = icons_spaced(query)
   let words = afilter(split_on(whole, ' '), fn(w) { w != "" })
   let ranks : Array[Array[Int]] = []
@@ -201,7 +262,7 @@ pub fn IconsCatalog::found(self : IconsCatalog, kind : IconsKind, query : String
     ranks.push([])
   }
   for i, e in self.all {
-    if !self.holds(kind, e) || !moves.holds(e.motion) {
+    if !self.holds(kind, e) || !e.drawn(coloured) || !moves.holds(e.motion) {
       continue
     }
     // (a name of several words written out is met as one)

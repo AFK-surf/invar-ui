@@ -169,9 +169,9 @@ test "icons: a tile chosen is told to the address and shown beside; the arrows g
   debug_assert(at() == start + 20 * cols && ty > 100.0 && ty + th <= 900.0, "\{st.icons.name.get()} at \{ty}")
   t.key(ui::key_code_end)
   pg_test_wait(t, n=60)
-  debug_assert(at() == icons_catalog().all.length() - 1 && icons_test_there(t, st.icons.name.get()), "End led to \{st.icons.name.get()}")
+  debug_assert(at() == icons_test_outlines().length() - 1 && icons_test_there(t, st.icons.name.get()), "End led to \{st.icons.name.get()}")
   t.key(ui::key_code_right)
-  debug_assert(at() == icons_catalog().all.length() - 1, "past the last")
+  debug_assert(at() == icons_test_outlines().length() - 1, "past the last")
   t.key(ui::key_code_home)
   pg_test_wait(t, n=60)
   debug_assert(at() == 0 && icons_test_there(t, st.icons.name.get()), "Home led to \{st.icons.name.get()}")
@@ -216,7 +216,7 @@ test "icons: a part is chosen in the sidebar, or from the page's name where ther
 }
 
 test "icons: a link to an icon far down opens on it, on both sides of a phone" {
-  let last = icons_catalog().all[icons_catalog().all.length() - 1].name
+  let last = icons_test_outlines()[icons_test_outlines().length() - 1].name
   for size in [(1440.0, 900.0), (900.0, 860.0), (390.0, 844.0)] {
     let (t, _st) = icons_test_open(size.0, size.1, route="#/icons/" + last)
     let (_x, y, _w, h) = icons_test_tile(t, last).rect
@@ -307,7 +307,7 @@ test "icons: scrolled by the wheel and the keys, a frame lays out no more than t
     t.click(view::Role::Button, label=icons_test_mid(t, st))
     t.key(ui::key_code_end)
     pg_test_wait(t, n=90)
-    let all = icons_catalog().all
+    let all = icons_test_outlines()
     debug_assert(st.icons.name.get() == all[all.length() - 1].name, "\{tag}: End led to \{st.icons.name.get()}")
     t.key(ui::key_code_home)
     pg_test_wait(t, n=90)
@@ -327,7 +327,7 @@ test "icons: scrolled by the wheel and the keys, a frame lays out no more than t
 
 ///| An icon with an act, not the chosen one, whose tile is in the middle of what is shown.
 fn icons_test_mid(t : ui::Tester, st : St) -> String {
-  for e in icons_catalog().all {
+  for e in icons_test_outlines() {
     guard e.motion == desktop_tokens::IconMotion::Script && e.name != st.icons.name.get() else { continue }
     let at = t.all(view::Role::Button, label=e.name)
     // (a row or so from either edge of the window, whatever the icons the first rows hold)
@@ -541,10 +541,10 @@ test "icons: the choices stand in one line under the title from side to side, ho
     let of = fn(c : IconsChoice) { t.all(view::Role::Button, label=icons_test_menu(t, st, c))[0].rect }
     let moves = of(icons_by_moves(st.icons))
     let manner = of(icons_by_manner(st.icons))
-    debug_assert(manner.1 == moves.1 && manner.0 > moves.0, "\{at}: the style is on another line")
+    debug_assert(manner.1 == moves.1 && moves.0 > manner.0, "\{at}: the style is not the first of the line")
     let parts = amap(icons_by_parts(st.icons), of)
     for i, r in parts {
-      debug_assert(r.1 == moves.1 && r.0 > manner.0, "\{at}: part \{i} on another line")
+      debug_assert(r.1 == moves.1 && r.0 > moves.0, "\{at}: part \{i} on another line")
     }
     let last = parts[parts.length() - 1]
     let search = t.all(view::Role::Group, label=st.tr("Search icons", "搜索图标"))[0].rect
@@ -554,10 +554,10 @@ test "icons: the choices stand in one line under the title from side to side, ho
     debug_assert((last.0 + last.2 - ends).abs() <= 0.5, "\{at}: the lines end at \{last.0 + last.2} and \{ends}")
     debug_assert(pack.0 + pack.2 < search.0 == (w > 1280.0), "\{at}: what downloads them stands at \{pack.0}")
     let zoom = of(icons_by_zoom(st.icons))
-    // (how they are looked at follows the style where the line holds it all, else it is up beside the search)
+    // (how they are looked at follows them where the line holds it all, else it is up beside the search)
     let lined = w > 1440.0
     debug_assert(
-      if lined { zoom.1 == moves.1 && zoom.0 > manner.0 && zoom.0 + zoom.2 < parts[0].0 } else { zoom.1 < moves.1 && zoom.0 + zoom.2 < search.0 },
+      if lined { zoom.1 == moves.1 && zoom.0 > moves.0 && zoom.0 + zoom.2 < parts[0].0 } else { zoom.1 < moves.1 && zoom.0 + zoom.2 < search.0 },
       "\{at}: how they are looked at stands at \{zoom.0}, \{zoom.1}",
     )
     // (another choice moves none of them)
@@ -751,7 +751,7 @@ test "icons: what the chosen one is found by is all to be read, and the rows und
   for _i in 0..<10 {
     let mut most = ""
     let mut long = 0
-    for e in icons_catalog().all {
+    for e in icons_test_outlines() {
       if e.words.length() > long && !names.contains(e.name) {
         most = e.name
         long = e.words.length()
@@ -825,7 +825,7 @@ test "icons: seen larger or smaller, the row that stood first is still in sight,
 
 ///| The icon of the first tile that is whole under the choices.
 fn icons_test_top(t : ui::Tester) -> String {
-  for e in icons_catalog().all {
+  for e in icons_test_outlines() {
     let at = t.all(view::Role::Button, label=e.name)
     if at.length() == 1 && at[0].rect.1 > 180.0 {
       return e.name

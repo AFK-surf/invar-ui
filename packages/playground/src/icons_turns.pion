@@ -32,7 +32,7 @@ pub fn IconsTurns::new(by : view::View, st : St, sight : () -> (Double, Int, Int
   // (told to every tile in sight, each of which asks only whether it is its own: a broadcast by design)
   t.at.set_broadcast(true)
   t.pulse.set_broadcast(true)
-  by.reacts(fn() { st.icons.turns.get() && !ui::reduced_motion() && ui::this_window_visible() }, fn(on) {
+  by.reacts(fn() { st.icons.turns.get() && !st.icons.coloured.get() && !ui::reduced_motion() && ui::this_window_visible() }, fn(on) {
     t.stop()
     if on {
       t.beat()

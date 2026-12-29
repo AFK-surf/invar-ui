@@ -45,7 +45,7 @@ fn icons_menu(parent : view::View, st : St, c : IconsChoice, marked~ : Bool = fa
       for i in 0..<c.options.length() {
         let lead = match c.seen {
           Some(seen) =>
-          Some(fn(at : view::View) { icons_look_mark(at, fn() { seen(i).1 }, desktop_tokens::g_16, fn() { st.p().ink }, name=fn() { seen(i).0 }) })
+          Some(fn(at : view::View) { if i == c.colour { let _ = icons_colour_glyph(at, st, fn() { icons_colour_sample }, fn() { desktop_tokens::g_16 }) } else { icons_look_mark(at, fn() { seen(i).1 }, desktop_tokens::g_16, fn() { st.p().ink }, name=fn() { seen(i).0 }) } })
           None => None
         }
         rows.push(desktop_ui::MenuEntry::radio(c.worded(st, i), chosen=fn() { c.chosen() == i }, on_choose=fn() { (c.choose)(i) }, lead?=lead))
@@ -61,6 +61,9 @@ fn icons_menu(parent : view::View, st : St, c : IconsChoice, marked~ : Bool = fa
   )
   let _ = b.shrink(view::Live::Is(0.0)).min_width(view::Live::By(fn() { Some(icons_menu_w(b, st, c, marked~)) }))
 }
+
+///| The icon that shows what those in colour are like where one stands for them all.
+let icons_colour_sample : String = "folder"
 
 ///| What a look of the icons is told by where it is one of several: the icon `name`, `size` points large, drawn as `look`
 ///| says (both followed), whatever `parent`'s suite says, in `ink`.
@@ -96,6 +99,12 @@ fn icons_menu_w(v : view::View, st : St, c : IconsChoice, marked~ : Bool = false
 pub fn icons_filters_w(v : view::View, st : St, view~ : Bool = true, brief~ : Bool = true) -> Double {
   let s = st.icons
   let mut w = 0.0
+  if s.coloured.get() {
+    for c in [icons_by_manner(s), icons_by_size(s, coloured=true), icons_by_zoom(s)] {
+      w = w + icons_menu_w(v, st, c) + icons_filter_gap
+    }
+    return w
+  }
   for c in [icons_by_moves(s), icons_by_manner(s)] {
     w = w + icons_menu_w(v, st, c) + icons_filter_gap
   }
@@ -130,33 +139,47 @@ pub fn icons_filters(parent : view::View, st : St, view~ : () -> Bool, room~ : (
   let brief = parent.memo(fn() { icons_filters_w(parent, st, view=view(), brief=false) > room() })
   let _ = hrow(parent, icons_filter_gap, fn(line) {
     let _ = line.wraps(view::Live::Is(Some(8.0)))
-    icons_menu(line, st, icons_by_moves(st.icons))
+    // (first in the line, so it stays under the hand that turned it, however little else there is to choose)
     icons_menu(line, st, icons_by_manner(st.icons))
+    line.show(fn() { !st.icons.coloured.get() }, fn(at) { icons_menu(at, st, icons_by_moves(st.icons)) }, at_once=true, contents=true)
     line.pick(view, fn(at, here) {
       if here {
         icons_filters_view(at, st)
       }
     }, at_once=true, contents=true)
     spring(line)
-    let _ = hrow(line, icons_filter_gap, fn(half) {
-      let _ = half.wraps(view::Live::Is(Some(8.0)))
-      half.pick(brief, fn(at, is_brief) {
-        for c in icons_by_parts(st.icons) {
-          icons_menu(at, st, icons_part_said(c, is_brief), marked=true)
-        }
-      }, at_once=true, contents=true)
-    })
+    line.show(fn() { !st.icons.coloured.get() }, fn(at) {
+      let _ = hrow(at, icons_filter_gap, fn(half) {
+        let _ = half.wraps(view::Live::Is(Some(8.0)))
+        half.pick(brief, fn(at, is_brief) {
+          for c in icons_by_parts(st.icons) {
+            icons_menu(at, st, icons_part_said(c, is_brief), marked=true)
+          }
+        }, at_once=true, contents=true)
+      })
+    }, at_once=true, contents=true)
   })
 }
 
-///| How the icons are looked at: their size, their colour, how closely, and whether they act by themselves.
+///| How the icons are looked at: their size, their colour, how closely, and whether they act by themselves. Those in colour
+///| have an ink of their own and stand still.
 pub fn icons_filters_view(parent : view::View, st : St) -> Unit {
+  parent.pick(fn() { st.icons.coloured.get() }, fn(at, coloured) { icons_filters_view_of(at, st, coloured) }, at_once=true, contents=true)
+}
+
+///|
+fn icons_filters_view_of(parent : view::View, st : St, coloured : Bool) -> Unit {
   let s = st.icons
   let _ = hrow(parent, icons_filter_gap, fn(row) {
     let _ = row.shrink(view::Live::Is(0.0))
-    icons_menu(row, st, icons_by_size(s))
-    icons_colour(row, st)
+    icons_menu(row, st, icons_by_size(s, coloured~))
+    if !coloured {
+      icons_colour(row, st)
+    }
     icons_menu(row, st, icons_by_zoom(s))
+    if coloured {
+      return
+    }
     let _ = hrow(row, icons_filter_gap, fn(on) {
       let _ = on.shrink(view::Live::Is(0.0)).padding(view::Live::Is((icons_turns_pad, 0.0, 0.0, 0.0)))
       let _ = desktop_ui::Label(on, text=fn() { st.tr("Autoplay", "自动播放") }, style=desktop_tokens::TextStyle::Footnote, ink=desktop_ui::Ink::Secondary, lines=desktop_ui::Lines::One)
@@ -205,14 +228,16 @@ pub fn icons_filters_trigger(parent : view::View, st : St) -> Unit {
   site_mobile_env(parent, st)
   let _ = parent.row(view::Live::Is(true)).gap(view::Live::Is(mobile_tokens::sp_8)).lines_up(view::Live::Is(Some(view::Along::Middle))).shrink(view::Live::Is(0.0))
   let color_label = fn() { st.tr("Icon color", "图标颜色") }
-  let _ = mobile_ui::ColorWell(
-    parent,
-    color=fn() { st.icons_ink() },
-    on_change=fn(c) { st.icons.ink.set(Some(c)) },
-    host=st.mobile_color_picker,
-    label=color_label,
-    title=color_label,
-  )
+  parent.show(fn() { !st.icons.coloured.get() }, fn(at) {
+    let _ = mobile_ui::ColorWell(
+      at,
+      color=fn() { st.icons_ink() },
+      on_change=fn(c) { st.icons.ink.set(Some(c)) },
+      host=st.mobile_color_picker,
+      label=color_label,
+      title=color_label,
+    )
+  }, at_once=true, contents=true)
   let _ = mobile_ui::IconButton(
     parent,
     icon=invar_icons::sliders(),
@@ -248,28 +273,35 @@ pub fn icons_sheet_layer(root : view::View, st : St) -> Unit {
         let _ = mobile_ui::PageInset(c, side=mobile_ui::InsetSide::SheetSide, children=fn(inner) {
           let _ = inner.gap(view::Live::Is(mobile_tokens::sp_16))
           icons_sheet_choice(inner, st, icons_by_manner(s))
-          for part in icons_by_parts(s) {
-            icons_sheet_choice(inner, st, part)
-          }
-          let _ = mobile_ui::Separator(inner)
-          icons_sheet_choice(inner, st, icons_by_size(s))
-          icons_sheet_choice(inner, st, icons_by_zoom(s))
-          let _ = mobile_ui::WellGroup(inner, label=fn() { st.tr("Autoplay", "自动播放") }, children=fn(w) {
-            let _ = mobile_ui::ToggleRow(
-              w,
-              title=fn() { st.tr("Autoplay", "自动播放") },
-              on=fn() { s.turns.get() },
-              on_change=fn(to) { s.turns.set(to) },
-              disabled=fn() { ui::reduced_motion() },
-            )
-            let _ = mobile_ui::WellRow(
-              w,
-              title=fn() { st.tr("Use text color", "跟随文字颜色") },
-              icon=invar_icons::rotate_ccw(),
-              on_press=fn() { s.ink.set(None) },
-              disabled=fn() { s.ink.get() is None },
-            )
-          })
+          inner.pick(fn() { s.coloured.get() }, fn(at, coloured) {
+            if !coloured {
+              for part in icons_by_parts(s) {
+                icons_sheet_choice(at, st, part)
+              }
+            }
+            let _ = mobile_ui::Separator(at)
+            icons_sheet_choice(at, st, icons_by_size(s, coloured~))
+            icons_sheet_choice(at, st, icons_by_zoom(s))
+            if coloured {
+              return
+            }
+            let _ = mobile_ui::WellGroup(at, label=fn() { st.tr("Autoplay", "自动播放") }, children=fn(w) {
+              let _ = mobile_ui::ToggleRow(
+                w,
+                title=fn() { st.tr("Autoplay", "自动播放") },
+                on=fn() { s.turns.get() },
+                on_change=fn(to) { s.turns.set(to) },
+                disabled=fn() { ui::reduced_motion() },
+              )
+              let _ = mobile_ui::WellRow(
+                w,
+                title=fn() { st.tr("Use text color", "跟随文字颜色") },
+                icon=invar_icons::rotate_ccw(),
+                on_press=fn() { s.ink.set(None) },
+                disabled=fn() { s.ink.get() is None },
+              )
+            })
+          }, at_once=true, contents=true)
           let _ = mobile_ui::WellGroup(inner, label=fn() { st.tr("Download pack", "下载图标包") }, children=fn(w) { icons_pack_row(w, st) })
         })
       },
@@ -346,7 +378,7 @@ fn icons_sheet_preview(parent : view::View, st : St) -> Unit {
       for i in 0..<icons_preview_beside.length() - 1 {
         place(fn(at) {
           icons_dressed(at, st)
-          let _ = icons_glyph(at, fn() { icons_beside(st.icons.name.get(), i) }, fn() { st.icons.points() }, fn() { st.icons_ink() }, by=fn() { icons_preview / st.icons.points() })
+          let _ = icons_shown(at, st, fn() { icons_beside(st.icons.name.get(), i) }, fn() { st.icons.points() }, by=fn() { icons_preview / st.icons.points() })
         })
       }
     })

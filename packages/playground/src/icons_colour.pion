@@ -1,0 +1,53 @@
+///| The icons in colour as the page shows them (`IconsSt::coloured`): one drawn, its file, and the code that draws it in what
+///| an app is made with. Their paints are their own, so nothing here takes an ink or a look; they stand still.
+
+import "invar_icons_color"
+import "view"
+
+///| The icon in colour whose name follows `name`, `size` points large and seen `by` times as large: another name, or the
+///| other ground, draws it again, and that is all.
+pub fn icons_colour_glyph(parent : view::View, st : St, name : () -> String, size : () -> Double, by~ : () -> Double = fn() { 1.0 }) -> view::View {
+  parent.box(fn(g : view::View) {
+    let side = view::Live::By(fn() { Some(size() * by()) })
+    let _ = g.width(side).height(side).shrink(view::Live::Is(0.0)).points(view::Live::Is(false))
+    let _ = g.shapes(view::Live::By(fn() {
+      match icons_catalog().colour(name()) {
+        Some(icon) => invar_icons_color::color_shapes(icon, size(), dark=st.dark.get(), enlarged=by())
+        None => []
+      }
+    }))
+  })
+}
+
+///| Its SVG file, for a light or a dark ground.
+pub fn icons_colour_svg(name : String, size~ : Double, dark~ : Bool) -> String {
+  match icons_catalog().colour(name) {
+    Some(icon) => invar_icons_color::color_svg(icon, size~, dark~)
+    None => ""
+  }
+}
+
+///| What the code can be for: the package draws them in Pion, and everywhere else they are the file.
+pub let icons_colour_targets : Array[IconsTarget] = [IconsTarget::Pion, IconsTarget::React, IconsTarget::Html, IconsTarget::Swift]
+
+///| What the code is for in the style shown (followed): what was chosen, where the style has it.
+pub fn IconsSt::made_with(self : IconsSt) -> IconsTarget {
+  let target = self.target.get()
+  if self.coloured.get() && !icons_colour_targets.contains(target) { IconsTarget::Pion } else { target }
+}
+
+///| What the code can be for in the style shown (followed).
+pub fn IconsSt::made_withs(self : IconsSt) -> Array[IconsTarget] {
+  if self.coloured.get() { icons_colour_targets } else { icons_targets }
+}
+
+///| The code that draws `name` in an app made with `target`, whole.
+pub fn icons_colour_code(target : IconsTarget, name : String, size~ : Int) -> String {
+  let file = "\{name}.svg"
+  match target {
+    React => "// \{file}: Copy SVG\nimport icon from \"./\{file}\";\n\nexport const Icon = () => <img src={icon} width={\{size}} height={\{size}} alt=\"\" />;"
+    Html => "<!-- \{file}: Copy SVG -->\n<img src=\"\{file}\" width=\"\{size}\" height=\"\{size}\" alt=\"\">"
+    Swift => "// Assets.xcassets: add \{file} (Copy SVG)\nimport SwiftUI\n\nlet icon = Image(\"\{name}\")\n  .renderingMode(.original)\n  .resizable()\n  .frame(width: \{size}, height: \{size})"
+    _ => "let _ = parent.box(fn(at : view::View) {\n  let _ = at.fixed(\{size}.0, \{size}.0).shapes(view::Live::By(fn() {\n    let dark = desktop_tokens::theme(at).dark\n    invar_icons_color::color_shapes(invar_icons_color::\{name.split("-").join("_")}(), \{size}.0, dark~)\n  }))\n})"
+  }
+}

@@ -51,7 +51,7 @@ test "icons pack: one folder of a folder an icon, as they are drawn as it is pre
   debug_assert(!st.icons.packing.untracked() && st.toast.untracked() == "Icons downloaded", "still on its way: \{st.toast.untracked()}")
   let z = icons_pack_test_kept(t)
   let mut files = 0
-  for one in icons_catalog().all {
+  for one in icons_test_outlines() {
     let at = "Invar icon/\{one.name}/\{one.name}"
     debug_assert(z.find_index(at + ".svg") is Some(_), "no \{at}.svg")
     let moves = one.motion != desktop_tokens::IconMotion::Still

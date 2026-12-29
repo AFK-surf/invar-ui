@@ -10,21 +10,21 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from color_icons import devices, foldable, hours, make, money, nature, papers, signs, talk, tools, travel
+from color_icons import devices, foldable, hours, logos, make, money, nature, papers, signs, talk, tools, travel
 from color_icons.kit import record
 from color_icons.paints import PAINTS
 import gen_invar_icons as mono
 
-GROUPS = talk, papers, hours, make, money, devices, foldable, tools, travel, nature, signs
+GROUPS = talk, papers, hours, make, money, devices, foldable, tools, travel, nature, signs, logos
 OUT = HERE.parent/"packages/invar_icons_color/src/data.pion"
 
 
 def drawings():
-    """The layers of every icon, by its name: that of its outline. The ways a folding phone is held have none each."""
+    """The layers of every icon, by its name: that of its outline. The ways a folding phone is held and a mark in colour have none each."""
     outlines, art = set(mono.names()), {}
 
     def add(name, *layers):
-        if (name not in outlines and not name.startswith("foldable-phone-")) or name in art:
+        if (name not in outlines and not (name.startswith("foldable-phone-") or "-logo" in name)) or name in art:
             raise ValueError(f"{name}: " + ("drawn twice" if name in art else "no icon of the outline set"))
         art[name] = layers
     for group in GROUPS:
