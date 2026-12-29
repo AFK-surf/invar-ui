@@ -2,6 +2,7 @@
 members = [
   "packages/invar_guide",
   "packages/invar_icons",
+  "packages/invar_icons_color",
   "packages/invar_audit",
   "packages/invar_long",
   "packages/desktop_tokens",
@@ -22,6 +23,7 @@ members = [
 [workspace.dependencies]
 invar_guide = { path = "packages/invar_guide" }
 invar_icons = { path = "packages/invar_icons" }
+invar_icons_color = { path = "packages/invar_icons_color" }
 invar_audit = { path = "packages/invar_audit" }
 invar_long = { path = "packages/invar_long" }
 desktop_tokens = { path = "packages/desktop_tokens" }

@@ -5,6 +5,7 @@ license = "MIT"
 
 [dependencies]
 invar_icons = { path = "../invar_icons" }
+invar_icons_color = { path = "../invar_icons_color" }
 desktop_tokens = { path = "../desktop_tokens" }
 desktop_audit = { path = "../desktop_audit" }
 desktop_icon_pack = { path = "../desktop_icon_pack" }
