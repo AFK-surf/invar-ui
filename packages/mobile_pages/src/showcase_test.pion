@@ -306,6 +306,13 @@ test "showcase: Journal logs a mood in its sheet, opens its plans' sheets and pu
   t.dispose()
 }
 
+test "showcase: a page can pass the skeleton fill as a function of the theme and surface" {
+  let fill : (mobile_tokens::Theme, mobile_ui::SurfaceKind) -> Int64 = mobile_ui::skeleton_fill
+  let th = mobile_tokens::Theme::light()
+  debug_assert(fill(th, mobile_ui::SurfaceKind::Canvas) == th.well)
+  debug_assert(mobile_ui::skeleton_fill(th, mobile_ui::SurfaceKind::Well) == th.pill_on_well)
+}
+
 test "showcase: Home's search shows its scopes while it has the keyboard; Activity loads behind its skeleton the first time, then rests" {
   let t = showcase_test_phone()
   showcase_test_wait(t, n=30)

@@ -4,7 +4,7 @@
 ///|   is the menu's colour in dark; so too on any card it is lost on, a grey one, or in dark a floating one). Between
 ///|   groups on the canvas, between a menu's groups.
 ///| - `Cut`: a point of the surface round the one it lies on (the sheet round a well), as if the surface were cut.
-///|   Between the rows of a well.
+///|   Between the rows of a well. On glass, a translucent line so the glass still shows through it.
 ///| - `Hair`: a point, a fifth of the way from the fill it lies on to ink. Standing (`upright`)
 ///|   between a chosen chip's words and what trails them.
 ///|
@@ -57,7 +57,7 @@ pub fn separator_ink(v : view::View, tone : SeparatorTone) -> Int64 {
         if mobile_tokens::contrast(th.rule, fill) < mobile_tokens::rule_least { mobile_tokens::over(fill, th.press) } else { th.rule }
       }
     }
-    Cut => surface_fill(th, surface_under(v))
+    Cut => if surface_on_glass(v) && liquid_drawn(v) { th.press } else { surface_fill(th, surface_under(v)) }
     Hair => mobile_tokens::lerp_color(surface_fill(th, surface_on(v)), th.ink, mobile_tokens::separator_hair_share)
   }
 }

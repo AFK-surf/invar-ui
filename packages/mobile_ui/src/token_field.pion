@@ -60,7 +60,7 @@ fn token_field_paints(
   tone : mobile_tokens::Tone,
 ) -> (Int64, Int64, Int64, Int64, Int64, Int64) {
   if tone == mobile_tokens::Tone::Neutral {
-    let rest_fill = surface_fill_on(th, SurfaceKind::Pill, surface_on(cell))
+    let rest_fill = surface_fill_at(cell, SurfaceKind::Pill)
     (rest_fill, th.chosen, th.ink, th.on_chosen, th.ink2, th.on_chosen)
   } else {
     let under = surface_fill_here(cell)

@@ -168,6 +168,7 @@ fn media_picker_render_item(
       let _ = tile.fixed(mobile_tokens::media_picker_tile, mobile_tokens::media_picker_tile)
       match lift_shown {
         Some(ls) => {
+          // (the tile covers the one it passes even on glass or where the picture is clear. Only its shadow fades)
           let _ = surface_drawn(
             tile,
             SurfaceKind::Well,

@@ -69,7 +69,9 @@ Where a rule below names a colour, a shadow or a corner, it is Layer B's default
   (`radius.pion`: `None` 0 … `X4l` 24, `Full`; `SurfaceRadius::Step` / `StepIn`), words in `TextStyle` and named
   weights (`w_*`), round buttons by `IconButton(tier=Regular|Compact)` (44 / 22, 32 / 16), capsules 50 / 44 / 36 and
   the compact 32. What only a mark draws inside itself is named one by one in `MARK_TOKENS`. A flat fill (a well, a
-  pill) never takes its holder's colour (`surface_fill_on` steps it up `fill_ladder`).
+  pill) never takes its holder's colour (`surface_fill_on` steps it up `fill_ladder`): one a component draws itself comes
+  from `surface_fill_at`, and what it lays over a ground drawn beside it, not round it, is told of that ground by
+  `surface_tells`.
 - One look on both platforms. `MobilePlatform` only changes hit size (44pt / 48dp), back behaviour and haptics. It is
   read in one place, `detect_platform` (`mobile_tokens/src/platform.pion`; a component asks `platform_now`): the host's,
   and in a browser the one under it (`ui::keys_system`), so a page on an Android phone is Android. Never

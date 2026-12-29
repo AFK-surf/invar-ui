@@ -141,8 +141,7 @@ fn day_band_half(band : view::View, axis : DayAxis, way : motion::NodeWay, first
       Down => { let _ = h.width(view::Live::Is(Some(mobile_tokens::date_disc))) }
     }
     let _ = h.ground(view::Live::By(fn() {
-      let th = mobile_tokens::theme(h)
-      mobile_tokens::with_alpha(surface_fill_on(th, SurfaceKind::Pill, surface_on(h)), way.shown(h))
+      mobile_tokens::with_alpha(surface_fill_at(h, SurfaceKind::Pill), way.shown(h))
     }))
   })
 }

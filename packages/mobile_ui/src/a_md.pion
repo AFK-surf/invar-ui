@@ -49,7 +49,7 @@ fn a_md_set(v : view::View, ink : Ink, code : Bool) -> view::RunsLook {
     pressed: mobile_tokens::md_link_pressed(th),
     code_ink: ink_of(th, ink),
     // (on a grey well, a table's, a step darker: its own grey would not be seen there)
-    code_ground: if code { 0L } else if surface_on(v) == SurfaceKind::Well { surface_fill_on(th, SurfaceKind::Pill, SurfaceKind::Well) } else { mobile_tokens::md_code_ground(th) },
+    code_ground: if code { 0L } else if surface_on(v) == SurfaceKind::Well { surface_fill_at(v, SurfaceKind::Pill) } else { mobile_tokens::md_code_ground(th) },
     code_scale: if code { 1.0 } else { mobile_tokens::md_code_scale },
   }
 }

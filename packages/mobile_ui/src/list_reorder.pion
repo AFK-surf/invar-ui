@@ -727,7 +727,7 @@ fn list_reorder_in(
       .scale(view::Live::By(fn() { 1.0 + (mobile_tokens::reorder_lift_scale - 1.0) * lift.shown(row) }))
       // (a piece of the well of its own while it is over the others, whole all that while: what it passes over is hidden,
       // never seen through it. Anywhere else it stands on the well's own ground, whose foot goes as rows come and go: no
-      // row's grey is ever past that. On glass, where the well is not that grey, its piece comes and goes with a fade)
+      // row's grey is ever past that. On glass its own ground fades away once the row is clear of the others)
       let covers = fn() -> Bool { over() || shuffle.goes(row) }
       let own = if surface_on_glass(parent) { Some(mobile_tokens::way_on(row, covers, spec=mobile_tokens::m_press)) } else { None }
       // (its corners the well's where it stands at an end of the well, a lifted card's all round, turning from one to
@@ -740,9 +740,13 @@ fn list_reorder_in(
         lift=SurfaceLift::Overlay,
         part_of=true,
         shown=fn() {
-          match own {
-            Some(f) => f.shown(row)
-            None => if covers() { 1.0 } else { 0.0 }
+          if covers() {
+            1.0
+          } else {
+            match own {
+              Some(f) => f.shown(row)
+              None => 0.0
+            }
           }
         },
         corners_by=fn() {
