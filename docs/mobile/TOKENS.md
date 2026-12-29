@@ -104,7 +104,7 @@ in every look.
 - **Nested fills never match their holder.** `fill_ladder(th)` orders the solid fills: light `canvas → menu → well →
   pill_on_well`; dark `canvas → sheet → floating → well → pill → pill_on_well`. A canvas tone has its own order: a
   tinted light page stands its white cards over it (`well → canvas → pill_on_well`), a true black one its cards
-  under its floating surfaces (`canvas → sheet → well → floating → pill → pill_on_well`). A flat fill drawn on a
+  directly above black, under its elevated sheet and floating surfaces (`canvas → well → sheet → floating → pill → pill_on_well`). A flat fill drawn on a
   surface of its own colour is drawn one step up (`fill_step`, `surface_fill_on`). You get this by using `Surface`
   / `SurfaceKind`; you lose it by writing a ground yourself.
 - **Colours are mixed premultiplied** (`lerp_color`), so a clear wash turning into a solid never passes through a
@@ -232,7 +232,7 @@ ink `#0C0C12`, ink2 `#6A6A72`; dark canvas `#0E0E17`, well `#2B2B35`, ink `#F4F4
 | | `Standard` light | `Tinted` light | `Standard` dark | `OledBlack` dark |
 |---|---|---|---|---|
 | `canvas` | `#FFFFFF` | `#F5F6F7` (`canvas_tinted`) | `#0F0F0F` | `#000000` (`canvas_oled`) |
-| `sheet` | `#FFFFFF` | `#F5F6F7` | `#1A1A1A` | `#0E0F10` |
+| `sheet` | `#FFFFFF` | `#F5F6F7` | `#1A1A1A` | `#191A1C` |
 | `well` | `#F2F2F2` | `#FFFFFF` | `#2C2C2E` | `#16181A` (`well_oled`) |
 | `floating` | `#FFFFFF` | `#FFFFFF` | `#212121` | `#1D1F22` |
 | `menu` | `#F9F9F9` | `#FFFFFF` | `#262626` | `#222427` |

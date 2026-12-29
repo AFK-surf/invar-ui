@@ -91,12 +91,30 @@ pub fn ink_on(v : view::View, ink : Ink) -> Int64 {
           let on = mobile_tokens::tone_on_color(th, t)
           match ink {
             Primary | Accent => on
+            Control(s) if s.emphasis == mobile_tokens::Emphasis::Plain && s.tone == mobile_tokens::Tone::Accent => on
             Secondary => mobile_tokens::tone_on_color_at(th, t, mobile_tokens::surface_tone_secondary)
             Tertiary => mobile_tokens::tone_on_color_at(th, t, mobile_tokens::surface_tone_tertiary)
             _ => ink_of(th, ink)
           }
         }
-        _ => ink_of(th, ink)
+        _ =>
+        match ink {
+          Control(s) =>
+          if surface_on_oled_sheet(v) {
+            let ground = match s.emphasis {
+              mobile_tokens::Emphasis::Solid => mobile_tokens::tone_solid(th, s.tone)
+              mobile_tokens::Emphasis::Tinted => mobile_tokens::tinted(th, surface_fill_here(v), mobile_tokens::tone_color(th, s.tone))
+              mobile_tokens::Emphasis::Quiet => key_quiet_fill(v, th)
+              mobile_tokens::Emphasis::Plain => surface_fill_here(v)
+            }
+            mobile_tokens::control_ink_on(th, s, ground)
+          } else {
+            ink_of(th, ink)
+          }
+          Accent if surface_on_oled_sheet(v) && th.preset.brand_ink is None =>
+          mobile_tokens::ensure_lc(th.accent, surface_fill_here(v), mobile_tokens::accent_least)
+          _ => ink_of(th, ink)
+        }
       }
     }
   }

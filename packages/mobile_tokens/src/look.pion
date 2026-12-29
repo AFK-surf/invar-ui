@@ -113,12 +113,13 @@ pub enum DisplayWeight {
 ///| (`ui_face`).
 pub let w_black : Int = 900
 
-///| A true black canvas (`CanvasTone::OledBlack`, dark) and the fills over it, each a step up the dark ladder: a sheet,
-///| the cards (a grey group, a field), the floating surfaces, a menu, a pill, a pill on a card, a rule.
+///| A true black canvas (`CanvasTone::OledBlack`, dark) and the fills over it, each a step up the dark ladder: the cards
+///| on the main canvas (a grey group, a field), an elevated sheet, the floating surfaces, a menu, a pill (and a well
+///| inside a sheet), a pill on a card, a rule.
 pub let canvas_oled : Int64 = 0x000000FFL
 
 ///|
-pub let sheet_oled : Int64 = grey_cast(0.168, 0.003, 248.0)
+pub let sheet_oled : Int64 = grey_cast(0.218, 0.004, 248.0)
 
 ///|
 pub let well_oled : Int64 = grey_cast(0.208, 0.005, 248.1)
@@ -134,6 +135,9 @@ pub let pill_oled : Int64 = grey_cast(0.293, 0.008, 264.4)
 
 ///|
 pub let pill_on_well_oled : Int64 = grey_cast(0.317, 0.009, 268.4)
+
+///| A pill standing inside an elevated well on an OLED black sheet (`Sheet -> Well -> Pill`), stepped clearly above `pill_oled`.
+pub let pill_on_sheet_well_oled : Int64 = grey_cast(0.360, 0.009, 268.4)
 
 ///|
 pub let rule_oled : Int64 = floating_oled
@@ -224,6 +228,7 @@ fn canvas_toned_neutrals(base : Theme, tone : CanvasTone) -> Theme {
   match tone {
     OledBlack if base.dark => Theme::{
       ..base,
+      preset: { ..base.preset, canvas: tone },
       canvas: canvas_oled,
       sheet: sheet_oled,
       well: well_oled,
@@ -235,6 +240,7 @@ fn canvas_toned_neutrals(base : Theme, tone : CanvasTone) -> Theme {
     }
     Tinted if !base.dark => Theme::{
       ..base,
+      preset: { ..base.preset, canvas: tone },
       canvas: canvas_tinted,
       sheet: canvas_tinted,
       well: base.canvas,
@@ -245,6 +251,7 @@ fn canvas_toned_neutrals(base : Theme, tone : CanvasTone) -> Theme {
     }
     PureWhite if !base.dark => Theme::{
       ..base,
+      preset: { ..base.preset, canvas: tone },
       canvas: base.canvas,
       sheet: base.sheet,
       well: base.canvas,

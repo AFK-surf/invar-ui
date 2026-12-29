@@ -72,7 +72,7 @@ What each choice works out to (measured at this revision):
 | `MobileCta::Ink` | commit `#0D0D0D`, its words the canvas | commit `#F5F5F5`, its words the canvas |
 | `AccentFill::Vivid` (seed `#9FE870`, `on=#163300`) | fill `#9FE870`, its words `#163300` (Lc 76); the accent as words `#63A92D` on a white page (`#599D1D` on a `Tinted` one) | fill and words the same; the accent as words `#A4E67C` |
 | `AccentFill::Vivid` (seed `#58CC02`, no `on`) | fill `#58CC02`, its words `#0B2800` (Lc 60, worked out: a deep ink of its hue); the accent as words `#49AC00` | fill and words the same; the accent as words `#64CA33` |
-| `CanvasTone::OledBlack` | as `Standard` | canvas `#000000`, sheet `#0E0F10`, cards `#16181A`, floating `#1D1F22`, menu `#222427`, pill `#2A2C30` |
+| `CanvasTone::OledBlack` | as `Standard` | canvas `#000000`, sheet `#191A1C`, cards `#16181A`, floating `#1D1F22`, menu `#222427`, pill `#2A2C30` |
 | `CanvasTone::Tinted` | canvas and sheet `#F5F6F7`, cards and menu `#FFFFFF`, pill `#EAEBED`, rule `#E4E5E7` | as `Standard` |
 | `MobileButtonShape::Rounded` | a 50 or 44 button's corner 16, a 36 or 28 one's 12 (`Roundness::Soft`: 20 and 16, never past round ends) | the same |
 | `MobileEdge::Crisp` | 2pt (`edge_crisp_w`) of `#DEDEDE` round a `#F2F2F2` card (`#EBEBEB` round a white one on a tinted page) | 2pt of `#3E3E40` round a `#2C2C2E` card |

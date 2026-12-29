@@ -98,8 +98,8 @@ fn token_field_capsule(
       let _ = cap.max_width(view::Live::Is(Some(mw)))
     }
     let _ = Label(cap, text~, style=mobile_tokens::TextStyle::Subheadline, weight=mobile_tokens::w_medium, lines=Lines::One, ink_by=fn() {
-      let th = mobile_tokens::theme(cap)
-      let (_, _, rest_ink, marked_ink, _, _) = token_field_paints(cap, th, tone())
+      let th = mobile_tokens::theme(cell)
+      let (_, _, rest_ink, marked_ink, _, _) = token_field_paints(cell, th, tone())
       mobile_tokens::lerp_color(rest_ink, marked_ink, lit())
     }, trim=true)
     .shrink(view::Live::Is(1.0))
@@ -108,11 +108,11 @@ fn token_field_capsule(
   })
 }
 
-///| The `×` at a token's `end`, in `cap`, lit as `lit` shows.
-fn token_field_x(cap : view::View, end : GlyphEnd, lit : () -> Double, tone : () -> mobile_tokens::Tone) -> Unit {
+///| The `×` at a token's `end`, in `cap`, lit as `lit` shows, coloured for the host surface `cell`.
+fn token_field_x(cap : view::View, cell : view::View, end : GlyphEnd, lit : () -> Double, tone : () -> mobile_tokens::Tone) -> Unit {
   end.holds(Glyph(cap, name=invar_icons::close(), size=mobile_tokens::token_x, ink_by=fn() {
-    let th = mobile_tokens::theme(cap)
-    let (_, _, _, _, rest_glyph, marked_glyph) = token_field_paints(cap, th, tone())
+    let th = mobile_tokens::theme(cell)
+    let (_, _, _, _, rest_glyph, marked_glyph) = token_field_paints(cell, th, tone())
     mobile_tokens::lerp_color(rest_glyph, marked_glyph, lit())
   }, optical=true))
 }
@@ -351,7 +351,7 @@ pub fn TokenField(
             token_field_capsule(pop, fn() { words }, fn() { lit }, fn() { gtone }, max_token_width, fn(cap : view::View, end : GlyphEnd) -> Unit {
               let _ = cap.box(fn(xb : view::View) -> Unit {
                 let _ = xb.fixed(mobile_tokens::token_x, mobile_tokens::token_x)
-                token_field_x(xb, end, fn() { lit }, fn() { gtone })
+                token_field_x(xb, pop, end, fn() { lit }, fn() { gtone })
               })
             })
           })
@@ -421,7 +421,7 @@ pub fn TokenField(
             token_field_capsule(pop, fn() { t.get() }, fn() { lit.shown(pop) }, fn() { tone_of(t.get()) }, max_token_width, fn(cap : view::View, end : GlyphEnd) -> Unit {
               let x = Pressable(cap, label=fn() { (words_here(cap).common.remove_named)(t.get()) }, on_press=fn() { remove(key) }, disabled~, children=fn(xb : view::View) -> Unit {
                 let _ = xb.center()
-                token_field_x(xb, end, fn() { lit.shown(xb) }, fn() { tone_of(t.get()) })
+                token_field_x(xb, pop, end, fn() { lit.shown(xb) }, fn() { tone_of(t.get()) })
               })
               pressable_extend(x, visual=mobile_tokens::token_x)
               let _ = x.shrink(view::Live::Is(0.0))

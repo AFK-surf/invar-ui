@@ -1159,10 +1159,22 @@ pub fn MetaChip(
       mobile_tokens::tinted(th, surface_fill_here(v), mobile_tokens::tone_color(th, tone))
     }
     let active_ink_of = fn(v : view::View) -> Int64 {
-      if tone == mobile_tokens::Tone::Accent {
+      let th = mobile_tokens::theme(v)
+      let base = if tone == mobile_tokens::Tone::Accent {
         ink_on(v, Ink::Accent)
       } else {
-        mobile_tokens::tone_ink(mobile_tokens::theme(v), tone)
+        mobile_tokens::tone_ink(th, tone)
+      }
+      if !surface_on_oled_sheet(v) || (tone == mobile_tokens::Tone::Accent && th.preset.brand_ink is Some(_)) || surface_tone_here(v) is Solid(_) {
+        base
+      } else {
+        let raw = if tone == mobile_tokens::Tone::Accent { th.accent } else { base }
+        let least = if tone == mobile_tokens::Tone::Positive || tone == mobile_tokens::Tone::Warning {
+          mobile_tokens::tone_words_least
+        } else {
+          mobile_tokens::accent_least
+        }
+        mobile_tokens::ensure_lc(raw, active_fill_of(v, th), least)
       }
     }
     let lit = mobile_tokens::way_on(hit, active, tint_by=fn() {

@@ -151,11 +151,14 @@ fn a_surface_edged_white(th : mobile_tokens::Theme, kind : SurfaceKind, on : Sur
 }
 
 ///| The fill of `kind` standing on the surface `on`: a pill on a well its own step darker, a well on a dialog in dark
-///| that step too (a dark dialog is the well's own grey: a field or a box on it would not be seen), any other its kind's.
+///| that step too (a dark dialog is the well's own grey: a field or a box on it would not be seen), a well on an OLED
+///| black sheet stepped up to `pill` (its elevated sheet sits above the base canvas card, so a field or group inside it
+///| steps up to match `Standard` dark separation), any other its kind's.
 pub fn surface_fill_on(th : mobile_tokens::Theme, kind : SurfaceKind, on : SurfaceKind) -> Int64 {
   match (kind, on) {
     (Pill, Well) => th.pill_on_well
     (Well, Dialog) if th.dark => th.pill_on_well
+    (Well, Sheet) if th.dark && th.preset.canvas == mobile_tokens::CanvasTone::OledBlack => th.pill
     // (any other flat fill (a well, a pill: told apart by its fill alone, no shadow lifting it) standing on another kind
     // drawn in its own colour steps one up the look's ladder (`fill_step`): never lost in what holds it; a lined card on
     // a `PureWhite` light canvas keeps its white fill, separated by its explicit border)
@@ -180,6 +183,9 @@ pub fn surface_fill_in(th : mobile_tokens::Theme, kind : SurfaceKind, on : Surfa
   if part_of && kind == on {
     return surface_fill_on(th, on, under)
   }
+  if kind == SurfaceKind::Pill && on == SurfaceKind::Well && under == SurfaceKind::Sheet && th.dark && th.preset.canvas == mobile_tokens::CanvasTone::OledBlack {
+    return mobile_tokens::pill_on_sheet_well_oled
+  }
   let fill = surface_fill_on(th, kind, on)
   match kind {
     Well | Pill =>
@@ -199,9 +205,28 @@ pub fn surface_fill_here(v : view::View) -> Int64 {
   surface_fill_in(
     mobile_tokens::theme(v),
     p.on.unwrap_or(SurfaceKind::Canvas),
-    p.under.unwrap_or(SurfaceKind::Sheet),
+    p.under.unwrap_or(SurfaceKind::Canvas),
     p.beneath.unwrap_or(SurfaceKind::Canvas),
   )
+}
+
+///| Whether `v` stands on an opaque elevated dark `OledBlack` `Sheet` surface (`Sheet` itself or a `Well` elevated on a
+///| `Sheet`): only those surfaces are lifted above `OledBlack`'s home canvas/well baseline, so contrast lifts stay scoped
+///| to them and leave non-OLED themes, home cards, dialogs, trays and glass untouched.
+fn surface_on_oled_sheet(v : view::View) -> Bool {
+  let th = mobile_tokens::theme(v)
+  if !th.dark || th.preset.canvas != mobile_tokens::CanvasTone::OledBlack {
+    return false
+  }
+  if surface_on_glass(v) && liquid_drawn(v) {
+    return false
+  }
+  let p = surface_place_ctx.get(v)
+  match (p.on, p.under) {
+    (Some(SurfaceKind::Sheet), _) => true
+    (Some(SurfaceKind::Well), Some(SurfaceKind::Sheet)) => true
+    _ => false
+  }
 }
 
 ///| The fill of `kind` standing where `v` stands (tracked), as `surface` draws one there: what draws a flat fill of its
@@ -209,7 +234,7 @@ pub fn surface_fill_here(v : view::View) -> Int64 {
 ///| (`surface_fill_in`: a pill on a well on a dark dialog one step more).
 fn surface_fill_at(v : view::View, kind : SurfaceKind) -> Int64 {
   let p = surface_place_ctx.get(v)
-  surface_fill_in(mobile_tokens::theme(v), kind, p.on.unwrap_or(SurfaceKind::Canvas), p.under.unwrap_or(SurfaceKind::Sheet))
+  surface_fill_in(mobile_tokens::theme(v), kind, p.on.unwrap_or(SurfaceKind::Canvas), p.under.unwrap_or(SurfaceKind::Canvas))
 }
 
 ///| How far a unit of `surface`'s `shown` turns a channel drawn, a surface of `kind` standing on `on` faded in over

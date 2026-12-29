@@ -174,8 +174,7 @@ fn ink_of_kind(kind : ButtonKind, style? : mobile_tokens::ButtonStyle) -> Ink {
       Primary => Ink::Control(kind.style())
       Ink => Ink::OnInk
       Secondary => Ink::Primary
-      Text => Ink::Accent
-      Tinted | Destructive | DestructiveFilled => Ink::Control(kind.style())
+      Text | Tinted | Destructive | DestructiveFilled => Ink::Control(kind.style())
     }
   }
 }

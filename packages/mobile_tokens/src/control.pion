@@ -174,6 +174,22 @@ pub fn control_ink(th : Theme, s : ButtonStyle) -> Int64 {
   }
 }
 
+///| The words a control in `s` is drawn with in `th` over its actual resting `ground`: `control_ink(th, s)` where that
+///| already reads over `ground` (or for solid fills, neutral/ink tones, and an explicit `brand_ink` override), else
+///| lifted in lightness alone to meet the tone's contrast floor (`tone_words_least` for positive/warning,
+///| `accent_least` for accent/danger) without altering inks on darker or lighter surfaces.
+pub fn control_ink_on(th : Theme, s : ButtonStyle, ground : Int64) -> Int64 {
+  let base = control_ink(th, s)
+  if s.emphasis == Emphasis::Solid || s.tone == Tone::Neutral || s.tone == Tone::Ink {
+    return base
+  }
+  if s.tone == Tone::Accent && th.preset.brand_ink is Some(_) {
+    return base
+  }
+  let least = if s.tone == Tone::Positive || s.tone == Tone::Warning { tone_words_least } else { accent_least }
+  ensure_lc(base, ground, least)
+}
+
 ///| How a control in `s` is drawn in `th` standing on the solid `under` (see `ControlPaint`).
 pub fn control_paint(th : Theme, s : ButtonStyle, under : Int64) -> ControlPaint {
   let ground = match s.emphasis {
@@ -186,7 +202,12 @@ pub fn control_paint(th : Theme, s : ButtonStyle, under : Int64) -> ControlPaint
     Solid | Tinted => th.pressed(ground)
     Quiet | Plain => over(ground, th.press)
   }
-  ControlPaint::{ ground, ink: control_ink(th, s), pressed }
+  let ink = if th.dark && th.preset.canvas == CanvasTone::OledBlack && (under == th.sheet || under == th.pill) {
+    control_ink_on(th, s, ground)
+  } else {
+    control_ink(th, s)
+  }
+  ControlPaint::{ ground, ink, pressed }
 }
 
 ///| What a surface is drawn in: its kind's own fill (`Kind`), a wash of a tone over it (`Tinted`), a tone's solid

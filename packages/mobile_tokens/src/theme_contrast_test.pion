@@ -246,3 +246,33 @@ test "theme: a look's tones as words are those of its own colours, worked out wi
     }
   }
 }
+
+test "theme contrast: OledBlack elevates its sheet and keeps its fill ladder strictly monotonic while preserving base canvas and home card fills" {
+  let oled = Theme::from_preset(MobilePreset::default().with_dark(true).with_canvas(CanvasTone::OledBlack))
+  debug_assert(oled.canvas == 0x000000FFL, "OLED canvas stays true black")
+  debug_assert((oled.well & 0xFFFFFFFFL) == 0x16181AFFL, "OLED home well stays #16181A")
+  debug_assert((oled.pill_on_well & 0xFFFFFFFFL) == 0x303237FFL, "OLED global pill_on_well stays #303237")
+  let ladder = fill_ladder(oled)
+  debug_assert(ladder == [oled.canvas, oled.well, oled.sheet, oled.floating, oled.pill, oled.pill_on_well], "OLED fill ladder order")
+  for i = 1; i < ladder.length(); i = i + 1 {
+    let l_prev = oklch_of(ladder[i - 1]).0
+    let l_curr = oklch_of(ladder[i]).0
+    debug_assert(ladder[i] != ladder[i - 1], "OLED fill ladder has no duplicate colours at step \{i}")
+    debug_assert(l_curr > l_prev, "OLED fill ladder strictly monotonic at step \{i}: \{l_prev} -> \{l_curr}")
+  }
+  let l_float = oklch_of(oled.floating).0
+  let l_menu = oklch_of(oled.menu).0
+  let l_pill = oklch_of(oled.pill).0
+  let l_sheet_pill = oklch_of(pill_on_sheet_well_oled).0
+  debug_assert(l_menu > l_float && l_menu < l_pill, "OLED menu sits strictly between floating and pill")
+  debug_assert(l_sheet_pill - l_pill >= 0.055, "OLED pill_on_sheet_well_oled steps clearly above pill: \{l_sheet_pill - l_pill}")
+  let dk = Theme::dark()
+  debug_assert((oklch_of(oled.sheet).0 - oklch_of(dk.sheet).0).abs() < 0.01, "OLED sheet elevation aligns with Standard dark sheet")
+  debug_assert(theme_contrast_faults(oled, "oled_dark").length() == 0, "OLED dark passes all contrast floors")
+  // canvas_toned carries consistent preset.canvas metadata and fill_ladder with Theme::from_preset
+  let toned_oled = canvas_toned(Theme::dark(), CanvasTone::OledBlack)
+  debug_assert(toned_oled.preset.canvas == CanvasTone::OledBlack, "canvas_toned sets OledBlack preset metadata")
+  debug_assert(fill_ladder(toned_oled) == ladder, "canvas_toned OledBlack matches from_preset fill_ladder")
+  debug_assert(canvas_toned(Theme::light(), CanvasTone::Tinted).preset.canvas == CanvasTone::Tinted, "canvas_toned sets Tinted preset metadata")
+  debug_assert(canvas_toned(Theme::light(), CanvasTone::PureWhite).preset.canvas == CanvasTone::PureWhite, "canvas_toned sets PureWhite preset metadata")
+}
