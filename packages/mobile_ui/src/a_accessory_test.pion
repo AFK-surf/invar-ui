@@ -115,6 +115,7 @@ test "a_accessory: the table, one row a kind, values from tokens" {
     (AccessoryKind::Handle, None, 20.0, .Regular, Ink::Tertiary),
     (Plus, Some(invar_icons::plus()), 20.0, .Regular, Ink::Secondary),
     (AccessoryKind::Danger(invar_icons::log_out()), Some(invar_icons::log_out()), 20.0, .Medium, Ink::Danger),
+    (AccessoryKind::Clear, Some(invar_icons::close()), 20.0, .Semibold, Ink::Secondary),
   ]
   for w in want {
     let (k, glyph, size, weight, ink) = w
@@ -308,7 +309,7 @@ test "a_accessory: never squeezed at 320 and 430, not scaled by Dynamic Type" {
 }
 
 ///|
-test "a_accessory: Clear is a 20pt tertiary disc, its 12pt cross cut in the fill of the surface it stands on" {
+test "a_accessory: Clear is a 20pt secondary disc, its 12pt cross cut in the fill of the surface it stands on" {
   for dark in [false, true] {
     let th = mobile_tokens::Theme::of(dark)
     let t = a_accessory_test_page(dark~, fn(p) {
@@ -326,7 +327,7 @@ test "a_accessory: Clear is a 20pt tertiary disc, its 12pt cross cut in the fill
     let _ = t.frames(2)
     let discs : Array[view::Drawn] = []
     for d in t.drawn() {
-      if d.w == 20.0 && d.ground == th.ink3 {
+      if d.w == 20.0 && d.ground == th.ink2 {
         discs.push(d)
       }
     }
@@ -387,4 +388,56 @@ test "a_accessory: RTL mirrors directional accessories, aligns their ink to the 
   }
   let turned = rtl_marks[kinds.length()]
   debug_assert(turned.turn < -0.5, "RTL accessory_turned negates turn angle: \{turned.turn}")
+}
+
+test "a_accessory: Clear has zero contrast_faults on light, dark, OLED, sheet, well, pill, floating and glass surfaces" {
+  let presets : Array[(String, mobile_tokens::MobilePreset, Bool)] = [
+    ("light", mobile_tokens::MobilePreset::default(), false),
+    ("light tinted", mobile_tokens::MobilePreset::default().with_canvas(mobile_tokens::CanvasTone::Tinted), false),
+    ("light glass", mobile_tokens::MobilePreset::default(), true),
+    ("dark", { ..mobile_tokens::MobilePreset::default(), dark: true }, false),
+    ("dark oled", { ..mobile_tokens::MobilePreset::default(), dark: true }.with_canvas(mobile_tokens::CanvasTone::OledBlack), false),
+    ("dark glass", { ..mobile_tokens::MobilePreset::default(), dark: true }, true),
+  ]
+  for entry in presets {
+    let (tag, preset, glass) = entry
+    let t = ui::Tester::tree(w=393.0, h=852.0, platform=1, dark=preset.dark, fn(root : view::View) {
+      let _ = root.box(fn(p : view::View) -> Unit {
+        mobile_tokens::provide_preset(p, fn() { preset })
+        if glass {
+          mobile_tokens::provide_material(p, fn() { mobile_tokens::SurfaceMaterial::LiquidGlass })
+        }
+        let _ = p.fill().ground(view::Live::By(fn() { mobile_tokens::theme(p).canvas })).padding(view::Live::Is((20.0, 40.0, 20.0, 0.0))).gap(view::Live::Is(12.0))
+        let _ = Accessory(p, kind=AccessoryKind::Clear)
+        let _ = Surface(p, kind=SurfaceKind::Well, children=fn(w) {
+          let _ = w.padding(view::Live::Is((12.0, 12.0, 12.0, 12.0)))
+          let _ = Accessory(w, kind=AccessoryKind::Clear)
+          let _ = Surface(w, kind=SurfaceKind::Pill, children=fn(pill) {
+            let _ = pill.padding(view::Live::Is((8.0, 8.0, 8.0, 8.0)))
+            let _ = Accessory(pill, kind=AccessoryKind::Clear)
+          })
+        })
+        let _ = Surface(p, kind=SurfaceKind::Sheet, children=fn(s) {
+          let _ = s.padding(view::Live::Is((12.0, 12.0, 12.0, 12.0)))
+          let _ = Accessory(s, kind=AccessoryKind::Clear)
+          let _ = Surface(s, kind=SurfaceKind::Well, children=fn(w) {
+            let _ = w.padding(view::Live::Is((12.0, 12.0, 12.0, 12.0)))
+            let _ = Accessory(w, kind=AccessoryKind::Clear)
+            let _ = Surface(w, kind=SurfaceKind::Pill, children=fn(pill) {
+              let _ = pill.padding(view::Live::Is((8.0, 8.0, 8.0, 8.0)))
+              let _ = Accessory(pill, kind=AccessoryKind::Clear)
+            })
+          })
+        })
+        let _ = Surface(p, kind=SurfaceKind::Floating, liquid?=if glass { Some(LiquidLook::sheet()) } else { None }, children=fn(f) {
+          let _ = f.padding(view::Live::Is((12.0, 12.0, 12.0, 12.0)))
+          let _ = Accessory(f, kind=AccessoryKind::Clear)
+        })
+      })
+    })
+    let _ = t.frames(3)
+    let faults = t.contrast_faults()
+    debug_assert(faults.length() == 0, "\{tag}: contrast_faults: " + faults.join("; "))
+    t.dispose()
+  }
 }

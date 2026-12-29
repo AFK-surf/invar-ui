@@ -131,9 +131,9 @@ test "m_field: the clear button comes with words, a finger's reach at the end, a
     m_field_test_near(c.h, 44.0, "the capsule keeps its height")
     let (fx, _, fw, _) = m_field_test_field(t, "Name")
     m_field_test_near(fx + fw, x, "the words run to the button")
-    // (the disc: tertiary, 20pt, its cross cut in the well grey)
-    let disc = m_field_test_where(t, fn(d) { d.w == 20.0 && d.ground == th.ink3 })
-    debug_assert(disc.length() == 1, "a tertiary disc")
+    // (the disc: secondary, 20pt, its cross cut in the well grey)
+    let disc = m_field_test_where(t, fn(d) { d.w == 20.0 && d.ground == th.ink2 })
+    debug_assert(disc.length() == 1, "a secondary disc")
     m_field_test_near(disc[0].x + 10.0, x + w / 2.0, "the disc in the button's middle")
     let cross = m_field_test_where(t, fn(d) { d.w == 12.0 && d.shapes.length() > 0 && d.tint == th.well })
     debug_assert(cross.length() == 1, "a cross cut in the well")
@@ -311,12 +311,12 @@ test "m_field: node counts, and typing redraws the field alone" {
   t2.dispose()
 }
 
-///| The clear disc as drawn (tertiary, `18pt` whole) and how much of it shows: its own alpha by the faintest group
+///| The clear disc as drawn (secondary, `20pt` whole) and how much of it shows: its own alpha by the faintest group
 ///| opacity bound in the tree (only the clear button fades as a group here).
 fn m_field_test_disc(t : ui::Tester) -> Option[(Double, Double)] {
-  let ink3 = mobile_tokens::Theme::light().ink3
+  let ink2 = mobile_tokens::Theme::light().ink2
   for d in t.drawn() {
-    if d.ground == ink3 && d.w > 1.0 {
+    if d.ground == ink2 && d.w > 1.0 {
       let g = signals::ref_new(1.0)
       match ui::view_tree() {
         Some(tree) => tree.group_alpha_bound_each(fn(_id, a) { if a < g.v { g.v = a } })

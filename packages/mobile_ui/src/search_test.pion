@@ -521,7 +521,7 @@ test "search: the clear button fades and scales in and out on m_choose, laid out
   settle(t)
   let disc = fn() -> Option[view::Drawn] {
     for d in t.drawn() {
-      if d.ground == mobile_tokens::Theme::light().ink3 && d.w > 1.0 {
+      if d.ground == mobile_tokens::Theme::light().ink2 && d.w > 1.0 {
         return Some(d)
       }
     }
@@ -588,10 +588,10 @@ test "search: the clear button pops in and lands from a frame within half a devi
   // (its disc in least steps: its edges in half device pixels, how opaque it is in levels of its ink over the well;
   // not drawn yet, nothing)
   let th = mobile_tokens::Theme::light()
-  let levels = mobile_tokens::fade_tint(th.well, th.ink3) / mobile_tokens::land_level
+  let levels = mobile_tokens::fade_tint(th.well, th.ink2) / mobile_tokens::land_level
   let probe = fn() -> Array[Double] {
     for d in t.drawn() {
-      if d.ground == th.ink3 && d.w > 1.0 {
+      if d.ground == th.ink2 && d.w > 1.0 {
         let a = d.alpha * search_test_group(t)
         return [d.x * g / mobile_tokens::land_px, (d.x + d.w) * g / mobile_tokens::land_px, d.y * g / mobile_tokens::land_px, (d.y + d.h) * g / mobile_tokens::land_px, a * levels]
       }
@@ -608,7 +608,7 @@ test "search: the clear button pops in and lands from a frame within half a devi
 ///| The clear disc drawn frame by frame as a host draws them at 120Hz (3x) for `ms` from `act`: when (ms after `act`),
 ///| how far its scale has come (`0` at `pop_from_scale`, `1` whole) and how opaque it is. Nothing drawn: `(-1, -1)`.
 fn search_test_pops(t : ui::Tester, act : () -> Unit, ms : Double) -> Array[(Double, Double, Double)] {
-  let ink = mobile_tokens::Theme::light().ink3
+  let ink = mobile_tokens::Theme::light().ink2
   let read = fn() -> (Double, Double) {
     for d in t.drawn() {
       if d.ground == ink && d.w > 1.0 {
@@ -657,7 +657,7 @@ test "search: the clear button's scale and fade are two ways on one spring from 
   // (least steps a unit: the disc's edge `1 - pop_from_scale` of its half in half device pixels; its ink over the well
   // in levels. The one way it was drew both, landing by the most there is: a level of black to white)
   let reach = (1.0 - mobile_tokens::pop_from_scale) * mobile_tokens::acc_clear / 2.0
-  let tint = mobile_tokens::fade_tint(th.well, th.ink3)
+  let tint = mobile_tokens::fade_tint(th.well, th.ink2)
   let grow_steps = mobile_tokens::land_per(3.0, reach, 0.0)
   let fade_steps = mobile_tokens::land_per(3.0, 0.0, tint)
   let lands = fn(reach : Double, tint : Double) { mobile_tokens::landing(mobile_tokens::m_choose, 0.0, 1.0, 0.0, 3.0, reach~, tint~).duration(0.0, 1.0, 0.0) }
@@ -697,9 +697,9 @@ test "search: the clear button's scale and fade are two ways on one spring from 
   debug_assert(grew >= grows_at && grew < grows_at + 1000.0 / 120.0, "the scale landed on the frame at \{grew}ms, its way at \{grows_at}ms")
   debug_assert(faded >= fades_at && faded < fades_at + 1000.0 / 120.0, "the fade landed on the frame at \{faded}ms, its way at \{fades_at}ms")
   debug_assert(after < 0.0 || after > faded + 100.0, "a frame drawn at \{after}ms, after the fade landed at \{faded}ms")
-  debug_assert(grows_at < fades_at && fades_at < one_at - 25.0, "the scale \{grows_at}ms, the fade \{fades_at}ms, the one way \{one_at}ms")
-  // (locked: at 3x and 120Hz in light, the scale lands at the frame of 158.3ms, the fade at 191.7ms; the one way, at 226ms)
-  debug_assert((grew - 158.333).abs() < 0.01 && (faded - 191.667).abs() < 0.01, "landed at \{grew}ms / \{faded}ms")
+  debug_assert(grows_at < fades_at && fades_at < one_at - 15.0, "the scale \{grows_at}ms, the fade \{fades_at}ms, the one way \{one_at}ms")
+  // (locked: at 3x and 120Hz in light, the scale lands at the frame of 158.3ms, the fade at 208.3ms; the one way, at 226ms)
+  debug_assert((grew - 158.333).abs() < 0.01 && (faded - 208.333).abs() < 0.01, "landed at \{grew}ms / \{faded}ms")
   t.dispose()
 }
 
@@ -709,7 +709,7 @@ test "search: emptied mid-way, the clear button's scale and fade turn at one mom
     let th = mobile_tokens::Theme::light()
     let reach = (1.0 - mobile_tokens::pop_from_scale) * mobile_tokens::acc_clear / 2.0
     let grow_steps = mobile_tokens::land_per(3.0, reach, 0.0)
-    let tint = mobile_tokens::fade_tint(th.well, th.ink3)
+    let tint = mobile_tokens::fade_tint(th.well, th.ink2)
     let grows_at = mobile_tokens::landing(mobile_tokens::m_choose, 0.0, 1.0, 0.0, 3.0, reach~, tint=0.0).duration(0.0, 1.0, 0.0)
     let fades_at = mobile_tokens::landing(mobile_tokens::m_choose, 0.0, 1.0, 0.0, 3.0, reach=0.0, tint~).duration(0.0, 1.0, 0.0)
     debug_assert(turn_at < grows_at || (turn_at > grows_at && turn_at < fades_at), "\{turn_at}ms: before the scale lands, or between")
@@ -1213,5 +1213,67 @@ test "search: a compact field takes the caret from a press over and under its ca
       }
       t.dispose()
     }
+  }
+}
+
+test "search: clear accessory contrast has zero icon contrast_faults and >= 3.0 ratio across light, dark, OLED, sheet/well and glass surfaces" {
+  let cases : Array[(String, mobile_tokens::MobilePreset, Bool, Bool, Bool)] = [
+    ("light canvas", mobile_tokens::MobilePreset::default(), false, false, false),
+    ("light sheet", mobile_tokens::MobilePreset::default(), true, false, false),
+    ("light floating", mobile_tokens::MobilePreset::default(), false, true, false),
+    ("light tinted", mobile_tokens::MobilePreset::default().with_canvas(mobile_tokens::CanvasTone::Tinted), false, false, false),
+    ("light glass floating", mobile_tokens::MobilePreset::default(), false, true, true),
+    ("dark canvas", { ..mobile_tokens::MobilePreset::default(), dark: true }, false, false, false),
+    ("dark sheet", { ..mobile_tokens::MobilePreset::default(), dark: true }, true, false, false),
+    ("dark floating", { ..mobile_tokens::MobilePreset::default(), dark: true }, false, true, false),
+    ("dark oled canvas", { ..mobile_tokens::MobilePreset::default(), dark: true }.with_canvas(mobile_tokens::CanvasTone::OledBlack), false, false, false),
+    ("dark oled sheet", { ..mobile_tokens::MobilePreset::default(), dark: true }.with_canvas(mobile_tokens::CanvasTone::OledBlack), true, false, false),
+    ("dark oled floating", { ..mobile_tokens::MobilePreset::default(), dark: true }.with_canvas(mobile_tokens::CanvasTone::OledBlack), false, true, false),
+    ("dark glass floating", { ..mobile_tokens::MobilePreset::default(), dark: true }, false, true, true),
+  ]
+  for c in cases {
+    let (tag, preset, in_sheet, floating, glass) = c
+    let field = ui::Field::new(text="noodles")
+    let t = ui::Tester::tree(fn(root : view::View) {
+      let _ = root.box(fn(p : view::View) -> Unit {
+        mobile_tokens::provide_preset(p, fn() { preset })
+        if glass {
+          mobile_tokens::provide_material(p, fn() { mobile_tokens::SurfaceMaterial::LiquidGlass })
+        }
+        let _ = p.fill().padding(view::Live::Is((20.0, 16.0, 20.0, 0.0))).ground(view::Live::By(fn() { mobile_tokens::theme(p).canvas }))
+        if in_sheet {
+          let _ = Surface(p, kind=SurfaceKind::Sheet, children=fn(s : view::View) -> Unit {
+            let _ = s.padding(view::Live::Is((16.0, 16.0, 16.0, 16.0)))
+            let _ = SearchField(s, field=field, placeholder=fn() { "Search" }, floating=floating)
+          })
+        } else {
+          let _ = SearchField(p, field=field, placeholder=fn() { "Search" }, floating=floating)
+        }
+      })
+    }, w=393.0, h=852.0, platform=1, dark=preset.dark)
+    settle(t)
+    debug_assert(t.all(view::Role::Button, label="Clear").length() == 1, "\{tag}: clear shown")
+    let th = mobile_tokens::Theme::from_preset(preset)
+    let mut disc_ground = 0L
+    let mut cross_tint = 0L
+    for d in t.drawn() {
+      if (d.w - mobile_tokens::acc_clear).abs() < 0.01 && (d.h - mobile_tokens::acc_clear).abs() < 0.01 && d.ground == th.ink2 {
+        disc_ground = d.ground
+      }
+      if (d.w - mobile_tokens::acc_clear_mark).abs() < 0.01 && d.shapes.length() > 0 {
+        cross_tint = d.tint
+      }
+    }
+    debug_assert(disc_ground == th.ink2 && cross_tint != 0L, "\{tag}: clear disc and cross drawn")
+    let ratio = mobile_tokens::contrast(disc_ground, cross_tint)
+    debug_assert(ratio >= 3.0, "\{tag}: clear contrast \{ratio} < 3.0")
+    let faults = t.contrast_faults()
+    for f in faults {
+      debug_assert(!f.starts_with("icon "), "\{tag}: icon contrast fault: \{f}")
+    }
+    if preset.dark {
+      debug_assert(faults.length() == 0, "\{tag}: contrast_faults: " + faults.join("; "))
+    }
+    t.dispose()
   }
 }

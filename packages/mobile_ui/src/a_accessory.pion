@@ -10,7 +10,7 @@
 ///| | `Handle`    | three bars         | 20   | —        | Tertiary  |
 ///| | `Plus`      | `plus`             | 20   | Regular  | Secondary |
 ///| | `Danger(g)` | `g`                | 20   | Medium   | Danger    |
-///| | `Clear`     | `close` on a disc  | 20   | Semibold | Tertiary  |
+///| | `Clear`     | `close` on a disc  | 20   | Semibold | Secondary |
 ///|
 ///| A mark's box ends with its ink, not with the empty side its glyph is drawn with (`5pt` after a `›`, `3` after a `↗`):
 ///| what a row, a head or a field ends with stands on one line by what is seen of it, a mark as a switch, a count or the
@@ -58,7 +58,7 @@ pub fn accessory_look(kind : AccessoryKind) -> AccessoryLook {
     Handle => (None, mobile_tokens::acc_handle_w, mobile_tokens::w_regular, Ink::Tertiary)
     Plus => (Some(invar_icons::plus()), mobile_tokens::acc_plus, mobile_tokens::acc_plus_weight, Ink::Secondary)
     Danger(g) => (Some(g), mobile_tokens::acc_danger, mobile_tokens::acc_danger_weight, Ink::Danger)
-    Clear => (Some(invar_icons::close()), mobile_tokens::acc_clear, mobile_tokens::acc_clear_weight, Ink::Tertiary)
+    Clear => (Some(invar_icons::close()), mobile_tokens::acc_clear, mobile_tokens::acc_clear_weight, Ink::Secondary)
   }
   AccessoryLook::{ glyph, size, weight: accessory_weight(weight), ink }
 }
