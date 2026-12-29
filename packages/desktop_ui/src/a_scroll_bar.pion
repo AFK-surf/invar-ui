@@ -38,8 +38,9 @@ pub fn scroll_bar_of(v : view::View) -> view::ScrollBar {
 ///| `label`: what it is called, a stop or not; with none, `called` as it is one (else the library's word for what scrolls).
 ///| `inside`: ringed within its own box, where what holds it would cut a ring round it.
 ///| `arrows_only`: across, it takes the two arrows alone and leaves the rest to what scrolls down round it (code, a table
-///| in a page). Call it once `area` scrolls.
-fn scroll_stop(area : view::View, s : view::Scroll, label? : () -> String, called? : () -> String, inside~ : Bool = false, arrows_only~ : Bool = false) -> Unit {
+///| in a page). `ring_on`: host view for the focus ring when drawn above an enclosing overlay layer (defaults to `area`).
+///| Call it once `area` scrolls.
+fn scroll_stop(area : view::View, s : view::Scroll, label? : () -> String, called? : () -> String, inside~ : Bool = false, arrows_only~ : Bool = false, ring_on? : view::View) -> Unit {
   // (asked as how far it goes or its room turns, once all is laid out, and once more as what scrolls in it has its own
   // answer; never as it is scrolled)
   let alone = signals::signal(false)
@@ -55,7 +56,9 @@ fn scroll_stop(area : view::View, s : view::Scroll, label? : () -> String, calle
   })
   let stop = area.memo(fn() { goes() && alone.get() })
   // (a hairline in: clear of the one round what holds it)
-  let _ = focus_ring_on(area, by=area, inside~, gap?=if inside { Some(desktop_tokens::rule_w) } else { None })
+  let ring_host = ring_on.unwrap_or(area)
+  let _ = focus_ring_on(ring_host, by=area, inside~, gap?=if inside { Some(desktop_tokens::rule_w) } else { None })
+  let _ = area
   .focusable(view::Live::By(stop), keys=0, keeps=true)
   .says(view::Live::By(fn() {
     match label {

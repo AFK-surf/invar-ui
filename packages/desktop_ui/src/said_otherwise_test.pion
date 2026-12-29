@@ -575,6 +575,30 @@ fn said_otherwise_moved() -> Array[SaidOtherwiseRow] {
     }, fn(was, now) {
       was.count(view::Role::Button) == 3 && now.count(view::Role::Button) == 2 && !now.says("Maximize")
     }),
+    said_otherwise_row("ProgressiveBlur edge", fn(p, set) {
+      let _ = p.box(fn(b : view::View) -> Unit {
+        let _ = b.fixed(200.0, 200.0)
+        let _ = ProgressiveBlur(b, edge=if set { BlurEdge::Bottom } else { BlurEdge::Top }, size=fn(_v) { 40.0 })
+      })
+    }, fn(was, now) {
+      let mut y0 = -1.0
+      let mut y1 = -1.0
+      for d in was.drawn { if d.glass is Some(_) { y0 = d.y } }
+      for d in now.drawn { if d.glass is Some(_) { y1 = d.y } }
+      y0 >= 0.0 && y1 > y0 + 100.0
+    }),
+    said_otherwise_row("ProgressiveBlur pure", fn(p, set) {
+      let _ = p.box(fn(b : view::View) -> Unit {
+        let _ = b.fixed(200.0, 200.0)
+        let _ = ProgressiveBlur(b, size=fn(_v) { 40.0 }, pure=set)
+      })
+    }, fn(was, now) {
+      let mut t0 = -1L
+      let mut t1 = -1L
+      for d in was.drawn { if d.glass is Some(g) { t0 = g.tint } }
+      for d in now.drawn { if d.glass is Some(g) { t1 = g.tint } }
+      t0 != 0L && t1 == 0L
+    }),
   ]
 }
 

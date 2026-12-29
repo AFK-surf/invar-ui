@@ -1,0 +1,36 @@
+///| Opt-in progressive blur scroll edge effect for desktop `ScrollArea` and `Page`: defaults to `None` so desktop
+///| keeps zero blur at rest unless a subtree calls `provide_scroll_edge` or passes `scroll_edge=`.
+///| Not stored in `SuitePreset`'s frozen base-36 URL encoding table.
+
+import "ui_context"
+import "view"
+
+///| Default height of a desktop scroll edge progressive blur band (`40pt`).
+pub let scroll_edge_h : Double = sp_40
+
+///| How a desktop scroll viewport softens content scrolling under its top edge.
+#derive(Eq)
+pub enum ScrollEdgeEffect {
+  None
+  ProgressiveBlur
+  PureProgressiveBlur
+}
+
+///| The scroll edge effect a subtree's scroll containers use: the nearest `provide_scroll_edge` above them, else
+///| `ScrollEdgeEffect::None`.
+pub let scroll_edge_ctx : ui_context::Context[ScrollEdgeEffect] = ui_context::Context::new(
+  fn() { ScrollEdgeEffect::None },
+  same=fn(a : ScrollEdgeEffect, b : ScrollEdgeEffect) -> Bool { a == b },
+  broadcast=true,
+)
+
+///| `v`'s subtree's vertical scroll containers draw `effect` along their top edge (read reactively: switching it
+///| while up updates them in place with zero relayout). Call before `v` holds anything.
+pub fn provide_scroll_edge(v : view::View, effect : () -> ScrollEdgeEffect) -> Unit {
+  scroll_edge_ctx.provide_by(v, effect)
+}
+
+///| The scroll edge effect `v`'s subtree uses now (tracked).
+pub fn scroll_edge(v : view::View) -> ScrollEdgeEffect {
+  scroll_edge_ctx.get(v)
+}

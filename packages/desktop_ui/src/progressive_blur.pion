@@ -1,0 +1,188 @@
+///| Progressive blur overlay anchored to one edge of its parent (`Top`, `Bottom`, `Start`, or `End`).
+///|
+///| Renders a variable-radius frosted blur modulated across the edge's `fade` ramp (defaulting to the full `size`
+///| thickness). Emits zero glass instances when `size` is `<= 0.0`, and automatically falls back to a solid fade of
+///| `ground` when the system reduces transparency or forces solid glass. `Start` and `End` follow reading direction
+///| through `over_logical` and `fades_from_start`. When `shield` is true (default), the glass node itself keeps
+///| `points(false)` so it does not take hover directly; in the dense region (`alpha >= 0.38`) it blocks both clicks and
+///| hover from reaching underlying content, while where the fade ramp alpha drops below `0.38`, both pass through.
+
+import "desktop_tokens"
+import "paint"
+import "signals"
+import "view"
+
+///| Which logical edge of its parent a `ProgressiveBlur` band attaches to.
+#derive(Eq)
+pub enum BlurEdge {
+  Top
+  Bottom
+  Start
+  End
+}
+
+///| An overlay band of progressive blur along `edge` of `parent`.
+///| `size` sets the band thickness (logical pt); values `<= 0.0` emit zero glass instances.
+///| `fade` sets the ramp distance from the inner edge (defaults to `size`).
+///| `pure=true` removes the ground tint veil and keeps saturation neutral (`1.0`), suited for photos and media.
+///| `easing` selects the progressive blur falloff curve (defaults to `paint::ProgressiveEasing::EaseOut`).
+#render_thread
+pub fn ProgressiveBlur(
+  parent : view::View,
+  edge~ : BlurEdge = BlurEdge::Top,
+  size~ : (view::View) -> Double,
+  fade? : (view::View) -> Double,
+  blur~ : Double = desktop_tokens::progressive_blur,
+  pure~ : Bool = false,
+  shield~ : Bool = true,
+  ground? : (view::View) -> Int64,
+  easing~ : paint::ProgressiveEasing = paint::ProgressiveEasing::EaseOut,
+) -> view::View {
+  let fill_ground = match ground {
+    Some(f) => f
+    None => fn(v) { desktop_tokens::theme(v).canvas }
+  }
+  let fade_len = match fade {
+    Some(f) => f
+    None => size
+  }
+  parent.box(fn(band : view::View) -> Unit {
+    let host = band.layout_parent()
+    let thick = fn() -> Double {
+      let s = size(band)
+      if s <= 0.0 {
+        return 0.0
+      }
+      match host {
+        Some(h) =>
+        match h.laid_size_told() {
+          Some((pw, ph)) => {
+            let dim = match edge { Top | Bottom => ph; Start | End => pw }
+            if dim <= 0.0 { 0.0 } else { s.min(dim) }
+          }
+          None => s
+        }
+        None => s
+      }
+    }
+    let ramp = fn() -> Double {
+      let s = thick()
+      let f = fade_len(band)
+      if f <= 0.0 { 0.0 } else if f > s { s } else { f }
+    }
+    let edges = match edge {
+      Top => (Some(0.0), Some(0.0), None, Some(0.0))
+      Bottom => (None, Some(0.0), Some(0.0), Some(0.0))
+      Start => (Some(0.0), None, Some(0.0), Some(0.0))
+      End => (Some(0.0), Some(0.0), Some(0.0), None)
+    }
+    let _ = band.over(view::Live::Is(true)).over_logical(view::Live::Is(edges))
+    match edge {
+      Top | Bottom => { let _ = band.height(view::Live::By(fn() { Some(thick()) })) }
+      Start | End => { let _ = band.width(view::Live::By(fn() { Some(thick()) })) }
+    }
+    let _ = band.fades(view::Live::By(fn() {
+      let f = ramp()
+      let logical = match edge {
+        Top => (0.0, 0.0, 0.0, f)
+        Bottom => (0.0, f, 0.0, 0.0)
+        Start => (0.0, 0.0, f, 0.0)
+        End => (f, 0.0, 0.0, 0.0)
+      }
+      fades_from_start(band, logical)
+    }))
+    if !shield {
+      let _ = band.points(view::Live::Is(false))
+    }
+    let _ = band.box(fn(fill : view::View) -> Unit {
+      let _ = fill
+      .over(view::Live::Is(true))
+      .over_logical(view::Live::Is((Some(0.0), Some(0.0), Some(0.0), Some(0.0))))
+      .points(view::Live::Is(false))
+      progressive_blur_fill(
+        fill,
+        ground=fill_ground,
+        active=fn() { thick() > 0.0 },
+        blur~,
+        pure~,
+        easing~,
+      )
+      if shield {
+        let _ = signals::untracked(fn() { fill.pointed() })
+      }
+    })
+  })
+}
+
+///| Clamps the scroll-edge blur band height to the viewport's laid-out height minus minimum room for the tallest
+///| control step and its outer focus ring (`theme.control(Xl).h + 2 * focus_ring_room`: 48pt in Standard/Comfortable,
+///| 44pt in Compact), returning `0.0` when the measured viewport height is `<= 0.0` so short or collapsed viewports
+///| never clip focus rings or leak glass.
+fn progressive_blur_edge_cap(viewport : view::View, edge_size : Double) -> () -> Double {
+  let h = if edge_size > 0.0 { edge_size } else { 0.0 }
+  fn() -> Double {
+    if h <= 0.0 {
+      return 0.0
+    }
+    match viewport.laid_size_told() {
+      Some((_, vh)) => {
+        if vh <= 0.0 {
+          return 0.0
+        }
+        let min_room = desktop_tokens::theme(viewport).control(desktop_tokens::ControlStep::Xl).h + 2.0 * desktop_tokens::focus_ring_room
+        let avail = vh - min_room
+        if avail <= 0.0 { 0.0 } else if avail < h { avail } else { h }
+      }
+      None => h
+    }
+  }
+}
+
+///| Top-edge progressive blur overlay used by `ScrollArea` and `Page`: height is clamped to `cap()` (fixed while
+///| scrolling for `tree_laid == 0`), fades in via `alpha` on the glass fill node as `scroll.drawn_now()` moves past
+///| `0`, and emits glass only while active and scrolled past `0.5pt` so a viewport at rest emits zero hidden glass and
+///| draws zero idle frames.
+#render_thread
+fn progressive_blur_scroll_edge(
+  viewport : view::View,
+  scroll : view::Scroll,
+  effect : () -> desktop_tokens::ScrollEdgeEffect,
+  cap : () -> Double,
+  blur : Double,
+  easing : paint::ProgressiveEasing,
+) -> Unit {
+  let _ = viewport.box(fn(band : view::View) -> Unit {
+    let active = fn() -> Bool {
+      cap() > 0.0 && effect() != desktop_tokens::ScrollEdgeEffect::None && scroll.drawn_now() > 0.5
+    }
+    let alpha = fn() -> Double {
+      let h = cap()
+      if h <= 0.0 || effect() == desktop_tokens::ScrollEdgeEffect::None {
+        0.0
+      } else {
+        (scroll.drawn_now() / h).min(1.0).max(0.0)
+      }
+    }
+    let _ = band
+    .over(view::Live::Is(true))
+    .over_logical(view::Live::Is((Some(0.0), Some(0.0), None, Some(0.0))))
+    .height(view::Live::By(fn() { Some(cap()) }))
+    .fades(view::Live::By(fn() { (0.0, 0.0, 0.0, cap()) }))
+    .points(view::Live::Is(false))
+    let _ = band.box(fn(fill : view::View) -> Unit {
+      let _ = fill
+      .over(view::Live::Is(true))
+      .over_logical(view::Live::Is((Some(0.0), Some(0.0), Some(0.0), Some(0.0))))
+      .alpha(view::Live::By(alpha))
+      .points(view::Live::Is(false))
+      progressive_blur_fill_by(
+        fill,
+        ground=fn(v) { desktop_tokens::theme(v).canvas },
+        active~,
+        blur~,
+        pure=fn() { effect() == desktop_tokens::ScrollEdgeEffect::PureProgressiveBlur },
+        easing~,
+      )
+    })
+  })
+}

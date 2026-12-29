@@ -84,6 +84,66 @@ fn liquid_frost_glass(solid : Int64) -> paint::Glass {
   )
 }
 
+///| Progressive blur descriptor modulated by the host node's `View::fades` ramp: tinted with `solid` when
+///| `pure == false`, clear with neutral saturation when `pure == true`. Falls back to `fallback` (the theme canvas) if
+///| `solid` is transparent (`alpha == 0`). When glass is forced solid by the system or renderer, the resolved opaque
+///| colour is drawn as the fallback fade automatically.
+fn progressive_blur_glass(
+  dark : Bool,
+  solid : Int64,
+  fallback : Int64,
+  blur~ : Double,
+  pure~ : Bool,
+  easing~ : paint::ProgressiveEasing = paint::ProgressiveEasing::EaseOut,
+) -> paint::Glass {
+  let s = (if (solid & 0xFFL) == 0L { fallback } else { solid }) | 0xFFL
+  let base = if pure {
+    paint::Glass::frosted(blur~, tint=0L, solid=s, saturation=1.0, progressive=true)
+  } else {
+    paint::Glass::frosted(
+      blur~,
+      tint=desktop_tokens::with_alpha(s, desktop_tokens::progressive_tint_share(dark)),
+      solid=s,
+      saturation=desktop_tokens::progressive_saturation,
+      progressive=true,
+    )
+  }
+  base.with_progressive_easing(easing)
+}
+
+///| Fills `v` with a reactive progressive blur layer while `active()` holds (zero glass instances when inactive or
+///| zero-sized). Switching `pure()` updates glass in place with zero relayout (`tree_laid == 0`).
+fn progressive_blur_fill_by(
+  v : view::View,
+  ground~ : (view::View) -> Int64,
+  active~ : () -> Bool,
+  blur~ : Double = desktop_tokens::progressive_blur,
+  pure~ : () -> Bool,
+  easing~ : paint::ProgressiveEasing = paint::ProgressiveEasing::EaseOut,
+) -> Unit {
+  let _ = v
+  .ground(view::Live::Is(0L))
+  .glass(view::Live::By(fn() {
+    if !active() {
+      return None
+    }
+    let th = desktop_tokens::theme(v)
+    Some(progressive_blur_glass(th.dark, ground(v), th.canvas, blur~, pure=pure(), easing~))
+  }))
+}
+
+///| Fills `v` with a progressive blur layer while `active()` holds (zero glass instances when inactive or zero-sized).
+fn progressive_blur_fill(
+  v : view::View,
+  ground~ : (view::View) -> Int64,
+  active~ : () -> Bool,
+  blur~ : Double = desktop_tokens::progressive_blur,
+  pure~ : Bool = false,
+  easing~ : paint::ProgressiveEasing = paint::ProgressiveEasing::EaseOut,
+) -> Unit {
+  progressive_blur_fill_by(v, ground~, active~, blur~, pure=fn() { pure }, easing~)
+}
+
 ///| `v` made what a player's controls stand on over a picture, `r` round: what is under it blurred by `media_blur`, the
 ///| paint's ground laid over it `media_ground_share` opaque, whatever the material of the subtree (solid where the system
 ///| draws glass so), and the paint's edge inside it. `paint` is followed. The one blur at rest: over a picture whose

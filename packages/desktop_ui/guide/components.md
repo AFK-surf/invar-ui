@@ -177,7 +177,8 @@ your own.
 | **`ResizablePanelGroup`** `ResizablePanel` `ResizableHandle` | Three or more parts with hands between them. | Two (`SplitView`). |
 | **`Accordion`** | Several titles that fold, one or many open: questions and answers. | One (`Collapsible`). |
 | **`Collapsible`** `DisclosureGroup` | One part that folds; the same on a ground of its own. A field in it that is wrong opens it as the form is sent. At its head's end how what it holds is doing (`value`, `trailing`). | Several (`Accordion`). |
-| **`ScrollArea`** | A part of a page with an edge, scrolled by itself; sideways with `axis=.ScrollX`. | A page (`Page`); a long list (`DataTable`). |
+| **`ScrollArea`** | A part of a page with an edge, scrolled by itself; sideways with `axis=.ScrollX`; opt-in top progressive blur with `scroll_edge=`. | A page (`Page`); a long list (`DataTable`). |
+| **`ProgressiveBlur`** | An opt-in variable blur overlay anchored to an edge (`Top`, `Bottom`, `Start`, `End`), tinted or `pure=true` over photos, defaulting to `paint::ProgressiveEasing::EaseOut` (override via `easing~`). | Default resting chrome (opt-in only). |
 | **`WellGroup`** | Rows on one grey ground, inside a dialog or a card. | Rows of a page (`Section`). |
 | **`TreeView`** | Things within things, opened and closed: folders, layers; rows may carry a trailing count (`badge`) and a row menu (`entries`). | Places of the app (`Sidebar`). |
 | **`PickList`** | Any number of things in rows of your own, one picked: mail, orders, an inventory. `added=` shows the one just made. | A few (`Item`s in a `Section`); compared by columns (`DataTable`). |

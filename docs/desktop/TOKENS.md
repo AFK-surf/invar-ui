@@ -947,6 +947,12 @@ pub fn PresetWindow(root : view::View, code~ : String) -> view::View {
   regular sheet (`LiquidLook::sheet()`) as frosted glass (`paint::Glass::frosted`): what is under it blurred by
   `frost_blur` (24), saturated `frost_saturation` (1.6) times, the floating fill over it at `frost_tint_share` (72%), its
   ground clear, its rim and solid shadow kept; no bend, no bevel, drawn once and at rest after (`a_liquid_glass.pion`).
+- Progressive blur (opt-in): `ScrollEdgeEffect` (`None` by default, `ProgressiveBlur`, `PureProgressiveBlur`) is switched
+  per subtree via `provide_scroll_edge` (outside `SuitePreset`'s frozen base-36 URL code) or per viewport on `ScrollArea`
+  and `Page` (`scroll_edge=`, `edge_size=` default `scroll_edge_h` 40, `scroll_edge_easing=` default
+  `paint::ProgressiveEasing::EaseOut`), or standalone via `ProgressiveBlur(easing=)`. Radius `progressive_blur` (32),
+  veil `progressive_tint_light` (50%) / `progressive_tint_dark` (60%), saturation `progressive_saturation` (1.055);
+  `PureProgressiveBlur` uses no veil and saturation `1.0`. Zero hidden glass at top rest.
 - Material: `Solid` is the default. `SurfaceMaterial::LiquidGlass` turns a subtree's
   floating chrome (a menu, a popover, a sheet's head, a held knob) to liquid glass; every other surface stays solid,
   and where the system asks for less transparency glass is drawn as `Solid`. Glass is drawn by the one atom

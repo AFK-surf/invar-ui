@@ -1,0 +1,708 @@
+import "desktop_audit"
+import "desktop_tokens"
+import "paint"
+import "signals"
+import "ui"
+import "view"
+
+///| Collects all progressive-blur scene instances (`kind == 5.0` and `pad.z < -0.5`) from the last frame.
+fn progressive_blur_test_instances(t : ui::Tester) -> Array[(Double, Double, Double, Double, Double)] {
+  let sc = t.scene()
+  let out : Array[(Double, Double, Double, Double, Double)] = []
+  let mut i = 0
+  while i < sc.ninst {
+    let b = i * ui::inst_size
+    let kind = sc.inst[b + 5].to_double()
+    let pad_z = sc.inst[b + 22].to_double()
+    if (kind - 5.0).abs() < 0.01 && pad_z < -0.5 {
+      out.push((sc.inst[b].to_double(), sc.inst[b + 1].to_double(), sc.inst[b + 2].to_double(), sc.inst[b + 3].to_double(), sc.inst[b + 7].to_double()))
+    }
+    i = i + 1
+  }
+  out
+}
+
+test "progressive blur: desktop four edges and RTL Start/End positioning" {
+  let cases = [
+    (BlurEdge::Top, TextDirection::Ltr, 24.0, 24.0, 600.0, 40.0, (0.0, 0.0, 0.0, 40.0)),
+    (BlurEdge::Bottom, TextDirection::Ltr, 24.0, 384.0, 600.0, 40.0, (0.0, 40.0, 0.0, 0.0)),
+    (BlurEdge::Start, TextDirection::Ltr, 24.0, 24.0, 40.0, 400.0, (0.0, 0.0, 40.0, 0.0)),
+    (BlurEdge::End, TextDirection::Ltr, 584.0, 24.0, 40.0, 400.0, (40.0, 0.0, 0.0, 0.0)),
+    (BlurEdge::Start, TextDirection::Rtl, 584.0, 24.0, 40.0, 400.0, (40.0, 0.0, 0.0, 0.0)),
+    (BlurEdge::End, TextDirection::Rtl, 24.0, 24.0, 40.0, 400.0, (0.0, 0.0, 40.0, 0.0)),
+  ]
+  for c in cases {
+    let (edge, dir, want_x, want_y, want_w, want_h, want_fade) = c
+    let t = test_support_tester(test_support_preset(), w=648.0, fn(p) {
+      let _ = DirectionProvider(p, dir=fn() { dir }, children=fn(d) {
+        let _ = d.box(fn(box : view::View) -> Unit {
+          let _ = box.fixed(600.0, 400.0)
+          let _ = ProgressiveBlur(box, edge~, size=fn(_v) { 40.0 })
+        })
+      })
+    })
+    t.resize(648.0, 448.0)
+    let _ = t.frames(2, ms=16.0)
+    let insts = progressive_blur_test_instances(t)
+    debug_assert(insts.length() == 1, "expected 1 instance, got \{insts.length()}")
+    let (x, y, w, h, blur) = insts[0]
+    debug_assert((x - want_x).abs() < 0.5 && (y - want_y).abs() < 0.5 && (w - want_w).abs() < 0.5 && (h - want_h).abs() < 0.5, "rect mismatch: (\{x}, \{y}, \{w}, \{h}) vs (\{want_x}, \{want_y}, \{want_w}, \{want_h})")
+    debug_assert((blur - desktop_tokens::progressive_blur).abs() < 0.01, "default blur radius: \{blur}")
+    let sc = t.scene()
+    let mut found_fade = false
+    for i in 0..<sc.ninst {
+      let b = i * ui::inst_size
+      if (sc.inst[b + 5].to_double() - 5.0).abs() < 0.01 && sc.inst[b + 22].to_double() < -0.5 {
+        let l = sc.inst[b + 57].to_double().abs()
+        let tp = sc.inst[b + 53].to_double().abs()
+        let r = sc.inst[b + 59].to_double().abs()
+        let bt = sc.inst[b + 55].to_double().abs()
+        if (l - want_fade.0).abs() < 0.5 && (tp - want_fade.1).abs() < 0.5 && (r - want_fade.2).abs() < 0.5 && (bt - want_fade.3).abs() < 0.5 {
+          found_fade = true
+        }
+      }
+    }
+    debug_assert(found_fade, "fade mismatch")
+    t.dispose()
+  }
+}
+
+test "progressive blur: desktop pure vs tinted, custom blur, dark/light, size <= 0, shield, and glass_solid" {
+  for dark in [false, true] {
+    for pure in [false, true] {
+      let preset = test_support_preset()
+      preset.set(desktop_tokens::SuitePreset::default().with_dark(dark))
+      let t = test_support_tester(preset, w=400.0, fn(p) {
+        let _ = p.box(fn(box : view::View) -> Unit {
+          let _ = box.fixed(400.0, 300.0)
+          let _ = ProgressiveBlur(box, size=fn(_v) { 48.0 }, blur=24.0, pure~)
+        })
+      })
+      t.resize(400.0, 300.0)
+      let _ = t.frames(2, ms=16.0)
+      let mut found = false
+      for d in t.drawn() {
+        if d.glass is Some(g) {
+          found = true
+          debug_assert(!g.liquid && g.progressive && (g.blur - 24.0).abs() < 0.01, "progressive frosted blur=24")
+          let th = desktop_tokens::Theme::from_preset(preset.untracked())
+          if pure {
+            debug_assert(g.tint == 0L && (g.saturation - 1.0).abs() < 0.001, "pure recipe")
+          } else {
+            let want = desktop_tokens::with_alpha(th.canvas | 0xFFL, desktop_tokens::progressive_tint_share(dark))
+            debug_assert(g.tint == want && (g.saturation - desktop_tokens::progressive_saturation).abs() < 0.001, "tinted recipe")
+          }
+        }
+      }
+      debug_assert(found, "no glass drawn")
+      debug_assert(test_support_idle(t) == 0, "idle at rest")
+      t.dispose()
+    }
+  }
+  let size = signals::signal(0.0)
+  let t0 = test_support_tester(test_support_preset(), w=400.0, fn(p) {
+    let _ = p.box(fn(box : view::View) -> Unit {
+      let _ = box.fixed(400.0, 300.0)
+      let _ = ProgressiveBlur(box, size=fn(_v) { size.get() })
+    })
+  })
+  t0.resize(400.0, 300.0)
+  let _ = t0.frames(2, ms=16.0)
+  debug_assert(progressive_blur_test_instances(t0).length() == 0, "size=0 emits zero glass")
+  size.set(40.0)
+  let _ = t0.frames(2, ms=16.0)
+  debug_assert(progressive_blur_test_instances(t0).length() == 1, "size>0 emits glass")
+  ui::set_glass_solid(Some(true))
+  let _ = t0.frames(2, ms=16.0)
+  debug_assert(t0.drawn_glass().length() == 0, "glass_solid removes glass")
+  let th0 = desktop_tokens::Theme::from_preset(test_support_preset().untracked())
+  let want_r = ((th0.canvas >> 24) & 0xFFL).to_int().to_double() / 255.0
+  let want_g = ((th0.canvas >> 16) & 0xFFL).to_int().to_double() / 255.0
+  let want_b = ((th0.canvas >> 8) & 0xFFL).to_int().to_double() / 255.0
+  let s0 = t0.scene()
+  let mut saw_solid = false
+  for i in 0..<s0.ninst {
+    let b = i * ui::inst_size
+    if (s0.inst[b + 5].to_double() - 0.0).abs() < 0.01 &&
+    (s0.inst[b + 2].to_double() - 400.0).abs() < 0.5 &&
+    (s0.inst[b + 3].to_double() - 40.0).abs() < 0.5 &&
+    (s0.inst[b + 8].to_double() - want_r).abs() < 0.02 &&
+    (s0.inst[b + 9].to_double() - want_g).abs() < 0.02 &&
+    (s0.inst[b + 10].to_double() - want_b).abs() < 0.02 &&
+    s0.inst[b + 11].to_double() > 0.98 {
+      saw_solid = true
+    }
+  }
+  debug_assert(saw_solid, "glass_solid fallback fill must match light canvas (not black or transparent)")
+  ui::set_glass_solid(None)
+  t0.dispose()
+
+  for shield in [true, false] {
+    let hits = signals::signal(0)
+    let ts = test_support_tester(test_support_preset(), w=400.0, fn(p) {
+      let _ = p.box(fn(box : view::View) -> Unit {
+        let _ = box.fixed(400.0, 300.0)
+        let _ = box.box(fn(btn : view::View) -> Unit {
+          let _ = btn.over(view::Live::Is(true)).over_logical(view::Live::Is((Some(0.0), None, None, Some(0.0)))).fixed(120.0, 32.0)
+          let _ = btn.on_press(fn() { hits.set(hits.untracked() + 1) }).says(view::Live::Is(Some(view::said(view::Role::Button, label="Under"))))
+        })
+        let _ = ProgressiveBlur(box, size=fn(_v) { 48.0 }, shield~)
+      })
+    })
+    ts.resize(400.0, 300.0)
+    let _ = ts.frames(2, ms=16.0)
+    let (bx, by, _, _) = ts.get(view::Role::Button, label="Under").rect
+    ts.tap(bx + 20.0, by + 16.0)
+    let _ = ts.frames(2, ms=16.0)
+    debug_assert(hits.untracked() == (if shield { 0 } else { 1 }), "shield=\{shield} hits=\{hits.untracked()}")
+    ts.dispose()
+  }
+}
+
+test "progressive blur: ScrollArea and Page default to zero glass and enable progressive blur with zero relayout on scroll" {
+  // Default: zero glass even when scrolled.
+  let sd = view::Scroll::new()
+  let td = test_support_tester(test_support_preset(), w=600.0, fn(p) {
+    let _ = Page(p, title=fn() { "Overview" }, scroll=sd, children=fn(c) {
+      let _ = c.box(fn(b : view::View) -> Unit { let _ = b.height(view::Live::Is(Some(1200.0))) })
+    })
+  })
+  td.resize(600.0, 400.0)
+  let _ = td.frames(2, ms=16.0)
+  sd.put(120.0)
+  let _ = td.frames(2, ms=16.0)
+  debug_assert(td.drawn_glass().length() == 0, "default Page emits zero glass")
+  td.dispose()
+
+  // Opt-in via provide_scroll_edge on ScrollArea & Page.
+  for is_page in [false, true] {
+    let eff = signals::signal(desktop_tokens::ScrollEdgeEffect::None)
+    let sc = view::Scroll::new()
+    let t = test_support_tester(test_support_preset(), w=600.0, fn(p) {
+      desktop_tokens::provide_scroll_edge(p, fn() { eff.get() })
+      if is_page {
+        let _ = Page(p, title=fn() { "Feed" }, scroll=sc, children=fn(c) {
+          let _ = c.box(fn(b : view::View) -> Unit { let _ = b.height(view::Live::Is(Some(1200.0))) })
+        })
+      } else {
+        let _ = ScrollArea(p, height=300.0, scroll=sc, children=fn(c) {
+          let _ = c.box(fn(b : view::View) -> Unit { let _ = b.height(view::Live::Is(Some(1200.0))) })
+        })
+      }
+    })
+    t.resize(600.0, 400.0)
+    let _ = t.frames(2, ms=16.0)
+    debug_assert(t.drawn_glass().length() == 0, "None at top: zero glass")
+    debug_assert(test_support_idle(t) == 0, "idle at top")
+    eff.set(desktop_tokens::ScrollEdgeEffect::ProgressiveBlur)
+    let _ = t.frame(ms=16.0)
+    debug_assert(t.frame_perf().tree_laid == 0, "enabling scroll edge lays out nothing")
+    debug_assert(t.drawn_glass().length() == 0, "at top (scroll=0): zero hidden glass")
+    debug_assert(test_support_idle(t) == 0, "ProgressiveBlur at top: idle == 0")
+    for y in [10.0, 20.0, 25.0, 60.0, 120.0] {
+      sc.put(y)
+      let _ = t.frame(ms=16.0)
+      debug_assert(t.frame_perf().tree_laid == 0, "scrolling to \{y} must not lay out")
+      debug_assert(progressive_blur_test_instances(t).length() == 1, "scrolling to \{y} emits progressive blur")
+      if y == 20.0 {
+        let s = t.scene()
+        let mut saw_mid = false
+        for i in 0..<s.ninst {
+          let b = i * ui::inst_size
+          if (s.inst[b + 5].to_double() - 5.0).abs() < 0.01 && s.inst[b + 22].to_double() < -0.5 {
+            let a = s.inst[b + 15].to_double()
+            debug_assert(a > 0.0 && a < 1.0, "mid-scroll alpha at y=20 must be in (0, 1), got \{a}")
+            saw_mid = true
+          }
+        }
+        debug_assert(saw_mid, "saw mid-scroll progressive blur instance")
+        desktop_audit::walk_on(t, 200)
+        debug_assert(test_support_idle(t) == 0, "idle == 0 while resting mid-scroll with progressive blur active")
+      }
+    }
+    eff.set(desktop_tokens::ScrollEdgeEffect::PureProgressiveBlur)
+    let _ = t.frame(ms=16.0)
+    debug_assert(t.frame_perf().tree_laid == 0, "switching to PureProgressiveBlur lays out nothing")
+    let mut is_pure = false
+    for d in t.drawn() {
+      if d.glass is Some(g) && g.progressive && g.tint == 0L && (g.saturation - 1.0).abs() < 0.001 {
+        is_pure = true
+      }
+    }
+    debug_assert(is_pure, "switched to pure recipe")
+    sc.put(0.0)
+    let _ = t.frames(2, ms=16.0)
+    debug_assert(t.drawn_glass().length() == 0, "scrolled back to top: zero glass")
+    desktop_audit::walk_on(t, 200)
+    debug_assert(test_support_idle(t) == 0, "quiet back at top")
+    t.dispose()
+  }
+
+  // Explicit per-instance scroll_edge= on ScrollArea.
+  let s2 = view::Scroll::new()
+  let te = test_support_tester(test_support_preset(), w=600.0, fn(p) {
+    let _ = ScrollArea(p, height=200.0, scroll=s2, scroll_edge=fn() { desktop_tokens::ScrollEdgeEffect::ProgressiveBlur }, children=fn(c) {
+      let _ = c.box(fn(b : view::View) -> Unit { let _ = b.height(view::Live::Is(Some(800.0))) })
+    })
+  })
+  te.resize(600.0, 400.0)
+  let _ = te.frames(2, ms=16.0)
+  debug_assert(te.drawn_glass().length() == 0, "explicit scroll_edge at top: zero glass")
+  s2.put(40.0)
+  let _ = te.frames(2, ms=16.0)
+  debug_assert(progressive_blur_test_instances(te).length() == 1, "explicit scroll_edge scrolled: emits glass")
+  te.dispose()
+}
+
+test "progressive blur: overlay_layer avoids wrapping ScrollArea when unset, and tracks live when set" {
+  // Unset: ScrollArea inside overlay_layer returns the scroller node itself (zero extra wrapper nodes).
+  let s_unset = view::Scroll::new()
+  let got_unset : signals::Ref[Option[view::View]] = signals::ref_new(None)
+  let t1 = test_support_tester(test_support_preset(), w=600.0, fn(p) {
+    overlay_layer(p, fn(layer) {
+      got_unset.v = Some(ScrollArea(layer, height=200.0, scroll=s_unset, children=fn(c) {
+        let _ = c.box(fn(b : view::View) -> Unit { let _ = b.height(view::Live::Is(Some(600.0))) })
+      }))
+    })
+  })
+  t1.resize(600.0, 400.0)
+  let _ = t1.frames(2, ms=16.0)
+  let area_v = test_support_node(got_unset)
+  let shown_v = match s_unset.shown_by() { Some(v) => v; None => abort("scroll not bound") }
+  debug_assert(area_v.id() == shown_v.id(), "unset overlay_layer must not wrap ScrollArea")
+  t1.dispose()
+
+  // Set (even initially None): overlay_layer tracks switches to ProgressiveBlur live.
+  let eff = signals::signal(desktop_tokens::ScrollEdgeEffect::None)
+  let s_set = view::Scroll::new()
+  let t2 = test_support_tester(test_support_preset(), w=600.0, fn(p) {
+    desktop_tokens::provide_scroll_edge(p, fn() { eff.get() })
+    overlay_layer(p, fn(layer) {
+      let _ = ScrollArea(layer, height=200.0, scroll=s_set, children=fn(c) {
+        let _ = c.box(fn(b : view::View) -> Unit { let _ = b.height(view::Live::Is(Some(600.0))) })
+      })
+    })
+  })
+  t2.resize(600.0, 400.0)
+  let _ = t2.frames(2, ms=16.0)
+  s_set.put(60.0)
+  let _ = t2.frames(2, ms=16.0)
+  debug_assert(progressive_blur_test_instances(t2).length() == 0, "overlay starts at None")
+  eff.set(desktop_tokens::ScrollEdgeEffect::ProgressiveBlur)
+  let _ = t2.frames(2, ms=16.0)
+  debug_assert(progressive_blur_test_instances(t2).length() == 1, "overlay tracks live switch to ProgressiveBlur")
+  t2.dispose()
+}
+
+test "progressive blur: short 40pt and 60pt ScrollArea keep default Button focus ring visible, collapsed 0pt emits zero glass, and Scroll::across skips edge" {
+  // Short 40pt viewport: min_room = ControlStep::M (32pt) + 2*4pt ring = 40pt -> cap shrinks to 0pt (zero glass).
+  // Default Button + outer focus ring must stay strictly inside [vp_top, vp_bot] with zero focus_ring_faults.
+  let s40 = view::Scroll::new()
+  let t40 = test_support_tester(test_support_preset(), w=400.0, fn(p) {
+    let _ = ScrollArea(p, height=40.0, scroll=s40, scroll_edge=fn() { desktop_tokens::ScrollEdgeEffect::ProgressiveBlur }, children=fn(c) {
+      let _ = c.padding(view::Live::Is((desktop_tokens::focus_ring_room, 0.0, desktop_tokens::focus_ring_room, 0.0))).gap(view::Live::Is(4.0))
+      for i in 0..<8 {
+        let _ = Button(c, label=fn() { "Row \{i}" }, on_press=fn() { () })
+      }
+    })
+  })
+  t40.resize(400.0, 200.0)
+  let _ = t40.frames(2, ms=16.0)
+  let vp40_top = 24.0
+  let vp40_bot = vp40_top + 40.0
+  test_support_tab_to(t40, "Row 4")
+  let _ = t40.frames(2, ms=16.0)
+  t40.key(ui::key_tab, mods=ui::mod_shift_key)
+  let _ = t40.frames(4, ms=16.0)
+  debug_assert(test_support_focus(t40).contains("Row 3"), "Shift+Tab must focus Row 3, got \{test_support_focus(t40)}")
+  let r3 = t40.get(view::Role::Button, label="Row 3").rect
+  let inst40 = progressive_blur_test_instances(t40)
+  debug_assert(inst40.length() == 0, "40pt viewport must shrink cap to 0pt (zero glass), got \{inst40.length()}")
+  debug_assert(r3.1 >= vp40_top - 0.5 && r3.1 + r3.3 <= vp40_bot + 0.5, "Row 3 must stay visible inside 40pt viewport: \{r3.1}..\{r3.1 + r3.3} vs \{vp40_top}..\{vp40_bot}")
+  let f40 = desktop_audit::focus_ring_faults(t40)
+  debug_assert(f40.length() == 0, "40pt viewport focus_ring_faults must be 0: \{f40.join(", ")}")
+  t40.dispose()
+
+  // Short 60pt viewport: min_room = ControlStep::Xl (40pt) + 2*4pt ring = 48pt -> cap shrinks to 12pt.
+  // Both ButtonSize::L (36+8=44pt) and a 40pt ControlStep::Xl focusable control (40+8=48pt) keep focus & ring in [0, 60].
+  let s60 = view::Scroll::new()
+  let t60 = test_support_tester(test_support_preset(), w=400.0, fn(p) {
+    let _ = ScrollArea(p, height=60.0, scroll=s60, scroll_edge=fn() { desktop_tokens::ScrollEdgeEffect::ProgressiveBlur }, children=fn(c) {
+      let _ = c.padding(view::Live::Is((desktop_tokens::focus_ring_room, 0.0, desktop_tokens::focus_ring_room, 0.0))).gap(view::Live::Is(4.0))
+      for i in 0..<8 {
+        let _ = Button(c, label=fn() { "Six \{i}" }, size=ButtonSize::L, on_press=fn() { () })
+      }
+    })
+  })
+  t60.resize(400.0, 200.0)
+  let _ = t60.frames(2, ms=16.0)
+  let vp60_top = 24.0
+  let vp60_bot = vp60_top + 60.0
+  test_support_tab_to(t60, "Six 4")
+  let _ = t60.frames(2, ms=16.0)
+  t60.key(ui::key_tab, mods=ui::mod_shift_key)
+  let _ = t60.frames(4, ms=16.0)
+  debug_assert(test_support_focus(t60).contains("Six 3"), "Shift+Tab must focus Six 3, got \{test_support_focus(t60)}")
+  let r60 = t60.get(view::Role::Button, label="Six 3").rect
+  let inst60 = progressive_blur_test_instances(t60)
+  debug_assert(inst60.length() == 1 && inst60[0].3 <= 12.5, "60pt viewport cap must shrink to <= 12pt, got len=\{inst60.length()}")
+  debug_assert(r60.1 >= vp60_top + inst60[0].3 - 0.5 && r60.1 + r60.3 <= vp60_bot + 0.5, "Six 3 (ButtonSize::L) must stay visible inside 60pt viewport: \{r60.1}..\{r60.1 + r60.3} vs \{vp60_top + inst60[0].3}..\{vp60_bot}")
+  let f60 = desktop_audit::focus_ring_faults(t60)
+  debug_assert(f60.length() == 0, "60pt viewport ButtonSize::L focus_ring_faults must be 0: \{f60.join(", ")}")
+  t60.dispose()
+
+  let s60x = view::Scroll::new()
+  let t60x = test_support_tester(test_support_preset(), w=400.0, fn(p) {
+    let _ = ScrollArea(p, height=60.0, scroll=s60x, scroll_edge=fn() { desktop_tokens::ScrollEdgeEffect::ProgressiveBlur }, children=fn(c) {
+      let _ = c.padding(view::Live::Is((desktop_tokens::focus_ring_room, 0.0, desktop_tokens::focus_ring_room, 0.0))).gap(view::Live::Is(4.0))
+      for i in 0..<8 {
+        let _ = c.box(fn(b : view::View) -> Unit {
+          let _ = b.fills_across(view::Live::Is(true)).height(view::Live::Is(Some(desktop_tokens::ControlStep::Xl.metrics().h)))
+          let _ = b.focusable(view::Live::Is(true)).on_press(fn() { () }).says(view::Live::Is(Some(view::said(view::Role::Button, label="Xl \{i}"))))
+          let _ = focus_ring_on(b, by=b)
+        })
+      }
+    })
+  })
+  t60x.resize(400.0, 200.0)
+  let _ = t60x.frames(2, ms=16.0)
+  test_support_tab_to(t60x, "Xl 4")
+  let _ = t60x.frames(2, ms=16.0)
+  t60x.key(ui::key_tab, mods=ui::mod_shift_key)
+  let _ = t60x.frames(4, ms=16.0)
+  debug_assert(test_support_focus(t60x).contains("Xl 3"), "Shift+Tab must focus Xl 3, got \{test_support_focus(t60x)}")
+  let r60x = t60x.get(view::Role::Button, label="Xl 3").rect
+  let inst60x = progressive_blur_test_instances(t60x)
+  debug_assert(inst60x.length() == 1 && inst60x[0].3 <= 12.5, "60pt viewport Xl cap must shrink to <= 12pt")
+  debug_assert(r60x.1 >= vp60_top + inst60x[0].3 - 0.5 && r60x.1 + r60x.3 <= vp60_bot + 0.5, "Xl 3 must stay visible inside 60pt viewport: \{r60x.1}..\{r60x.1 + r60x.3} vs \{vp60_top + inst60x[0].3}..\{vp60_bot}")
+  let f60x = desktop_audit::focus_ring_faults(t60x)
+  debug_assert(f60x.length() == 0, "60pt viewport Xl focus_ring_faults must be 0: \{f60x.join(", ")}")
+  t60x.dispose()
+
+  // contents=true slot clamps ProgressiveBlur to 20pt layout_parent without fault.
+  let faulted = signals::ref_new("")
+  let tc = test_support_tester(test_support_preset(), w=400.0, fn(p) {
+    let _ = p.faults_to(fn(msg) { faulted.v = msg })
+    let _ = p.box(fn(holder : view::View) -> Unit {
+      let _ = holder.fills_across(view::Live::Is(true)).height(view::Live::Is(Some(20.0)))
+      holder.show(fn() { true }, at_once=true, contents=true, fn(s) {
+        let _ = ProgressiveBlur(s, edge=BlurEdge::Top, size=fn(_v) { 56.0 })
+      })
+    })
+  })
+  tc.resize(400.0, 200.0)
+  let _ = tc.frames(2, ms=16.0)
+  debug_assert(faulted.v == "", "contents=true must produce zero faults: \{faulted.v}")
+  let inst_c = progressive_blur_test_instances(tc)
+  debug_assert(inst_c.length() == 1 && (inst_c[0].3 - 20.0).abs() < 0.5, "contents=true ProgressiveBlur height must clamp to 20.0pt, got len=\{inst_c.length()}")
+  tc.dispose()
+
+  // Scrolled long list dynamically collapsed to height=0.0 must emit zero glass and not leak.
+  let sc_zero = view::Scroll::new()
+  let box_h = signals::signal(200.0)
+  let tz = test_support_tester(test_support_preset(), w=400.0, fn(p) {
+    desktop_tokens::provide_scroll_edge(p, fn() { desktop_tokens::ScrollEdgeEffect::ProgressiveBlur })
+    let _ = p.box(fn(holder : view::View) -> Unit {
+      let _ = holder.fills_across(view::Live::Is(true)).height(view::Live::By(fn() { Some(box_h.get()) }))
+      let _ = ScrollArea(holder, scroll=sc_zero, children=fn(c) {
+        let _ = c.box(fn(b : view::View) -> Unit { let _ = b.height(view::Live::Is(Some(800.0))) })
+      })
+    })
+  })
+  tz.resize(400.0, 300.0)
+  let _ = tz.frames(2, ms=16.0)
+  sc_zero.put(80.0)
+  let _ = tz.frames(2, ms=16.0)
+  debug_assert(progressive_blur_test_instances(tz).length() == 1, "scrolled 200pt viewport emits glass")
+  box_h.set(0.0)
+  let _ = tz.frames(2, ms=16.0)
+  debug_assert(progressive_blur_test_instances(tz).length() == 0, "collapsed 0pt viewport must emit zero glass")
+  tz.dispose()
+
+  // Shift+Tab upward focus movement clears the 40pt blur band via top_covered on a regular viewport.
+  let sf = view::Scroll::new()
+  let tf = test_support_tester(test_support_preset(), w=400.0, fn(p) {
+    let _ = ScrollArea(p, height=200.0, scroll=sf, scroll_edge=fn() { desktop_tokens::ScrollEdgeEffect::ProgressiveBlur }, children=fn(c) {
+      let _ = c.gap(view::Live::Is(8.0))
+      for i in 0..<12 {
+        let _ = Button(c, label=fn() { "Item \{i}" }, on_press=fn() { () })
+      }
+    })
+  })
+  tf.resize(400.0, 300.0)
+  let _ = tf.frames(2, ms=16.0)
+  let top_y = tf.get(view::Role::Button, label="Item 0").rect.1
+  // Move focus to Item 3 and scroll so Item 2 sits under the 40pt blur band.
+  test_support_tab_to(tf, "Item 3")
+  sf.put(tf.get(view::Role::Button, label="Item 2").rect.1 - top_y - 10.0)
+  let _ = tf.frames(2, ms=16.0)
+  tf.key(ui::key_tab, mods=ui::mod_shift_key)
+  let _ = tf.frames(4, ms=16.0)
+  let item2_y = tf.get(view::Role::Button, label="Item 2").rect.1
+  debug_assert(item2_y >= top_y + 39.0, "Shift+Tab must scroll Item 2 clear of 40pt blur band: item2_y=\{item2_y}, top_y=\{top_y}")
+  tf.dispose()
+
+  // Plain-text ScrollArea outer focus ring must not be clipped under provide_scroll_edge (None or ProgressiveBlur).
+  for eff_val in [desktop_tokens::ScrollEdgeEffect::None, desktop_tokens::ScrollEdgeEffect::ProgressiveBlur] {
+    let st = view::Scroll::new()
+    let tr = test_support_tester(test_support_preset(), w=400.0, fn(p) {
+      desktop_tokens::provide_scroll_edge(p, fn() { eff_val })
+      let _ = ScrollArea(p, height=120.0, scroll=st, label=fn() { "Notes" }, children=fn(c) {
+        for i in 0..<10 {
+          let _ = Label(c, text=fn() { "Paragraph line \{i} with scrollable text." })
+        }
+      })
+    })
+    tr.resize(400.0, 240.0)
+    let _ = tr.frames(2, ms=16.0)
+    tr.key(ui::key_tab)
+    let _ = tr.frames(3, ms=16.0)
+    let faults = desktop_audit::focus_ring_faults(tr)
+    debug_assert(faults.length() == 0, "ScrollArea outer focus ring must not be clipped: \{faults.join(", ")}")
+    tr.dispose()
+  }
+
+  // Scroll::across() skips top progressive blur band even with axis=ScrollY default.
+  let sx = view::Scroll::across()
+  let tx = test_support_tester(test_support_preset(), w=400.0, fn(p) {
+    let _ = ScrollArea(p, height=120.0, scroll=sx, scroll_edge=fn() { desktop_tokens::ScrollEdgeEffect::ProgressiveBlur }, children=fn(c) {
+      let _ = c.box(fn(b : view::View) -> Unit { let _ = b.fixed(800.0, 100.0) })
+    })
+  })
+  tx.resize(400.0, 200.0)
+  let _ = tx.frames(2, ms=16.0)
+  sx.put(60.0)
+  let _ = tx.frames(2, ms=16.0)
+  debug_assert(progressive_blur_test_instances(tx).length() == 0, "Scroll::across must not attach top progressive blur band")
+  tx.dispose()
+}
+
+test "progressive blur: transparent ground falls back to theme canvas instead of black" {
+  let preset = test_support_preset()
+  preset.set(desktop_tokens::SuitePreset::default().with_dark(false))
+  let t = test_support_tester(preset, w=400.0, fn(p) {
+    let _ = p.box(fn(box : view::View) -> Unit {
+      let _ = box.fixed(400.0, 300.0)
+      let _ = ProgressiveBlur(box, size=fn(_v) { 48.0 }, ground=fn(_v) { 0L })
+    })
+  })
+  t.resize(400.0, 300.0)
+  let _ = t.frames(2, ms=16.0)
+  let th = desktop_tokens::Theme::from_preset(preset.untracked())
+  let mut found = false
+  for d in t.drawn() {
+    if d.glass is Some(g) {
+      found = true
+      debug_assert(g.solid == (th.canvas | 0xFFL) && g.solid != 0x000000FFL, "transparent ground must fall back to light canvas: \{g.solid}")
+    }
+  }
+  debug_assert(found, "progressive blur glass drawn")
+  t.dispose()
+}
+
+test "progressive blur: plain-text Page focus ring paints after blur and solid fallback, and Scroll::across skips edge" {
+  // Plain-text Page: Tab focus + scroll 48pt -> focus ring paints AFTER progressive blur (and solid fallback) with 0 focus_ring_faults.
+  for solid in [false, true] {
+    let sc = view::Scroll::new()
+    let preset = test_support_preset()
+    let t = test_support_tester(preset, w=480.0, fn(p) {
+      let _ = Page(
+        p,
+        title=fn() { "Notes" },
+        scroll=sc,
+        scroll_edge=fn() { desktop_tokens::ScrollEdgeEffect::ProgressiveBlur },
+        children=fn(col) {
+          for i in 0..<24 {
+            let _ = Body(col, text=fn() { "Paragraph \{i}: plain scrollable text with no focusable children inside." })
+          }
+        },
+      )
+    })
+    t.resize(480.0, 220.0)
+    let _ = t.frames(3, ms=16.0)
+    t.key(ui::key_tab, mods=0)
+    let _ = t.frames(2, ms=16.0)
+    sc.put(48.0)
+    if solid {
+      ui::set_glass_solid(Some(true))
+    }
+    let _ = t.frames(3, ms=16.0)
+    let faults = desktop_audit::focus_ring_faults(t)
+    let fmsg = faults.join(", ")
+    debug_assert(faults.length() == 0, "solid=\{solid}: focus_ring_faults must be empty, got \{fmsg}")
+    let s = t.scene()
+    let mut cover_idx = -1
+    let mut cover_w = 0.0
+    for i in 0..<s.ninst {
+      let b = i * ui::inst_size
+      let kind = s.inst[b + 5].to_double()
+      let w = s.inst[b + 2].to_double()
+      let h = s.inst[b + 3].to_double()
+      if !solid && (kind - 5.0).abs() < 0.01 && s.inst[b + 22].to_double() < -0.5 {
+        cover_idx = i
+        cover_w = w
+      } else if solid && (kind - 0.0).abs() < 0.01 && w >= 400.0 && (h - 40.0).abs() < 1.0 {
+        cover_idx = i
+        cover_w = w
+      }
+    }
+    let mut ring_idx = -1
+    for i in 0..<s.ninst {
+      let b = i * ui::inst_size
+      let kind = s.inst[b + 5].to_double()
+      let w = s.inst[b + 2].to_double()
+      let h = s.inst[b + 3].to_double()
+      let bw = s.inst[b + 6].to_double()
+      let fill_a = s.inst[b + 11].to_double()
+      if (kind - 0.0).abs() < 0.01 && fill_a < 0.01 && (bw - desktop_tokens::focus_w).abs() < 0.1 && (w - cover_w).abs() < 8.0 && h >= 100.0 {
+        ring_idx = i
+      }
+    }
+    if solid {
+      ui::set_glass_solid(None)
+    }
+    debug_assert(cover_idx >= 0, "solid=\{solid}: expected blur or solid fallback cover instance")
+    debug_assert(ring_idx > cover_idx, "solid=\{solid}: focus ring (\{ring_idx}) must paint after cover (\{cover_idx})")
+    t.dispose()
+  }
+
+  // Page with Scroll::across() must not attach the vertical progressive blur band.
+  let sx = view::Scroll::across()
+  let tx = test_support_tester(test_support_preset(), w=400.0, fn(p) {
+    let _ = Page(
+      p,
+      title=fn() { "Wide" },
+      scroll=sx,
+      scroll_edge=fn() { desktop_tokens::ScrollEdgeEffect::ProgressiveBlur },
+      children=fn(col) { let _ = col.box(fn(b) { let _ = b.fixed(900.0, 400.0) }) },
+    )
+  })
+  tx.resize(400.0, 220.0)
+  let _ = tx.frames(2, ms=16.0)
+  sx.put(60.0)
+  let _ = tx.frames(2, ms=16.0)
+  debug_assert(progressive_blur_test_instances(tx).length() == 0, "Page with Scroll::across must emit zero glass")
+  tx.dispose()
+}
+
+test "progressive blur: default EaseOut curve and explicit Soft, Linear, CubicBezier passthrough on ProgressiveBlur, ScrollArea, and Page" {
+  let check_easing = fn(build : (view::View) -> Unit, setup : (ui::Tester) -> Unit, expected : paint::ProgressiveEasing, label : String) {
+    let preset = test_support_preset()
+    preset.set(desktop_tokens::SuitePreset::default().with_dark(false))
+    let t = test_support_tester(preset, w=400.0, build)
+    t.resize(400.0, 300.0)
+    let _ = t.frames(2, ms=16.0)
+    setup(t)
+    let _ = t.frames(2, ms=16.0)
+    let mut found = false
+    for d in t.drawn() {
+      if d.glass is Some(g) {
+        found = true
+        let got = g.progressive_easing()
+        match (got, expected) {
+          (paint::ProgressiveEasing::CubicBezier(gx1, gy1, gx2, gy2), paint::ProgressiveEasing::CubicBezier(ex1, ey1, ex2, ey2)) =>
+          debug_assert(
+            (gx1 - ex1).abs() < 0.002 && (gy1 - ey1).abs() < 0.002 && (gx2 - ex2).abs() < 0.002 && (gy2 - ey2).abs() < 0.002,
+            "\{label}: expected (\{ex1}, \{ey1}, \{ex2}, \{ey2}), got (\{gx1}, \{gy1}, \{gx2}, \{gy2})",
+          )
+          _ => debug_assert(got == expected, "\{label}: easing mismatch")
+        }
+      }
+    }
+    debug_assert(found, "\{label}: progressive blur glass drawn")
+    t.dispose()
+  }
+  let noop = fn(_t : ui::Tester) -> Unit { () }
+  let custom = paint::ProgressiveEasing::CubicBezier(0.25, 0.1, 0.25, 1.0)
+  // Standalone ProgressiveBlur: default EaseOut + explicit Soft / Linear / CubicBezier.
+  check_easing(fn(p) {
+    let _ = p.box(fn(box : view::View) -> Unit {
+      let _ = box.fixed(400.0, 300.0)
+      let _ = ProgressiveBlur(box, size=fn(_v) { 48.0 })
+    })
+  }, noop, paint::ProgressiveEasing::EaseOut, "ProgressiveBlur default")
+  check_easing(fn(p) {
+    let _ = p.box(fn(box : view::View) -> Unit {
+      let _ = box.fixed(400.0, 300.0)
+      let _ = ProgressiveBlur(box, size=fn(_v) { 48.0 }, easing=paint::ProgressiveEasing::Soft)
+    })
+  }, noop, paint::ProgressiveEasing::Soft, "ProgressiveBlur Soft")
+  check_easing(fn(p) {
+    let _ = p.box(fn(box : view::View) -> Unit {
+      let _ = box.fixed(400.0, 300.0)
+      let _ = ProgressiveBlur(box, size=fn(_v) { 48.0 }, easing=paint::ProgressiveEasing::Linear)
+    })
+  }, noop, paint::ProgressiveEasing::Linear, "ProgressiveBlur Linear")
+  check_easing(fn(p) {
+    let _ = p.box(fn(box : view::View) -> Unit {
+      let _ = box.fixed(400.0, 300.0)
+      let _ = ProgressiveBlur(box, size=fn(_v) { 48.0 }, easing=custom)
+    })
+  }, noop, custom, "ProgressiveBlur CubicBezier")
+  // ScrollArea: default EaseOut + explicit overrides.
+  let sa1 = view::Scroll::new()
+  check_easing(fn(p) {
+    let _ = ScrollArea(
+      p,
+      height=200.0,
+      scroll=sa1,
+      scroll_edge=fn() { desktop_tokens::ScrollEdgeEffect::ProgressiveBlur },
+      children=fn(col) { let _ = col.box(fn(b) { let _ = b.fixed(300.0, 800.0) }) },
+    )
+  }, fn(_t) { sa1.put(64.0) }, paint::ProgressiveEasing::EaseOut, "ScrollArea default")
+  let sa2 = view::Scroll::new()
+  check_easing(fn(p) {
+    let _ = ScrollArea(
+      p,
+      height=200.0,
+      scroll=sa2,
+      scroll_edge=fn() { desktop_tokens::ScrollEdgeEffect::PureProgressiveBlur },
+      scroll_edge_easing=paint::ProgressiveEasing::Soft,
+      children=fn(col) { let _ = col.box(fn(b) { let _ = b.fixed(300.0, 800.0) }) },
+    )
+  }, fn(_t) { sa2.put(64.0) }, paint::ProgressiveEasing::Soft, "ScrollArea Soft")
+  let sa3 = view::Scroll::new()
+  check_easing(fn(p) {
+    let _ = ScrollArea(
+      p,
+      height=200.0,
+      scroll=sa3,
+      scroll_edge=fn() { desktop_tokens::ScrollEdgeEffect::ProgressiveBlur },
+      scroll_edge_easing=custom,
+      children=fn(col) { let _ = col.box(fn(b) { let _ = b.fixed(300.0, 800.0) }) },
+    )
+  }, fn(_t) { sa3.put(64.0) }, custom, "ScrollArea CubicBezier")
+  // Page: default EaseOut + explicit Linear / CubicBezier.
+  let pg1 = view::Scroll::new()
+  check_easing(fn(p) {
+    let _ = Page(
+      p,
+      title=fn() { "Docs" },
+      scroll=pg1,
+      scroll_edge=fn() { desktop_tokens::ScrollEdgeEffect::ProgressiveBlur },
+      children=fn(col) { let _ = col.box(fn(b) { let _ = b.fixed(300.0, 800.0) }) },
+    )
+  }, fn(_t) { pg1.put(64.0) }, paint::ProgressiveEasing::EaseOut, "Page default")
+  let pg2 = view::Scroll::new()
+  check_easing(fn(p) {
+    let _ = Page(
+      p,
+      title=fn() { "Docs" },
+      scroll=pg2,
+      scroll_edge=fn() { desktop_tokens::ScrollEdgeEffect::ProgressiveBlur },
+      scroll_edge_easing=paint::ProgressiveEasing::Linear,
+      children=fn(col) { let _ = col.box(fn(b) { let _ = b.fixed(300.0, 800.0) }) },
+    )
+  }, fn(_t) { pg2.put(64.0) }, paint::ProgressiveEasing::Linear, "Page Linear")
+  let pg3 = view::Scroll::new()
+  check_easing(fn(p) {
+    let _ = Page(
+      p,
+      title=fn() { "Docs" },
+      scroll=pg3,
+      scroll_edge=fn() { desktop_tokens::ScrollEdgeEffect::PureProgressiveBlur },
+      scroll_edge_easing=custom,
+      children=fn(col) { let _ = col.box(fn(b) { let _ = b.fixed(300.0, 800.0) }) },
+    )
+  }, fn(_t) { pg3.put(64.0) }, custom, "Page CubicBezier")
+}
