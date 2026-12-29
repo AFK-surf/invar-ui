@@ -26,6 +26,7 @@ fn main() -> Int {
     ("select-default", shots_select_default),
     ("select-focus", shots_select_focus),
     ("navigation", shots_navigation),
+    ("window-controls", shots_window_controls),
     ("layout", shots_layout),
     ("menus", shots_menus),
     ("charts-traces", shots_charts_traces),

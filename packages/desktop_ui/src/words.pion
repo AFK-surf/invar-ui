@@ -1793,6 +1793,37 @@ pub fn TimelineWords::zh() -> TimelineWords {
   }
 }
 
+///| Words that change with the screen's language: desktop window caption controls.
+pub struct WindowControlsWords {
+  pub group : String
+  pub minimize : String
+  pub maximize : String
+  pub restore : String
+  pub close : String
+}
+
+///|
+pub fn WindowControlsWords::en() -> WindowControlsWords {
+  WindowControlsWords::{
+    group: "Window controls",
+    minimize: "Minimize",
+    maximize: "Maximize",
+    restore: "Restore",
+    close: "Close",
+  }
+}
+
+///|
+pub fn WindowControlsWords::zh() -> WindowControlsWords {
+  WindowControlsWords::{
+    group: "窗口控制",
+    minimize: "最小化",
+    maximize: "最大化",
+    restore: "还原",
+    close: "关闭",
+  }
+}
+
 ///| All of them (see the file's head).
 pub struct Words {
   pub common : CommonWords
@@ -1822,6 +1853,7 @@ pub struct Words {
   pub email : EmailWords
   pub editor : MarkdownEditorWords
   pub assistant : AssistantWords
+  pub window : WindowControlsWords
 }
 
 ///| English, the default (one table, however often it is asked).
@@ -1864,6 +1896,7 @@ fn words_make_en() -> Words {
     email: EmailWords::en(),
     editor: MarkdownEditorWords::en(),
     assistant: AssistantWords::en(),
+    window: WindowControlsWords::en(),
   }
 }
 
@@ -1897,6 +1930,7 @@ fn words_make_zh() -> Words {
     email: EmailWords::zh(),
     editor: MarkdownEditorWords::zh(),
     assistant: AssistantWords::zh(),
+    window: WindowControlsWords::zh(),
   }
 }
 

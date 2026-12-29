@@ -548,6 +548,33 @@ fn said_otherwise_moved() -> Array[SaidOtherwiseRow] {
       let lit = fn(s : SaidOtherwiseSeen) { let (_, _, w, _) = s.at(view::Role::Button, "Edit"); for d in s.drawn { if d.w == w && d.ground != 0L && d.words == "" { return true } } false }
       !lit(was) && lit(now)
     }),
+    said_otherwise_row("WindowControls shown", fn(p, set) {
+      let _ = WindowControls(p, shown=fn() { set })
+    }, fn(was, now) {
+      was.count(view::Role::Button) == 0 && now.count(view::Role::Button) == 3
+    }),
+    said_otherwise_row("WindowControls maximized", fn(p, set) {
+      let _ = WindowControls(p, shown=fn() { true }, maximized=fn() { set })
+    }, fn(was, now) {
+      was.says("Maximize") && !now.says("Maximize") && now.says("Restore")
+    }),
+    said_otherwise_row("WindowControls height", fn(p, set) {
+      let _ = WindowControls(p, shown=fn() { true }, height=if set { desktop_tokens::WindowControlsHeight::Tall } else { desktop_tokens::WindowControlsHeight::Compact })
+    }, fn(was, now) {
+      let (_, _, _, h0) = was.at(view::Role::Button, "Close")
+      let (_, _, _, h1) = now.at(view::Role::Button, "Close")
+      h0 == desktop_tokens::win_ctrl_h_compact && h1 == desktop_tokens::win_ctrl_h_tall
+    }),
+    said_otherwise_row("WindowControls show_minimize", fn(p, set) {
+      let _ = WindowControls(p, shown=fn() { true }, show_minimize=!set)
+    }, fn(was, now) {
+      was.count(view::Role::Button) == 3 && now.count(view::Role::Button) == 2 && !now.says("Minimize")
+    }),
+    said_otherwise_row("WindowControls show_maximize", fn(p, set) {
+      let _ = WindowControls(p, shown=fn() { true }, show_maximize=!set)
+    }, fn(was, now) {
+      was.count(view::Role::Button) == 3 && now.count(view::Role::Button) == 2 && !now.says("Maximize")
+    }),
   ]
 }
 

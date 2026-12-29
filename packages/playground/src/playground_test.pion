@@ -1822,7 +1822,7 @@ test "desktop registry: every Desktop component (14 sections), sections fold, ho
   debug_assert(desktop_ready(), "the Desktop registry is empty")
   let all = desktop_catalog()
   // (their number stands here alone: a component comes in, or goes, on purpose)
-  debug_assert(all.length() == 156, "expected 156 Desktop components, got \{all.length()}")
+  debug_assert(all.length() == 157, "expected 157 Desktop components, got \{all.length()}")
   debug_assert(desktop_sections.length() == 14, "expected 14 Desktop sections, got \{desktop_sections.length()}")
   let valid_secs : Array[String] = []
   for s in desktop_sections {

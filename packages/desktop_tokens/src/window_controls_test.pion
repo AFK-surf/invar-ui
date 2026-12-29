@@ -1,0 +1,27 @@
+test "window_controls tokens: heights, geometry and close contrast" {
+  debug_assert(WindowControlsHeight::Compact.pt() == 32.0, "compact height")
+  debug_assert(WindowControlsHeight::Regular.pt() == 40.0, "regular height")
+  debug_assert(WindowControlsHeight::Tall.pt() == 48.0, "tall height")
+  debug_assert(win_ctrl_w == 46.0, "button width")
+  debug_assert(win_ctrl_glyph == 10.0, "glyph box")
+  debug_assert(win_ctrl_stroke == 1.0 && win_ctrl_stroke_contrast == 1.5, "strokes")
+  debug_assert(is_p3(win_ctrl_close_bg), "close hover bg carries P3 tag")
+  debug_assert(is_p3(win_ctrl_close_press_bg), "close press bg carries P3 tag")
+  let hover_lc = apca_min(win_ctrl_close_ink, win_ctrl_close_bg)
+  let press_lc = apca_min(win_ctrl_close_ink, win_ctrl_close_press_bg)
+  debug_assert(hover_lc >= lc_text, "white close glyph reads on hover red: Lc=\{hover_lc}")
+  debug_assert(press_lc >= lc_text, "white close glyph reads on press red: Lc=\{press_lc}")
+}
+
+test "window_controls tokens: glyph ink and wash adapt to active and contrast" {
+  for dark in [false, true] {
+    let th = Theme::of(dark)
+    debug_assert(win_ctrl_glyph_ink(th, true, false) == th.ink, "active ink")
+    debug_assert(win_ctrl_glyph_ink(th, false, true) == th.ink, "more contrast keeps full ink when inactive")
+    debug_assert(win_ctrl_glyph_ink(th, false, false) == with_alpha(th.ink, win_ctrl_inactive_alpha), "inactive ink faded")
+    debug_assert(win_ctrl_wash(th, false, false) == th.hover, "hover wash")
+    debug_assert(win_ctrl_wash(th, true, false) == th.press, "press wash")
+    debug_assert(win_ctrl_wash(th, false, true) == th.press, "more contrast hover wash")
+    debug_assert(win_ctrl_wash(th, true, true) != th.hover, "more contrast press wash")
+  }
+}

@@ -1,0 +1,82 @@
+///| Window caption controls (minimize, maximize/restore, close): their Windows 11 geometry, colours and contrast helpers.
+///| No view nodes are built here; `desktop_ui::WindowControls` reads these tokens and delegates all painting to
+///| `a_window_controls.pion`.
+
+///| Standard height roles for a strip of desktop window controls.
+#derive(Eq)
+pub enum WindowControlsHeight {
+  ///| Standard Windows 11 compact caption bar height (`32pt`).
+  Compact
+  ///| Standard desktop toolbar / title bar height (`40pt`).
+  Regular
+  ///| Tall desktop title bar / tab strip height (`48pt`).
+  Tall
+}
+
+///| The height of `self` in points.
+pub fn WindowControlsHeight::pt(self : WindowControlsHeight) -> Double {
+  match self {
+    Compact => win_ctrl_h_compact
+    Regular => win_ctrl_h_regular
+    Tall => win_ctrl_h_tall
+  }
+}
+
+///| Width of one caption button (`46pt`; three buttons span `138pt`).
+pub let win_ctrl_w : Double = 46.0
+
+///| Compact caption bar height (`32pt`).
+pub let win_ctrl_h_compact : Double = 32.0
+
+///| Regular toolbar / title bar height (`40pt`).
+pub let win_ctrl_h_regular : Double = 40.0
+
+///| Tall title bar / tab strip height (`48pt`).
+pub let win_ctrl_h_tall : Double = 48.0
+
+///| Side length of the platform caption vector box (`10pt × 10pt`; fixed caption geometry, not a `g_*` icon step).
+let win_ctrl_box : Double = 10.0
+
+///|
+pub let win_ctrl_glyph : Double = win_ctrl_box
+
+///| Default stroke width of a caption glyph (`1pt`).
+pub let win_ctrl_stroke : Double = 1.0
+
+///| Stroke width of a caption glyph when more contrast is asked for (`1.5pt`).
+pub let win_ctrl_stroke_contrast : Double = 1.5
+
+///| Corner radius of the maximize and restore vector outlines (`1pt`; fixed caption geometry, not an `r_*` surface step).
+let win_ctrl_corner : Double = 1.0
+
+///|
+pub let win_ctrl_glyph_r : Double = win_ctrl_corner
+
+///| Opacity of a caption glyph when its window is inactive.
+pub let win_ctrl_inactive_alpha : Double = 0.40
+
+///| Close button hover ground (Display P3 10-bit via OKLCH).
+pub let win_ctrl_close_bg : Int64 = from_oklch(0.5361, 0.1912, 30.07)
+
+///| Close button pressed ground (Display P3 10-bit via OKLCH).
+pub let win_ctrl_close_press_bg : Int64 = from_oklch(0.4998, 0.1772, 30.13)
+
+///| Close button glyph ink when hovered or pressed.
+pub let win_ctrl_close_ink : Int64 = 0xFFFFFFFFL
+
+///| Glyph ink for a caption button in `th`: full ink when the window is active or more contrast is asked for, else faded
+///| by `win_ctrl_inactive_alpha`.
+pub fn win_ctrl_glyph_ink(th : Theme, active : Bool, more_contrast : Bool) -> Int64 {
+  if active || more_contrast { th.ink } else { with_alpha(th.ink, win_ctrl_inactive_alpha) }
+}
+
+///| Hover or press wash for minimize and maximize/restore buttons in `th`, stepped up when more contrast is asked for.
+pub fn win_ctrl_wash(th : Theme, pressed : Bool, more_contrast : Bool) -> Int64 {
+  if more_contrast {
+    if pressed { over(th.press, th.hover) } else { th.press }
+  } else if pressed {
+    th.press
+  } else {
+    th.hover
+  }
+}

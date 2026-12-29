@@ -217,6 +217,58 @@ fn dsh_pick_list(b : view::View, _st : St, card : Bool) -> Unit {
   })
 }
 
+///| A borderless desktop title bar with Windows-style caption buttons (`WindowControls`).
+fn dsh_window_controls(b : view::View, st : St, card : Bool) -> Unit {
+  let maxed = signals::signal(false)
+  let focused = signals::signal(true)
+  let h_idx = signals::signal(0)
+  let make_bar = fn(parent : view::View, h : desktop_tokens::WindowControlsHeight) -> Unit {
+    let _ = parent.box(fn(bar : view::View) {
+      let _ = bar.row(view::Live::Is(true)).height(view::Live::Is(Some(h.pt()))).lines_up(view::Live::Is(Some(view::Along::Middle))).ground(view::Live::By(fn() { desktop_tokens::theme(bar).well }))
+      desktop_ui::provide_fill_under(bar, fn() { desktop_tokens::theme(bar).well })
+      let _ = bar.box(fn(title : view::View) {
+        let _ = title.grow(view::Live::Is(1.0)).padding_logical(view::Live::Is((0.0, desktop_tokens::sp_12, 0.0, desktop_tokens::sp_12)))
+        let _ = desktop_ui::Label(title, text=fn() { "Workspace" }, role=desktop_tokens::TextRole::Meta)
+      })
+      let _ = desktop_ui::WindowControls(
+        bar,
+        height=h,
+        shown=fn() { true },
+        maximized=fn() { maxed.get() },
+        active=fn() { focused.get() },
+        snap=false,
+        on_minimize=fn() { st.say("Minimize") },
+        on_maximize=fn() {
+          maxed.set(!maxed.get())
+          st.say(if maxed.get() { "Maximize" } else { "Restore" })
+        },
+        on_close=fn() { st.say("Close") },
+      )
+    })
+  }
+  if card {
+    d_col(b, 0.0, width=240.0, fn(c) {
+      make_bar(c, desktop_tokens::WindowControlsHeight::Compact)
+    })
+    return
+  }
+  d_col(b, desktop_tokens::sp_16, width=480.0, fn(c) {
+    let _ = c.box(fn(slot : view::View) {
+      let _ = desktop_ui::Segmented(slot, label=fn() { "Height" }, labels=fn() { ["Compact", "Regular", "Tall"] }, selected=fn() { h_idx.get() }, on_select=fn(i) { h_idx.set(i) })
+    })
+    let _ = c.box(fn(row : view::View) {
+      let _ = row.row(view::Live::Is(true)).gap(view::Live::Is(desktop_tokens::sp_16)).lines_up(view::Live::Is(Some(view::Along::Middle)))
+      ddai_labelled_switch(row, "Maximized", maxed)
+      ddai_labelled_switch(row, "Active window", focused)
+    })
+    let _ = c.box(fn(wrap : view::View) {
+      wrap.show(fn() { h_idx.get() == 0 }, at_once=true, fn(s) { make_bar(s, desktop_tokens::WindowControlsHeight::Compact) })
+      wrap.show(fn() { h_idx.get() == 1 }, at_once=true, fn(s) { make_bar(s, desktop_tokens::WindowControlsHeight::Regular) })
+      wrap.show(fn() { h_idx.get() == 2 }, at_once=true, fn(s) { make_bar(s, desktop_tokens::WindowControlsHeight::Tall) })
+    })
+  })
+}
+
 ///| This file's entries.
 pub fn desktop_entries_shell() -> Array[DesktopEntry] {
   [
@@ -225,5 +277,6 @@ pub fn desktop_entries_shell() -> Array[DesktopEntry] {
     dpo_entry("search-button", "Search Button", "搜索按钮", "search", "Button drawn as a search field that opens a search elsewhere.", "外观像搜索框、点按后在别处打开搜索的按钮。", "SearchButton", "import \"signals\"\n\nlet open = signals::signal(false)\ndesktop_ui::SearchButton(\n  parent,\n  label=fn() { \"Search files\" },\n  keys=[\"⌘\", \"K\"],\n  on_press=fn() { open.set(true) },\n)", dsh_search_button),
     dpo_entry("side-drawer", "Side Drawer", "侧边抽屉", "overlays", "Navigation brought in from the side of a narrow window, dragged back out.", "在窄窗口中从侧边滑入、可拖回去的导航面板。", "SideDrawer", "import \"invar_icons\"\nimport \"signals\"\n\nlet open = signals::signal(false)\ndesktop_ui::SideDrawer(\n  parent,\n  open~,\n  label=fn() { \"Navigation\" },\n  children=fn(panel) {\n    let _ = desktop_ui::SidebarRow(panel, label=fn() { \"Inbox\" }, icon=invar_icons::inbox(), on_press=fn() { open.set(false) })\n  },\n)", dsh_side_drawer),
     dpo_entry("sidebar-row", "Sidebar Row", "侧栏行", "navigation", "One row of a navigation an app lays out itself: a place, a title or a page.", "供应用自行排布导航的单行：入口、分组标题或子页面。", "SidebarRow", "import \"invar_icons\"\nimport \"signals\"\n\nlet chosen = signals::signal(\"inbox\")\ndesktop_ui::SidebarRow(\n  parent,\n  label=fn() { \"Inbox\" },\n  icon=invar_icons::inbox(),\n  count=fn() { \"12\" },\n  selected=fn() { chosen.get() == \"inbox\" },\n  on_press=fn() { chosen.set(\"inbox\") },\n)", dsh_sidebar_row),
+    dpo_entry("window-controls", "Window Controls", "窗口控制按钮", "layout", "Minimize, maximize/restore and close buttons for borderless desktop windows.", "供无边框桌面窗口使用的最小化、最大化/还原与关闭按钮。", "WindowControls", "desktop_ui::WindowControls(parent, shown=fn() { true })", dsh_window_controls),
   ]
 }

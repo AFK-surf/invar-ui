@@ -6,7 +6,7 @@ import "view"
 
 test "desktop demos (an app's shell): each filed in a known section, translated and with a snippet that names it" {
   let mine = desktop_entries_shell()
-  debug_assert(mine.length() == 5, "\{mine.length()} of them")
+  debug_assert(mine.length() == 6, "\{mine.length()} of them")
   for e in mine {
     debug_assert(desktop_entry_of(e.id) is Some(_), "\{e.id} not registered")
     debug_assert(desktop_section_name(e.section, Lang::En) != "", "\{e.id}: section \{e.section}")

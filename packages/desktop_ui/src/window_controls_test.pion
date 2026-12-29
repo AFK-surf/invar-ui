@@ -1,0 +1,959 @@
+///| Tests for `desktop_ui::WindowControls`: auto visibility across platforms and inset, Windows-only Snap Layouts,
+///| exact `Tree::taken_over` occlusion checks, stale hover/press handoff isolation, multi-instance candidate stack
+///| handoff for both Snap and `keep_away`, dual-window physical host isolation, custom `on_maximize` opt-out,
+///| ancestor disabled / modal / `group_alpha == 0` / non-modal overlay revocation, zoom updates, zero-walk fast path,
+///| keyboard toolbar roving (LTR & RTL), close red + inset focus ring contrast, high-contrast preset & inactive contrast
+///| floor on both canvas and well, `keep_away` scaling/clipping, hidden zero-gap `laid_nowhere`, drag vs click,
+///| localization, RTL, and preset switch.
+
+import "desktop_audit"
+import "desktop_tokens"
+import "hostapi"
+import "signals"
+import "ui"
+import "view"
+
+fn win_ctrl_test_tree() -> view::Tree {
+  match ui::view_tree() {
+    Some(tr) => tr
+    None => abort("no active view tree")
+  }
+}
+
+fn win_ctrl_test_windows(
+  preset : signals::Signal[desktop_tokens::SuitePreset],
+  body : (view::View) -> Unit,
+  w~ : Double = 500.0,
+  h~ : Double = 240.0,
+  inset~ : Bool = true,
+  begun? : () -> Unit,
+) -> ui::Tester {
+  let t = ui::Tester::tree(
+    test_support_window(preset, body, platform=desktop_tokens::DesktopPlatform::Windows),
+    w~,
+    h~,
+    dark=signals::untracked(fn() { preset.get().dark }),
+    platform=3,
+    window_inset=inset,
+    begun?=begun,
+  )
+  desktop_audit::walk_on(t, 10)
+  t
+}
+
+fn win_ctrl_test_has_ground(t : ui::Tester, want : Int64) -> Bool {
+  for d in t.drawn() {
+    if d.ground == want || (d.ground != 0L && desktop_tokens::oklab_apart(d.ground, want) < 0.02) {
+      return true
+    }
+  }
+  false
+}
+
+fn win_ctrl_test_ground_in(t : ui::Tester, rect : (Double, Double, Double, Double)) -> Int64 {
+  for d in t.drawn() {
+    if d.ground != 0L && (d.x - rect.0).abs() < 1.0 && (d.y - rect.1).abs() < 1.0 && (d.w - rect.2).abs() < 1.0 && (d.h - rect.3).abs() < 1.0 {
+      return d.ground
+    }
+  }
+  0L
+}
+
+fn win_ctrl_test_button_rect(t : ui::Tester, label : String) -> (Double, Double, Double, Double) {
+  for n in t.all(view::Role::Button) {
+    if n.label == label {
+      return n.rect
+    }
+  }
+  abort("missing button: \{label}")
+}
+
+fn win_ctrl_test_has_button(t : ui::Tester, label : String) -> Bool {
+  for n in t.all(view::Role::Button) {
+    if n.label == label {
+      return true
+    }
+  }
+  false
+}
+
+fn win_ctrl_test_shape_in(t : ui::Tester, rect : (Double, Double, Double, Double)) -> Option[view::Drawn] {
+  for d in t.drawn() {
+    if d.shapes.length() > 0 && d.x >= rect.0 - 1.0 && d.x + d.w <= rect.0 + rect.2 + 1.0 && d.y >= rect.1 - 1.0 && d.y + d.h <= rect.1 + rect.3 + 1.0 {
+      return Some(d)
+    }
+  }
+  None
+}
+
+fn win_ctrl_test_shape_count_for(t : ui::Tester, rect : (Double, Double, Double, Double)) -> Int {
+  match win_ctrl_test_shape_in(t, rect) {
+    Some(d) => d.shapes.length()
+    None => 0
+  }
+}
+
+fn win_ctrl_test_assert_zero_laid(laid : Array[Int], what : String) -> Unit {
+  for n in laid {
+    debug_assert(n == 0, "\{what}: laid out \{n}")
+  }
+}
+
+fn win_ctrl_test_ring_ink_in(t : ui::Tester, rect : (Double, Double, Double, Double)) -> Int64 {
+  for d in t.drawn() {
+    if d.ring.0 > 0.0 && (d.x - rect.0).abs() < 1.0 && (d.y - rect.1).abs() < 1.0 {
+      return d.ring.2
+    }
+  }
+  0L
+}
+
+fn win_ctrl_test_focused_label(t : ui::Tester) -> String {
+  for n in t.all(view::Role::Button) {
+    if n.focused {
+      return n.label
+    }
+  }
+  ""
+}
+
+test "window_controls: platform auto visibility and Windows-only snap registration" {
+  // macOS (0): hidden even with inset
+  let t_mac = ui::Tester::tree(test_support_window(test_support_preset(), fn(p) {
+    let _ = WindowControls(p)
+  }), w=400.0, h=120.0, platform=0, window_inset=true)
+  desktop_audit::walk_on(t_mac, 10)
+  debug_assert(t_mac.all(view::Role::Button).length() == 0, "macOS hides WindowControls")
+  debug_assert(t_mac.window_snap_rect().2 == 0.0, "macOS never registers snap")
+  t_mac.dispose()
+
+  // Linux (5): shown with inset, but never registers Windows Snap Layouts
+  let t_lin = ui::Tester::tree(test_support_window(test_support_preset(), fn(p) {
+    let _ = WindowControls(p)
+  }, platform=desktop_tokens::DesktopPlatform::Linux), w=400.0, h=120.0, platform=5, window_inset=true)
+  desktop_audit::walk_on(t_lin, 10)
+  debug_assert(t_lin.all(view::Role::Button).length() == 3, "Linux shows WindowControls when inset=true")
+  debug_assert(t_lin.window_snap_rect().2 == 0.0, "Linux never registers Windows window_snap")
+  t_lin.set_window_inset(false)
+  desktop_audit::walk_on(t_lin, 10)
+  debug_assert(t_lin.all(view::Role::Button).length() == 0, "Linux hides when inset=false")
+  t_lin.dispose()
+
+  // Windows (3): shown with inset and registers snap; inset=false hides and clears snap
+  let t_win = win_ctrl_test_windows(test_support_preset(), fn(p) {
+    let _ = WindowControls(p)
+  })
+  debug_assert(t_win.all(view::Role::Button).length() == 3, "Windows shows WindowControls when inset=true")
+  debug_assert(t_win.window_snap_rect().2 > 0.0, "Windows registers snap rect when inset=true")
+  t_win.set_window_inset(false)
+  desktop_audit::walk_on(t_win, 10)
+  debug_assert(t_win.all(view::Role::Button).length() == 0, "Windows hides when inset=false")
+  debug_assert(t_win.window_snap_rect().2 == 0.0, "Windows clears snap when inset=false")
+  t_win.dispose()
+}
+
+test "window_controls: shown override, default window_act, custom callbacks, and snap opt-outs" {
+  let shown = signals::signal(false)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = WindowControls(p, shown=fn() { shown.get() })
+  }, w=400.0)
+  desktop_audit::walk_on(t, 10)
+  debug_assert(t.all(view::Role::Button).length() == 0, "hidden mounts zero buttons")
+  shown.set(true)
+  desktop_audit::walk_on(t, 10)
+  debug_assert(t.all(view::Role::Button).length() == 3, "shown mounts three buttons")
+  t.click(view::Role::Button, label="Minimize")
+  t.click(view::Role::Button, label="Maximize")
+  t.click(view::Role::Button, label="Close")
+  debug_assert(t.window_acts() == [1, 2, 3], "default acts must be [1, 2, 3]")
+  shown.set(false)
+  desktop_audit::walk_on(t, 10)
+  debug_assert(t.all(view::Role::Button).length() == 0, "hiding unmounts all buttons")
+  t.dispose()
+
+  let log : signals::Ref[Array[String]] = signals::ref_new([])
+  let t2 = win_ctrl_test_windows(test_support_preset(), fn(p) {
+    let _ = WindowControls(
+      p,
+      shown=fn() { true },
+      on_minimize=fn() { log.v.push("min") },
+      on_maximize=fn() { log.v.push("max") },
+      on_close=fn() { log.v.push("close") },
+    )
+  })
+  debug_assert(t2.window_snap_rect().2 == 0.0, "custom on_maximize must disable native window_snap")
+  t2.click(view::Role::Button, label="Minimize")
+  t2.click(view::Role::Button, label="Maximize")
+  t2.click(view::Role::Button, label="Close")
+  debug_assert(log.v == ["min", "max", "close"], "custom callbacks called")
+  debug_assert(t2.window_acts().length() == 0, "custom callbacks suppress window_act")
+  t2.dispose()
+
+  let t_off = win_ctrl_test_windows(test_support_preset(), fn(p) {
+    let _ = WindowControls(p, shown=fn() { true }, snap=false)
+  })
+  debug_assert(t_off.window_snap_rect().2 == 0.0, "snap=false skips registration")
+  t_off.dispose()
+
+  let t_dis = win_ctrl_test_windows(test_support_preset(), fn(p) {
+    let _ = WindowControls(p, shown=fn() { true }, maximize_disabled=true)
+  })
+  debug_assert(t_dis.window_snap_rect().2 == 0.0, "maximize_disabled skips snap registration")
+  t_dis.dispose()
+
+  let t_no_max = win_ctrl_test_windows(test_support_preset(), fn(p) {
+    let _ = WindowControls(p, shown=fn() { true }, show_maximize=false)
+  })
+  debug_assert(t_no_max.all(view::Role::Button).length() == 2, "show_maximize=false mounts 2 buttons")
+  debug_assert(t_no_max.window_snap_rect().2 == 0.0, "show_maximize=false skips snap registration")
+  t_no_max.dispose()
+}
+
+test "window_controls: maximized swaps name and glyph outline count" {
+  let maxed = signals::signal(false)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = WindowControls(p, shown=fn() { true }, maximized=fn() { maxed.get() })
+  }, w=400.0)
+  desktop_audit::walk_on(t, 10)
+  debug_assert(win_ctrl_test_has_button(t, "Maximize"), "starts as Maximize")
+  let max_rect = win_ctrl_test_button_rect(t, "Maximize")
+  debug_assert(win_ctrl_test_shape_count_for(t, max_rect) == 1, "Maximize uses 1 shape")
+  maxed.set(true)
+  desktop_audit::walk_on(t, 10)
+  debug_assert(win_ctrl_test_has_button(t, "Restore"), "switches to Restore")
+  let res_rect = win_ctrl_test_button_rect(t, "Restore")
+  debug_assert(win_ctrl_test_shape_count_for(t, res_rect) == 2, "Restore uses 2 shapes")
+  t.dispose()
+
+  let t2 = test_support_tester(test_support_preset(), fn(p) {
+    let _ = WindowControls(p, shown=fn() { true })
+  }, w=400.0)
+  desktop_audit::walk_on(t2, 10)
+  debug_assert(win_ctrl_test_has_button(t2, "Maximize"), "host default unzoomed")
+  t2.set_window_zoomed(true)
+  desktop_audit::walk_on(t2, 10)
+  debug_assert(win_ctrl_test_has_button(t2, "Restore"), "follows t.set_window_zoomed(true)")
+  t2.set_window_zoomed(false)
+  desktop_audit::walk_on(t2, 10)
+  debug_assert(win_ctrl_test_has_button(t2, "Maximize"), "follows t.set_window_zoomed(false)")
+  t2.dispose()
+}
+
+test "window_controls: snap candidate stack handoff, hover/press isolation, zero-walk fast path, and zoom" {
+  let show_a = signals::signal(true)
+  let show_b = signals::signal(false)
+  let shift_a = signals::signal(0.0)
+  let unrelated_lit = signals::signal(false)
+  // Measure baseline pointer-move walks on an identical snap=false control tree first.
+  let t_ctrl = win_ctrl_test_windows(test_support_preset(), fn(p) {
+    let _ = p.box(fn(anim) {
+      let _ = anim.fixed(20.0, 20.0).ground(view::Live::By(fn() { if unrelated_lit.get() { desktop_tokens::Theme::of(false).accent } else { desktop_tokens::Theme::of(false).well } }))
+    })
+    let _ = p.box(fn(wrap_a) {
+      let _ = wrap_a.padding_logical(view::Live::By(fn() { (0.0, 0.0, 0.0, shift_a.get()) }))
+      let _ = WindowControls(wrap_a, shown=fn() { show_a.get() }, snap=false, keep_away=true)
+    })
+    let _ = WindowControls(p, shown=fn() { show_b.get() }, snap=false, keep_away=true)
+  })
+  unrelated_lit.set(true)
+  for _ in 0..<4 { let _ = t_ctrl.frame_as_host() }
+  unrelated_lit.set(false)
+  for _ in 0..<4 { let _ = t_ctrl.frame_as_host() }
+  let walked_ctrl = win_ctrl_test_tree().work.found_walked
+  t_ctrl.move_to(20.0, 20.0)
+  t_ctrl.move_to(40.0, 20.0)
+  t_ctrl.move_to(60.0, 20.0)
+  let move_delta_ctrl = win_ctrl_test_tree().work.found_walked - walked_ctrl
+  t_ctrl.dispose()
+
+  let win_cur_calls : signals::Ref[Int] = signals::ref_new(0)
+  let orig_win_cur : signals::Ref[Option[() -> Int]] = signals::ref_new(None)
+  let t = win_ctrl_test_windows(test_support_preset(), fn(p) {
+    let _ = p.box(fn(anim) {
+      let _ = anim.fixed(20.0, 20.0).ground(view::Live::By(fn() { if unrelated_lit.get() { desktop_tokens::Theme::of(false).accent } else { desktop_tokens::Theme::of(false).well } }))
+    })
+    let _ = p.box(fn(wrap_a) {
+      let _ = wrap_a.padding_logical(view::Live::By(fn() { (0.0, 0.0, 0.0, shift_a.get()) }))
+      let _ = WindowControls(wrap_a, shown=fn() { show_a.get() }, keep_away=true)
+    })
+    let _ = WindowControls(p, shown=fn() { show_b.get() }, keep_away=true)
+  }, begun=fn() {
+    let prev = hostapi::host().window_current
+    orig_win_cur.v = Some(prev)
+    hostapi::host().window_current = fn() {
+      win_cur_calls.v = win_cur_calls.v + 1
+      prev()
+    }
+  })
+  let r_a = win_ctrl_test_button_rect(t, "Maximize")
+  let s1 = t.window_snap_rect()
+  debug_assert(s1.2 > 0.0 && (s1.0 - r_a.0).abs() < 0.5 && (s1.2 - r_a.2).abs() < 0.5, "snap rect matches Maximize button")
+
+  // Zero-walk fast path on unrelated animated frames and normal pointer moves.
+  let walked0 = win_ctrl_test_tree().work.found_walked
+  let mut drawn_frames = 0
+  unrelated_lit.set(true)
+  for _ in 0..<4 {
+    if t.frame_as_host() { drawn_frames = drawn_frames + 1 }
+  }
+  unrelated_lit.set(false)
+  for _ in 0..<4 {
+    if t.frame_as_host() { drawn_frames = drawn_frames + 1 }
+  }
+  debug_assert(drawn_frames > 0, "unrelated animation actually drew frames")
+  debug_assert(win_ctrl_test_tree().work.found_walked == walked0, "unrelated frames perform zero target_at walks")
+  let walked_move = win_ctrl_test_tree().work.found_walked
+  t.move_to(20.0, 20.0)
+  t.move_to(40.0, 20.0)
+  t.move_to(60.0, 20.0)
+  let move_delta_snap = win_ctrl_test_tree().work.found_walked - walked_move
+  debug_assert(move_delta_snap <= move_delta_ctrl, "normal pointer moves add zero extra snap walks: snap=\{move_delta_snap} vs ctrl=\{move_delta_ctrl}")
+
+  // Real hover & press washes on non-client state changes, with zero layout.
+  let th = desktop_tokens::Theme::of(false)
+  let laid_hover = test_support_laid(t, fn() { t.set_window_snap(1) }, frames=40)
+  win_ctrl_test_assert_zero_laid(laid_hover, "snap hover causes zero layout")
+  let g_hover = win_ctrl_test_ground_in(t, r_a)
+  debug_assert(g_hover != 0L && desktop_tokens::oklab_apart(g_hover, th.hover) < 0.05, "snap(1) draws hover wash")
+
+  let laid_press = test_support_laid(t, fn() { t.set_window_snap(2) }, frames=40)
+  win_ctrl_test_assert_zero_laid(laid_press, "snap press causes zero layout")
+  let g_press = win_ctrl_test_ground_in(t, r_a)
+  debug_assert(g_press != 0L && g_press != g_hover, "snap(2) draws distinct press wash")
+
+  let laid_reset = test_support_laid(t, fn() { t.set_window_snap(0) }, frames=40)
+  win_ctrl_test_assert_zero_laid(laid_reset, "snap reset causes zero layout")
+  debug_assert(win_ctrl_test_ground_in(t, r_a) == 0L, "snap(0) clears wash")
+  debug_assert(test_support_idle(t) == 0, "idle after snap state reset")
+  // Client pointer event simulates releasing the prior non-client press before mounting B.
+  t.move_to(10.0, 10.0)
+  desktop_audit::walk_on(t, 5)
+
+  // Mount B over A: only B lights up, moving A does not steal B's snap rect.
+  show_b.set(true)
+  desktop_audit::walk_on(t, 10)
+  let mut r_b = r_a
+  for b in t.all(view::Role::Button) {
+    if b.label == "Maximize" && (b.rect.1 - r_a.1).abs() > 1.0 {
+      r_b = b.rect
+    }
+  }
+  t.set_window_snap(1)
+  desktop_audit::walk_on(t, 40)
+  debug_assert(win_ctrl_test_ground_in(t, r_a) == 0L, "A does not light up while B owns snap")
+  debug_assert(win_ctrl_test_ground_in(t, r_b) != 0L, "B lights up while owning snap (r_a=\{r_a.0},\{r_a.1} r_b=\{r_b.0},\{r_b.1} snap=\{t.window_snap_rect().0},\{t.window_snap_rect().1},\{t.window_snap_rect().2})")
+
+  shift_a.set(24.0)
+  desktop_audit::walk_on(t, 10)
+  let s_after_shift = t.window_snap_rect()
+  debug_assert((s_after_shift.1 - r_b.1).abs() < 0.5 && (s_after_shift.0 - r_b.0).abs() < 0.5, "moving A does not steal B's snap rect")
+
+  // Hover handoff: unmounting hovered B blocks A until snap_state clears to 0.
+  show_b.set(false)
+  desktop_audit::walk_on(t, 10)
+  debug_assert(t.window_snap_rect().2 == 0.0, "hover handoff holds snap at 0 until stale hover clears")
+  debug_assert(win_ctrl_test_ground_in(t, win_ctrl_test_button_rect(t, "Maximize")) == 0L, "A does not inherit B's hover")
+  t.set_window_snap(0)
+  desktop_audit::walk_on(t, 10)
+  let r_a_shifted = win_ctrl_test_button_rect(t, "Maximize")
+  let s_handed_back = t.window_snap_rect()
+  debug_assert(s_handed_back.2 > 0.0 && (s_handed_back.0 - r_a_shifted.0).abs() < 0.5, "clearing hover restores A's snap rect")
+  // After hover handoff, A must still receive live hover/press/reset washes (no lost active_owner subscription).
+  t.set_window_snap(1)
+  desktop_audit::walk_on(t, 40)
+  let ga_hover = win_ctrl_test_ground_in(t, r_a_shifted)
+  debug_assert(ga_hover != 0L && desktop_tokens::oklab_apart(ga_hover, th.hover) < 0.05, "A draws hover wash after hover handoff")
+  t.set_window_snap(2)
+  desktop_audit::walk_on(t, 40)
+  let ga_press = win_ctrl_test_ground_in(t, r_a_shifted)
+  debug_assert(ga_press != 0L && ga_press != ga_hover, "A draws distinct press wash after hover handoff")
+  t.set_window_snap(0)
+  desktop_audit::walk_on(t, 40)
+  debug_assert(win_ctrl_test_ground_in(t, r_a_shifted) == 0L, "A clears wash after hover handoff")
+  // Release A's prior non-client press before mounting B so B takes ownership cleanly.
+  t.move_to(22.0, 14.0)
+  desktop_audit::walk_on(t, 5)
+
+  // Press handoff: unmounting pressed B blocks A even after snap_state=0 until a client pointer event arrives.
+  show_b.set(true)
+  desktop_audit::walk_on(t, 10)
+  let mut r_b_press = r_a_shifted
+  for b in t.all(view::Role::Button) {
+    if b.label == "Maximize" && (b.rect.1 - r_a_shifted.1).abs() > 1.0 {
+      r_b_press = b.rect
+    }
+  }
+  let s_b_press = t.window_snap_rect()
+  debug_assert(s_b_press.2 > 0.0 && (s_b_press.1 - r_b_press.1).abs() < 0.5, "B takes over snap rect before press")
+  t.set_window_snap(2)
+  desktop_audit::walk_on(t, 40)
+  debug_assert(win_ctrl_test_ground_in(t, r_a_shifted) == 0L, "A does not draw press wash while B owns snap")
+  debug_assert(win_ctrl_test_ground_in(t, r_b_press) != 0L, "B draws press wash while owning snap")
+  show_b.set(false)
+  desktop_audit::walk_on(t, 10)
+  debug_assert(t.window_snap_rect().2 == 0.0, "press handoff clears snap")
+  t.set_window_snap(0)
+  desktop_audit::walk_on(t, 10)
+  debug_assert(t.window_snap_rect().2 == 0.0, "snap_state=0 alone must not release press handoff")
+  t.move_to(14.0, 12.0)
+  desktop_audit::walk_on(t, 10)
+  debug_assert(t.window_snap_rect().2 > 0.0, "client pointer event releases press handoff and restores A")
+  t.set_window_snap(1)
+  desktop_audit::walk_on(t, 40)
+  let ga_hover2 = win_ctrl_test_ground_in(t, r_a_shifted)
+  debug_assert(ga_hover2 != 0L && desktop_tokens::oklab_apart(ga_hover2, th.hover) < 0.05, "A draws hover wash after press handoff")
+  t.set_window_snap(2)
+  desktop_audit::walk_on(t, 40)
+  let ga_press2 = win_ctrl_test_ground_in(t, r_a_shifted)
+  debug_assert(ga_press2 != 0L && ga_press2 != ga_hover2, "A draws distinct press wash after press handoff")
+  t.set_window_snap(0)
+  desktop_audit::walk_on(t, 40)
+  debug_assert(win_ctrl_test_ground_in(t, r_a_shifted) == 0L, "A clears wash after press handoff")
+  t.move_to(16.0, 12.0)
+  desktop_audit::walk_on(t, 5)
+
+  // Unmounting non-owner A while B is mounted leaves B's snap rect intact (tracking B's shifted Y when A collapses).
+  show_b.set(true)
+  desktop_audit::walk_on(t, 10)
+  let r_b_keep = t.window_snap_rect()
+  debug_assert(r_b_keep.2 > 0.0, "B owns snap before unmounting A")
+  show_a.set(false)
+  desktop_audit::walk_on(t, 10)
+  let r_b_now = win_ctrl_test_button_rect(t, "Maximize")
+  let r_after_unmount_a = t.window_snap_rect()
+  debug_assert(r_after_unmount_a.2 > 0.0 && (r_after_unmount_a.0 - r_b_now.0).abs() < 0.5 && (r_after_unmount_a.1 - r_b_now.1).abs() < 0.5, "unmounting non-owner A preserves B's snap rect")
+  show_a.set(true)
+  desktop_audit::walk_on(t, 10)
+  show_b.set(false)
+  desktop_audit::walk_on(t, 10)
+
+  // Zoom update re-reports snap rect at scaled coordinates.
+  let base_w = t.window_snap_rect().2
+  ui::set_window_zoom(1.5)
+  desktop_audit::walk_on(t, 20)
+  let zoomed_w = t.window_snap_rect().2
+  ui::set_window_zoom(1.0)
+  desktop_audit::walk_on(t, 10)
+  debug_assert((zoomed_w - base_w * 1.5).abs() < 2.0, "zoom 1.5x updates snap rect width: \{zoomed_w} vs \{base_w * 1.5}")
+
+  // Unmounting last WindowControls clears snap, unregisters both stats hooks, and performs zero walks afterwards.
+  show_a.set(false)
+  desktop_audit::walk_on(t, 10)
+  debug_assert(t.window_snap_rect().2 == 0.0, "unmounting last owner clears snap rect")
+  let walked_after = win_ctrl_test_tree().work.found_walked
+  let calls_after = win_cur_calls.v
+  let mut drawn_after = 0
+  unrelated_lit.set(true)
+  for _ in 0..<4 {
+    if t.frame_as_host() { drawn_after = drawn_after + 1 }
+  }
+  unrelated_lit.set(false)
+  for _ in 0..<4 {
+    if t.frame_as_host() { drawn_after = drawn_after + 1 }
+  }
+  let calls_delta = win_cur_calls.v - calls_after
+  match orig_win_cur.v {
+    Some(prev) => hostapi::host().window_current = prev
+    None => ()
+  }
+  debug_assert(drawn_after > 0, "post-unmount animation actually drew frames")
+  debug_assert(win_ctrl_test_tree().work.found_walked == walked_after, "no frame walks after last unmount")
+  debug_assert(calls_delta == 0, "both on_frame_stats hooks unregistered after last unmount: window_current delta=\{calls_delta}")
+  t.dispose()
+}
+
+test "window_controls: exact taken_over occlusion, group_alpha==0, modal, and single fade" {
+  let off = signals::signal(false)
+  let alpha = signals::signal(1.0)
+  let modal = signals::signal(false)
+  let cover_hole = signals::signal(false)
+  let cover_hits : signals::Ref[Int] = signals::ref_new(0)
+  let t = win_ctrl_test_windows(test_support_preset(), fn(p) {
+    let _ = p.box(fn(outer) {
+      let _ = pressable_goes_off(outer, fn() { off.get() })
+      let _ = outer.box(fn(inner) {
+        let _ = inner.group_alpha(view::Live::By(fn() { alpha.get() }))
+        let _ = WindowControls(inner, shown=fn() { true })
+      })
+    })
+    p.show(fn() { modal.get() }, at_once=true, contents=true, fn(m) {
+      let _ = m.box(fn(mb) {
+        let _ = mb.fill().over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), Some(0.0), Some(0.0))).modal(view::Live::Is(true))
+      })
+    })
+    // Small 24x24pt clickable control placed inside 46x32pt Maximize (at +11, +20), avoiding center and all 4 corners.
+    p.show(fn() { cover_hole.get() }, at_once=true, contents=true, fn(ov) {
+      let _ = ov.box(fn(cover) {
+        let _ = cover.over(view::Live::Is(true), edges=(Some(81.0), Some(44.0), None, None))
+        let _ = cover.fixed(24.0, 24.0)
+        let _ = pressable(cover, label=fn() { "Hole cover" }, on_press=fn() { cover_hits.v = cover_hits.v + 1 }, feel=PressFeel::None, hit=0.0)
+      })
+    })
+  })
+  let r_max = win_ctrl_test_button_rect(t, "Maximize")
+  debug_assert(t.window_snap_rect().2 > 0.0, "snap initially registered")
+
+  // Ancestor pressable_goes_off revokes snap and fades only once (not double-faded to 0.25).
+  off.set(true)
+  desktop_audit::walk_on(t, 10)
+  debug_assert(t.window_snap_rect().2 == 0.0, "ancestor disabled revokes snap")
+  match win_ctrl_test_shape_in(t, r_max) {
+    Some(d) => {
+      debug_assert(d.alpha == 1.0, "ancestor pressable_goes_off keeps own alpha 1.0: got \{d.alpha}")
+      let seen = desktop_audit::seen_alpha(d)
+      debug_assert((seen - desktop_tokens::press_off_alpha).abs() < 0.01, "ancestor pressable_goes_off composes single fade: got \{seen} (want \{desktop_tokens::press_off_alpha})")
+    }
+    None => abort("missing glyph while ancestor disabled")
+  }
+  off.set(false)
+  desktop_audit::walk_on(t, 10)
+  debug_assert(t.window_snap_rect().2 > 0.0, "enabling ancestor restores snap")
+
+  // Transparent ancestor (group_alpha == 0) revokes snap; restoring alpha restores snap.
+  alpha.set(0.0)
+  desktop_audit::walk_on(t, 10)
+  debug_assert(t.window_snap_rect().2 == 0.0, "group_alpha==0 revokes snap")
+  alpha.set(1.0)
+  desktop_audit::walk_on(t, 10)
+  debug_assert(t.window_snap_rect().2 > 0.0, "restoring group_alpha restores snap")
+
+  // Modal occlusion revokes snap.
+  modal.set(true)
+  desktop_audit::walk_on(t, 10)
+  debug_assert(t.window_snap_rect().2 == 0.0, "modal occlusion revokes snap")
+  modal.set(false)
+  desktop_audit::walk_on(t, 10)
+  debug_assert(t.window_snap_rect().2 > 0.0, "closing modal restores snap")
+
+  // Small overlay missing center and all 4 corners still revokes snap via Tree::taken_over.
+  cover_hole.set(true)
+  desktop_audit::walk_on(t, 10)
+  debug_assert(t.window_snap_rect().2 == 0.0, "taken_over catches interior partial overlay")
+  t.tap(r_max.0 + 23.0, r_max.1 + 25.0)
+  debug_assert(cover_hits.v == 1, "tap inside Maximize hits the overlay instead")
+  cover_hole.set(false)
+  desktop_audit::walk_on(t, 10)
+  debug_assert(t.window_snap_rect().2 > 0.0, "removing interior overlay restores snap")
+  t.dispose()
+
+  // Standalone maximize_disabled=true fades the button face itself to press_off_alpha.
+  let t_dis = win_ctrl_test_windows(test_support_preset(), fn(p) {
+    let _ = WindowControls(p, shown=fn() { true }, maximize_disabled=true)
+  })
+  let r_dis = win_ctrl_test_button_rect(t_dis, "Maximize")
+  let mut got_alpha = -1.0
+  match win_ctrl_test_shape_in(t_dis, r_dis) {
+    Some(d) => got_alpha = desktop_audit::seen_alpha(d)
+    None => ()
+  }
+  debug_assert((got_alpha - desktop_tokens::press_off_alpha).abs() < 0.01, "maximize_disabled fades glyph to press_off_alpha: got \{got_alpha} (want \{desktop_tokens::press_off_alpha})")
+  t_dis.dispose()
+}
+
+test "window_controls: keep_away skips unseen group (snap=false), tracks scale & clip, and exposes exact tuple" {
+  let b_alpha = signals::signal(1.0)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = WindowControls(p, shown=fn() { true }, snap=false, keep_away=true)
+    let _ = p.box(fn(wrap_b) {
+      let _ = wrap_b.group_alpha(view::Live::By(fn() { b_alpha.get() }))
+      let _ = WindowControls(wrap_b, shown=fn() { true }, snap=false, keep_away=true, keep_away_band=true)
+    })
+  }, w=400.0)
+  desktop_audit::walk_on(t, 10)
+  let owner_b = win_ctrl_test_tree().kept_away_owner()
+  debug_assert(owner_b is Some(_), "B owns keep_away")
+  debug_assert(win_ctrl_test_tree().kept_away_band(), "B sets band=true")
+
+  b_alpha.set(0.0)
+  desktop_audit::walk_on(t, 10)
+  let owner_a = win_ctrl_test_tree().kept_away_owner()
+  debug_assert(owner_a is Some(_) && owner_a != owner_b, "unseen B hands keep_away back to A with snap=false")
+  debug_assert(!win_ctrl_test_tree().kept_away_band(), "A restores band=false")
+  debug_assert(t.window_keys_faults().length() == 0, "keep_away handoff clean")
+  t.dispose()
+
+  // Plain ancestor .alpha(0.0) also skips B and hands keep_away back to A (snap=false).
+  let plain_alpha = signals::signal(1.0)
+  let t_pa = test_support_tester(test_support_preset(), fn(p) {
+    let _ = WindowControls(p, shown=fn() { true }, snap=false, keep_away=true)
+    let _ = p.box(fn(wrap_b) {
+      let _ = wrap_b.alpha(view::Live::By(fn() { plain_alpha.get() }))
+      let _ = WindowControls(wrap_b, shown=fn() { true }, snap=false, keep_away=true, keep_away_band=true)
+    })
+  }, w=400.0)
+  desktop_audit::walk_on(t_pa, 10)
+  let pa_b = win_ctrl_test_tree().kept_away_owner()
+  debug_assert(pa_b is Some(_) && win_ctrl_test_tree().kept_away_band(), "plain alpha=1 B owns keep_away")
+  plain_alpha.set(0.0)
+  desktop_audit::walk_on(t_pa, 10)
+  let pa_a = win_ctrl_test_tree().kept_away_owner()
+  debug_assert(pa_a is Some(_) && pa_a != pa_b && !win_ctrl_test_tree().kept_away_band(), "plain alpha=0 B hands keep_away back to A")
+  plain_alpha.set(1.0)
+  desktop_audit::walk_on(t_pa, 10)
+  debug_assert(win_ctrl_test_tree().kept_away_owner() == pa_b && win_ctrl_test_tree().kept_away_band(), "plain alpha=1 restores B keep_away")
+  t_pa.dispose()
+
+  // Scaled parent (0.8x) inside clipped 90pt box shifting x = -10 -> -20.
+  let shift_x = signals::signal(-10.0)
+  let t_clip = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(clip) {
+      let _ = clip.row(view::Live::Is(true)).fixed(90.0, 40.0).clips(view::Live::Is(true)).scale(view::Live::Is(0.8))
+      let _ = clip.box(fn(inner) {
+        let _ = inner.rigid().margin_logical(view::Live::By(fn() { (0.0, 0.0, 0.0, shift_x.get()) }))
+        let _ = WindowControls(inner, shown=fn() { true }, snap=false, keep_away=true)
+      })
+    })
+  }, w=400.0)
+  desktop_audit::walk_on(t_clip, 10)
+  let k1 = win_ctrl_test_tree().kept_away()
+  debug_assert(k1 is Some(_), "clipped scaled strip registers keep_away")
+  shift_x.set(-20.0)
+  desktop_audit::walk_on(t_clip, 10)
+  let k2 = win_ctrl_test_tree().kept_away()
+  match (k1, k2) {
+    (Some(r1), Some(r2)) => {
+      debug_assert((r1.2 - 138.0 * 0.8).abs() < 0.5, "scaled keep_away width=110.4: got \{r1.2}")
+      debug_assert((r2.2 - 138.0 * 0.8).abs() < 0.5, "shifted scaled keep_away width=110.4: got \{r2.2}")
+      debug_assert(((r2.0 - r1.0) - (-8.0)).abs() < 0.5, "shifted scaled keep_away dx=-8.0: got \{r2.0 - r1.0}")
+    }
+    _ => abort("missing keep_away rects")
+  }
+  debug_assert(t_clip.window_keys_faults().length() == 0, "clipped keep_away clean")
+  t_clip.dispose()
+}
+
+test "window_controls: dual-window physical isolation via begun hook and secondary close" {
+  let records : signals::Ref[Array[(Int, Double, Double, Double, Double)]] = signals::ref_new([])
+  let orig_snap : signals::Ref[Option[(Double, Double, Double, Double) -> Unit]] = signals::ref_new(None)
+  let primary_shift = signals::signal(0.0)
+  let primary_off = signals::signal(false)
+  let t = ui::Tester::tree(fn(root) {
+    let _ = root.box(fn(p) {
+      desktop_tokens::provide_suite(p, fn() { desktop_tokens::SuitePreset::default() })
+      let _ = p.padding_logical(view::Live::By(fn() { (0.0, 0.0, 0.0, primary_shift.get()) }))
+      let _ = pressable_goes_off(p, fn() { primary_off.get() })
+      let _ = WindowControls(p, shown=fn() { true })
+    })
+  }, w=400.0, h=120.0, platform=3, window_inset=true, begun=fn() {
+    let prev = hostapi::host().window_snap
+    orig_snap.v = Some(prev)
+    hostapi::host().window_snap = fn(x, y, w, h) {
+      records.v.push((hostapi::window_current(), x, y, w, h))
+      prev(x, y, w, h)
+    }
+  })
+  t.set_window_opens(true)
+  t.set_windows_in_process(true)
+  ui::set_window_tree(fn(_wid : Int, _what : String) -> (view::View) -> Unit {
+    fn(root) {
+      let _ = root.box(fn(p) {
+        desktop_tokens::provide_suite(p, fn() { desktop_tokens::SuitePreset::default() })
+        desktop_tokens::provide_platform(p, desktop_tokens::DesktopPlatform::Windows)
+        let _ = WindowControls(p, shown=fn() { true })
+      })
+    }
+  })
+  desktop_audit::walk_on(t, 10)
+  debug_assert(t.window_snap_rect().2 > 0.0, "primary window registered snap")
+
+  let sec = ui::window_open_here("secondary")
+  debug_assert(sec > 0, "secondary window opened")
+  t.set_window_beside_size(sec, 320.0, 120.0)
+  t.set_window_inset_of(sec, true)
+  let framed = ui::window_frame(sec, 320.0, 120.0, 1.0, 30.0)
+  debug_assert(framed, "secondary window framed")
+  desktop_audit::walk_on(t, 10)
+
+  let mut saw_win0 = false
+  let mut saw_win1 = false
+  let mut rec_str : Array[String] = []
+  for rec in records.v {
+    if rec.0 == 0 && rec.3 > 0.0 { saw_win0 = true }
+    if rec.0 == sec && rec.3 > 0.0 { saw_win1 = true }
+    rec_str.push("w\{rec.0}:\{rec.3}x\{rec.4}")
+  }
+  debug_assert(saw_win0 && saw_win1, "both physical windows 0 and \{sec} registered positive snap rects (win0=\{saw_win0} win1=\{saw_win1} recs=[\{rec_str.join(",")}])")
+
+  // Cross-window signal update while secondary window is active must land on physical window 0, not sec.
+  let mut w0_x = 0.0
+  let mut w0_y = 0.0
+  for rec in records.v {
+    if rec.0 == 0 && rec.3 > 0.0 {
+      w0_x = rec.1
+      w0_y = rec.2
+    }
+  }
+  let before_shift_len = records.v.length()
+  ui::as_window(sec, fn() {
+    primary_shift.set(16.0)
+  })
+  desktop_audit::walk_on(t, 10)
+  let mut shifted_win0 = false
+  let mut shifted_win1 = false
+  let mut shift_str : Array[String] = []
+  for i in before_shift_len..<records.v.length() {
+    let rec = records.v[i]
+    shift_str.push("w\{rec.0}:(\{rec.1},\{rec.2},\{rec.3}x\{rec.4})")
+    if rec.0 == 0 && rec.3 > 0.0 && ((rec.1 - w0_x).abs() > 1.0 || (rec.2 - w0_y).abs() > 1.0) { shifted_win0 = true }
+    if rec.0 == sec { shifted_win1 = true }
+  }
+  debug_assert(shifted_win0 && !shifted_win1, "cross-window primary shift writes only to physical window 0 (win0=\{shifted_win0} win1=\{shifted_win1} base=(\{w0_x},\{w0_y}) recs=[\{shift_str.join(",")}])")
+
+  // Cross-window disable signal change inside physical secondary window must defer (zero immediate writes)
+  // and revoke then restore primary window 0 only on its own frame.
+  let before_off_len = records.v.length()
+  t.in_window(sec, fn() {
+    debug_assert(hostapi::window_current() == sec, "in_window switches physical window_current to sec")
+    primary_off.set(true)
+  })
+  debug_assert(records.v.length() == before_off_len, "cross-window primary_off=true defers write instead of writing immediately")
+  desktop_audit::walk_on(t, 10)
+  let mut off_revoked_win0 = false
+  let mut off_touched_sec = false
+  for i in before_off_len..<records.v.length() {
+    let rec = records.v[i]
+    if rec.0 == 0 && rec.3 == 0.0 && rec.4 == 0.0 { off_revoked_win0 = true }
+    if rec.0 == sec { off_touched_sec = true }
+  }
+  debug_assert(off_revoked_win0 && !off_touched_sec, "primary_off=true revokes window 0 without touching window sec")
+  let before_on_len = records.v.length()
+  t.in_window(sec, fn() {
+    debug_assert(hostapi::window_current() == sec, "in_window switches physical window_current to sec")
+    primary_off.set(false)
+  })
+  debug_assert(records.v.length() == before_on_len, "cross-window primary_off=false defers write instead of writing immediately")
+  desktop_audit::walk_on(t, 10)
+  let mut on_restored_win0 = false
+  let mut on_touched_sec = false
+  for i in before_on_len..<records.v.length() {
+    let rec = records.v[i]
+    if rec.0 == 0 && rec.3 > 0.0 { on_restored_win0 = true }
+    if rec.0 == sec { on_touched_sec = true }
+  }
+  debug_assert(on_restored_win0 && !on_touched_sec, "primary_off=false restores window 0 without touching window sec")
+
+  let before_close_len = records.v.length()
+  t.close_window_beside(sec)
+  desktop_audit::walk_on(t, 10)
+  let mut cleared_primary = false
+  for i in before_close_len..<records.v.length() {
+    let rec = records.v[i]
+    if rec.0 == 0 && rec.3 == 0.0 && rec.4 == 0.0 {
+      cleared_primary = true
+    }
+  }
+  match orig_snap.v {
+    Some(prev) => hostapi::host().window_snap = prev
+    None => ()
+  }
+  debug_assert(!cleared_primary, "closing secondary window must never clear primary window 0 snap")
+  t.dispose()
+}
+
+test "window_controls: keyboard toolbar roving, skip disabled, RTL reverse, and activation" {
+  let log : signals::Ref[Array[String]] = signals::ref_new([])
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = WindowControls(
+      p,
+      shown=fn() { true },
+      maximize_disabled=true,
+      on_minimize=fn() { log.v.push("min") },
+      on_close=fn() { log.v.push("close") },
+    )
+    let _ = Button(p, label=fn() { "After" }, on_press=fn() { () })
+  }, w=400.0)
+  desktop_audit::walk_on(t, 10)
+  t.tab()
+  desktop_audit::walk_on(t, 5)
+  debug_assert(win_ctrl_test_focused_label(t) == "Minimize", "Tab enters toolbar at Minimize")
+  t.key(ui::key_code_right)
+  desktop_audit::walk_on(t, 5)
+  debug_assert(win_ctrl_test_focused_label(t) == "Close", "Right skips disabled Maximize")
+  t.key(ui::key_enter)
+  desktop_audit::walk_on(t, 5)
+  debug_assert(log.v == ["close"], "Enter activates Close")
+  t.key(ui::key_code_home)
+  desktop_audit::walk_on(t, 5)
+  debug_assert(win_ctrl_test_focused_label(t) == "Minimize", "Home moves to Minimize")
+  t.key(ui::key_code_end)
+  desktop_audit::walk_on(t, 5)
+  debug_assert(win_ctrl_test_focused_label(t) == "Close", "End moves to Close")
+  t.tab()
+  desktop_audit::walk_on(t, 5)
+  let mut after_focused = false
+  for n in t.all(view::Role::Button) {
+    if n.label == "After" && n.focused {
+      after_focused = true
+    }
+  }
+  debug_assert(after_focused, "single Tab stop leaves toolbar to next control")
+  t.dispose()
+
+  let t_rtl = test_support_between(TextDirection::Rtl, fn(p) {
+    let _ = WindowControls(p, shown=fn() { true })
+  })
+  desktop_audit::walk_on(t_rtl, 10)
+  t_rtl.tab()
+  t_rtl.tab()
+  desktop_audit::walk_on(t_rtl, 5)
+  debug_assert(win_ctrl_test_focused_label(t_rtl) == "Minimize", "RTL Tab enters at Minimize")
+  t_rtl.key(ui::key_code_left)
+  desktop_audit::walk_on(t_rtl, 5)
+  debug_assert(win_ctrl_test_focused_label(t_rtl) == "Maximize", "RTL Left advances toward Close")
+  t_rtl.key(ui::key_code_right)
+  desktop_audit::walk_on(t_rtl, 5)
+  debug_assert(win_ctrl_test_focused_label(t_rtl) == "Minimize", "RTL Right returns toward Minimize")
+  t_rtl.dispose()
+}
+
+test "window_controls: close red focus ring contrast, high-contrast preset, and inactive floor on canvas & well" {
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = WindowControls(p, shown=fn() { true })
+  }, w=400.0)
+  desktop_audit::walk_on(t, 10)
+  let r_cls = win_ctrl_test_button_rect(t, "Close")
+  t.tab()
+  t.key(ui::key_code_right)
+  t.key(ui::key_code_right)
+  t.move_to(r_cls.0 + r_cls.2 / 2.0, r_cls.1 + r_cls.3 / 2.0)
+  desktop_audit::walk_on(t, 40)
+  debug_assert(win_ctrl_test_has_ground(t, desktop_tokens::win_ctrl_close_bg), "Close hover draws Fluent red")
+  let ring_ink = win_ctrl_test_ring_ink_in(t, r_cls)
+  debug_assert(ring_ink != 0L, "inset focus ring drawn on Close")
+  let ring_lc = desktop_tokens::apca_min(ring_ink, desktop_tokens::win_ctrl_close_bg)
+  debug_assert(ring_lc >= desktop_tokens::focus_contrast_least, "focus ring on close red Lc=\{ring_lc} >= \{desktop_tokens::focus_contrast_least}")
+  t.dispose()
+
+  let hc = signals::signal(desktop_tokens::SuitePreset::finance_high_contrast())
+  let t_hc = test_support_tester(hc, fn(p) {
+    let _ = WindowControls(p, shown=fn() { true }, active=fn() { false })
+  }, w=400.0)
+  desktop_audit::walk_on(t_hc, 10)
+  let r_hc = win_ctrl_test_button_rect(t_hc, "Maximize")
+  match win_ctrl_test_shape_in(t_hc, r_hc) {
+    Some(d) => {
+      debug_assert(d.shapes[0].width == desktop_tokens::win_ctrl_stroke_contrast, "high-contrast preset uses 1.5pt stroke")
+      debug_assert(d.tint == desktop_tokens::Theme::from_preset(hc.get()).ink, "high-contrast preset keeps full ink when inactive")
+    }
+    None => abort("no shape drawn in high-contrast preset")
+  }
+  t_hc.dispose()
+
+  for dark in [false, true] {
+    for on_well in [false, true] {
+      let pr = signals::signal(desktop_tokens::SuitePreset::default().with_dark(dark))
+      let th = desktop_tokens::Theme::from_preset(pr.get())
+      let bg = if on_well { th.well } else { th.canvas }
+      let t_in = test_support_tester(pr, fn(p) {
+        let _ = p.box(fn(bar) {
+          if on_well {
+            let _ = bar.ground(view::Live::By(fn() { desktop_tokens::theme(bar).well }))
+            provide_fill_under(bar, fn() { desktop_tokens::theme(bar).well })
+          }
+          let _ = WindowControls(bar, shown=fn() { true }, active=fn() { false })
+        })
+      }, w=400.0)
+      desktop_audit::walk_on(t_in, 10)
+      let r = win_ctrl_test_button_rect(t_in, "Maximize")
+      match win_ctrl_test_shape_in(t_in, r) {
+        Some(d) => {
+          let fg = desktop_tokens::over(bg, d.tint)
+          let lc = desktop_tokens::apca_min(fg, bg)
+          debug_assert(lc >= desktop_tokens::lc_mark, "inactive glyph dark=\{dark} well=\{on_well} Lc=\{lc} >= \{desktop_tokens::lc_mark}")
+        }
+        None => abort("no inactive shape drawn")
+      }
+      t_in.dispose()
+    }
+  }
+}
+
+test "window_controls: moves_window(false) vs titlebar drag, laid_nowhere zero gap, and preset switch" {
+  let base_x : signals::Ref[Double] = signals::ref_new(0.0)
+  let t_base = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(row) {
+      let _ = row.row(view::Live::Is(true)).gap(view::Live::Is(12.0))
+      let _ = Button(row, label=fn() { "Lead" }, on_press=fn() { () })
+      let _ = Button(row, label=fn() { "Trail" }, on_press=fn() { () })
+    })
+  }, w=400.0)
+  desktop_audit::walk_on(t_base, 10)
+  base_x.v = win_ctrl_test_button_rect(t_base, "Trail").0
+  t_base.dispose()
+
+  let t_gap = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(row) {
+      let _ = row.row(view::Live::Is(true)).gap(view::Live::Is(12.0))
+      let _ = Button(row, label=fn() { "Lead" }, on_press=fn() { () })
+      let _ = WindowControls(row, shown=fn() { false })
+      let _ = Button(row, label=fn() { "Trail" }, on_press=fn() { () })
+    })
+  }, w=400.0)
+  desktop_audit::walk_on(t_gap, 10)
+  let trail_x = win_ctrl_test_button_rect(t_gap, "Trail").0
+  debug_assert((trail_x - base_x.v).abs() < 0.5, "hidden WindowControls adds zero gap: \{trail_x} vs \{base_x.v}")
+  t_gap.dispose()
+
+  let preset = test_support_preset()
+  let t = test_support_tester(preset, fn(p) {
+    let _ = p.box(fn(bar) {
+      let _ = bar.row(view::Live::Is(true)).width(view::Live::Is(Some(400.0))).height(view::Live::Is(Some(32.0)))
+      let _ = bar.moves_window(view::Live::Is(true))
+      let _ = WindowControls(bar, shown=fn() { true }, keep_away=true)
+    })
+  }, w=400.0)
+  desktop_audit::walk_on(t, 10)
+  let r = win_ctrl_test_button_rect(t, "Close")
+  debug_assert(!t.drags_window_at(r.0 + r.2 / 2.0, r.1 + r.3 / 2.0), "button does not drag window")
+  debug_assert(t.drags_window_at(320.0, r.1 + r.3 / 2.0), "empty bar drags window")
+  t.drag(r.0 + r.2 / 2.0, r.1 + r.3 / 2.0, 20.0, 0.0)
+  debug_assert(t.window_drags() == 0, "dragging caption buttons never drags window")
+  t.drag(320.0, r.1 + r.3 / 2.0, 20.0, 0.0)
+  debug_assert(t.window_drags() > 0, "dragging empty bar drags window")
+  let drags_before_dbl = t.window_drags()
+  let r_max_dbl = win_ctrl_test_button_rect(t, "Maximize")
+  let acts_before_dbl = t.window_acts().length()
+  t.tap(r_max_dbl.0 + r_max_dbl.2 / 2.0, r_max_dbl.1 + r_max_dbl.3 / 2.0)
+  t.tap(r_max_dbl.0 + r_max_dbl.2 / 2.0, r_max_dbl.1 + r_max_dbl.3 / 2.0)
+  debug_assert(t.window_acts().length() == acts_before_dbl + 2, "double tap Maximize fires two actions")
+  debug_assert(t.window_drags() == drags_before_dbl, "double tap Maximize never drags window")
+  debug_assert(t.window_keys_faults().length() == 0, "window_keys_faults clean")
+
+  t.tab()
+  desktop_audit::walk_on(t, 10)
+  let ring_faults = desktop_audit::focus_ring_faults(t)
+  debug_assert(ring_faults.length() == 0, "inset focus ring unclipped: \{ring_faults.join("; ")}")
+
+  let laid_theme = test_support_laid(t, fn() { preset.set(preset.get().with_dark(true)) }, frames=20)
+  win_ctrl_test_assert_zero_laid(laid_theme, "theme switch lays nothing out")
+  debug_assert(test_support_idle(t) == 0, "idle after theme switch")
+  t.dispose()
+}
+
+test "window_controls: language words and RTL layout" {
+  let lang = signals::signal(false)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    provide_words(p, fn() { if lang.get() { Words::zh() } else { Words::en() } })
+    let _ = WindowControls(p, shown=fn() { true })
+  }, w=400.0)
+  desktop_audit::walk_on(t, 10)
+  debug_assert(win_ctrl_test_has_button(t, "Minimize") && win_ctrl_test_has_button(t, "Maximize") && win_ctrl_test_has_button(t, "Close"), "en words")
+  lang.set(true)
+  desktop_audit::walk_on(t, 10)
+  debug_assert(win_ctrl_test_has_button(t, "最小化") && win_ctrl_test_has_button(t, "最大化") && win_ctrl_test_has_button(t, "关闭"), "zh words")
+  t.dispose()
+
+  let t_ltr = test_support_between(TextDirection::Ltr, fn(p) { let _ = WindowControls(p, shown=fn() { true }) })
+  desktop_audit::walk_on(t_ltr, 10)
+  let ltr_min = win_ctrl_test_button_rect(t_ltr, "Minimize")
+  let ltr_cls = win_ctrl_test_button_rect(t_ltr, "Close")
+  debug_assert(ltr_min.0 < ltr_cls.0, "LTR places Minimize before Close")
+  t_ltr.dispose()
+
+  let t_rtl = test_support_between(TextDirection::Rtl, fn(p) { let _ = WindowControls(p, shown=fn() { true }) })
+  desktop_audit::walk_on(t_rtl, 10)
+  let rtl_min = win_ctrl_test_button_rect(t_rtl, "Minimize")
+  let rtl_cls = win_ctrl_test_button_rect(t_rtl, "Close")
+  debug_assert(rtl_min.0 > rtl_cls.0, "RTL mirrors Minimize after Close")
+  t_rtl.dispose()
+}

@@ -1,0 +1,194 @@
+///| Unit tests for `a_window_controls.pion`: vector geometry, contour counts, stroke contrast, and tinting.
+
+import "desktop_audit"
+import "desktop_tokens"
+import "signals"
+import "ui"
+import "view"
+
+test "a_window_controls: vector shape counts and restore has two contours" {
+  let min_shapes = a_win_ctrl_shapes(WindowControlKind::Minimize, desktop_tokens::win_ctrl_stroke, 0.25)
+  let max_shapes = a_win_ctrl_shapes(WindowControlKind::Maximize, desktop_tokens::win_ctrl_stroke, 0.25)
+  let res_shapes = a_win_ctrl_shapes(WindowControlKind::Restore, desktop_tokens::win_ctrl_stroke, 0.25)
+  let cls_shapes = a_win_ctrl_shapes(WindowControlKind::Close, desktop_tokens::win_ctrl_stroke, 0.25)
+  debug_assert(min_shapes.length() == 1, "minimize has 1 stroke shape")
+  debug_assert(max_shapes.length() == 1, "maximize has 1 closed rounded square shape")
+  debug_assert(res_shapes.length() == 2, "restore has 2 shapes (front box + back corner)")
+  debug_assert(cls_shapes.length() == 2, "close has 2 diagonal shapes")
+  debug_assert(max_shapes[0].width == desktop_tokens::win_ctrl_stroke, "default stroke width")
+  let bold = a_win_ctrl_shapes(WindowControlKind::Maximize, desktop_tokens::win_ctrl_stroke_contrast, 0.25)
+  debug_assert(bold[0].width == desktop_tokens::win_ctrl_stroke_contrast, "high-contrast stroke width")
+  for s in max_shapes {
+    debug_assert(s.fill == 0L && s.stroke == 0x000000FFL, "glyph shape is stroked black for tinting")
+  }
+}
+
+test "a_window_controls: face renders hover, press, close red, and rests with zero layout" {
+  let kind = signals::signal(WindowControlKind::Close)
+  let active = signals::signal(true)
+  let ext_h = signals::signal(false)
+  let ext_p = signals::signal(false)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = Pressable(p, label=fn() { "Close" }, on_press=fn() { () }, feel=PressFeel::None, hit=0.0, children=fn(btn) {
+      let _ = window_control_face(
+        btn,
+        kind=fn() { kind.get() },
+        height=desktop_tokens::WindowControlsHeight::Compact,
+        active=fn() { active.get() },
+        disabled=fn() { false },
+        external_hovered=fn() { ext_h.get() },
+        external_pressed=fn() { ext_p.get() },
+      )
+    })
+  }, w=200.0)
+  desktop_audit::walk_on(t, 30)
+  let laid_hover = test_support_laid(t, fn() { ext_h.set(true) }, frames=40)
+  for n in laid_hover { debug_assert(n == 0, "hover transition lays nothing out: \{n}") }
+  let mut saw_red = false
+  let want_hover = desktop_tokens::lerp_color(0L, desktop_tokens::win_ctrl_close_bg, 1.0)
+  for d in t.drawn() {
+    if d.ground == desktop_tokens::win_ctrl_close_bg || d.ground == want_hover {
+      saw_red = true
+    }
+  }
+  debug_assert(saw_red, "close hover draws win_ctrl_close_bg")
+  let laid_press = test_support_laid(t, fn() { ext_p.set(true) }, frames=40)
+  for n in laid_press { debug_assert(n == 0, "press transition lays nothing out: \{n}") }
+  let mut saw_press_red = false
+  let want_press = desktop_tokens::lerp_color(desktop_tokens::win_ctrl_close_bg, desktop_tokens::win_ctrl_close_press_bg, 1.0)
+  for d in t.drawn() {
+    if d.ground == desktop_tokens::win_ctrl_close_press_bg || d.ground == want_press {
+      saw_press_red = true
+    }
+  }
+  debug_assert(saw_press_red, "close press draws win_ctrl_close_press_bg")
+  let laid_inactive = test_support_laid(t, fn() {
+    active.set(false)
+    ext_h.set(false)
+    ext_p.set(false)
+  }, frames=40)
+  for n in laid_inactive { debug_assert(n == 0, "inactive transition lays nothing out: \{n}") }
+  debug_assert(test_support_idle(t) == 0, "idle after motion settles")
+  t.dispose()
+}
+
+test "a_window_controls: close glyph maintains lc_mark on every frame of hover in and out" {
+  let ext_h = signals::signal(false)
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = Pressable(p, label=fn() { "Close" }, on_press=fn() { () }, feel=PressFeel::None, hit=0.0, children=fn(btn) {
+      let _ = window_control_face(
+        btn,
+        kind=fn() { WindowControlKind::Close },
+        height=desktop_tokens::WindowControlsHeight::Compact,
+        active=fn() { true },
+        disabled=fn() { false },
+        external_hovered=fn() { ext_h.get() },
+        external_pressed=fn() { false },
+      )
+    })
+  }, w=200.0)
+  desktop_audit::walk_on(t, 10)
+  let canvas = desktop_tokens::Theme::of(false).canvas
+  let th = desktop_tokens::Theme::of(false)
+  let rest_ink = desktop_tokens::win_ctrl_glyph_ink(th, true, false)
+  let check_frame = fn(step : String) -> (Bool, Int64) {
+    let mut face_ground = 0L
+    let mut glyph_tint = 0L
+    for d in t.drawn() {
+      if d.w == desktop_tokens::win_ctrl_w && d.h == desktop_tokens::win_ctrl_h_compact && d.ground != 0L {
+        face_ground = d.ground
+      }
+      if d.shapes.length() > 0 {
+        glyph_tint = d.tint
+      }
+    }
+    let bg = desktop_tokens::over(canvas, face_ground)
+    let fg = desktop_tokens::over(bg, glyph_tint)
+    let lc = desktop_tokens::apca_min(fg, bg)
+    debug_assert(lc >= desktop_tokens::lc_mark, "close \{step} contrast Lc=\{lc} < \{desktop_tokens::lc_mark}")
+    let alpha = face_ground & 0xFFL
+    let mid = face_ground != 0L && alpha > 0L && alpha < 255L
+    (mid, glyph_tint)
+  }
+  ext_h.set(true)
+  let mut saw_mid_in = false
+  for f in 0..<24 {
+    if t.frame_as_host() {
+      let (mid, _) = check_frame("hover-in f=\{f}")
+      if mid { saw_mid_in = true }
+    }
+  }
+  debug_assert(saw_mid_in, "hover-in must visit at least one intermediate translucent ground frame")
+  ext_h.set(false)
+  let mut saw_mid_out = false
+  let mut final_tint = 0L
+  for f in 0..<40 {
+    if t.frame_as_host() {
+      let (mid, tint) = check_frame("hover-out f=\{f}")
+      if mid { saw_mid_out = true }
+      final_tint = tint
+    }
+  }
+  debug_assert(saw_mid_out, "hover-out must visit at least one intermediate translucent ground frame")
+  debug_assert(final_tint == rest_ink, "settled close glyph returns to rest ink")
+  t.dispose()
+}
+
+test "a_window_controls: inactive close glyph on light well maintains lc_mark across hover in and out" {
+  let ext_h = signals::signal(false)
+  let well = desktop_tokens::Theme::of(false).well
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = p.box(fn(bar) {
+      let _ = bar.ground(view::Live::Is(well))
+      provide_fill_under(bar, fn() { well })
+      let _ = Pressable(bar, label=fn() { "Close" }, on_press=fn() { () }, feel=PressFeel::None, hit=0.0, children=fn(btn) {
+        let _ = window_control_face(
+          btn,
+          kind=fn() { WindowControlKind::Close },
+          height=desktop_tokens::WindowControlsHeight::Compact,
+          active=fn() { false },
+          disabled=fn() { false },
+          external_hovered=fn() { ext_h.get() },
+          external_pressed=fn() { false },
+        )
+      })
+    })
+  }, w=200.0)
+  desktop_audit::walk_on(t, 10)
+  let check_frame = fn(step : String) -> Bool {
+    let mut face_ground = 0L
+    let mut glyph_tint = 0L
+    for d in t.drawn() {
+      if d.w == desktop_tokens::win_ctrl_w && d.h == desktop_tokens::win_ctrl_h_compact && d.ground != 0L && d.ground != well {
+        face_ground = d.ground
+      }
+      if d.shapes.length() > 0 {
+        glyph_tint = d.tint
+      }
+    }
+    let bg = desktop_tokens::over(well, face_ground)
+    let fg = desktop_tokens::over(bg, glyph_tint)
+    let lc = desktop_tokens::apca_min(fg, bg)
+    debug_assert(lc >= desktop_tokens::lc_mark, "inactive light well close \{step} contrast Lc=\{lc} < \{desktop_tokens::lc_mark}")
+    let alpha = face_ground & 0xFFL
+    face_ground != 0L && alpha > 0L && alpha < 255L
+  }
+  let _ = check_frame("rest")
+  ext_h.set(true)
+  let mut saw_mid_in = false
+  for f in 0..<24 {
+    if t.frame_as_host() {
+      if check_frame("hover-in f=\{f}") { saw_mid_in = true }
+    }
+  }
+  debug_assert(saw_mid_in, "inactive light well hover-in must visit at least one intermediate frame")
+  ext_h.set(false)
+  let mut saw_mid_out = false
+  for f in 0..<40 {
+    if t.frame_as_host() {
+      if check_frame("hover-out f=\{f}") { saw_mid_out = true }
+    }
+  }
+  debug_assert(saw_mid_out, "inactive light well hover-out must visit at least one intermediate frame")
+  t.dispose()
+}

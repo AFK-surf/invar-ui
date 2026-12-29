@@ -307,6 +307,14 @@ fn words_follow_rows_third() -> Array[WordsFollowRow] {
     }),
     words_follow_row("Sidebar", fn(p, w) { let _ = Sidebar(p, groups=fn() { [] }, selected=fn() { "" }, on_select=fn(_k) { () }, rail=signals::signal(false), collapse=w("collapse")) }),
     words_follow_row("Sidebar, a rail", fn(p, w) { let _ = Sidebar(p, groups=fn() { [] }, selected=fn() { "" }, on_select=fn(_k) { () }, rail=signals::signal(true), expand=w("expand")) }),
+    words_follow_row("WindowControls", fn(p, w) {
+      let words = fn() { WindowControlsWords::{ group: w("group")(), minimize: w("minimize")(), maximize: w("maximize")(), restore: words_here(p).window.restore, close: w("close")() } }
+      let _ = WindowControls(p, shown=fn() { true }, maximized=fn() { false }, words~)
+    }),
+    words_follow_row("WindowControls, maximized", fn(p, w) {
+      let words = fn() { WindowControlsWords::{ group: words_here(p).window.group, minimize: words_here(p).window.minimize, maximize: words_here(p).window.maximize, restore: w("restore")(), close: words_here(p).window.close } }
+      let _ = WindowControls(p, shown=fn() { true }, maximized=fn() { true }, words~)
+    }),
   ]
 }
 

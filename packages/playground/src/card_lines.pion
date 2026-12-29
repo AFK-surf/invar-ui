@@ -301,6 +301,7 @@ let card_lines_desktop : Array[(String, String, String, String, String, String, 
   ("video-player", "A video with its controls over it", "控制栏浮在画面上", "컨트롤이 위에 떠 있는 비디오", "操作バーが重なった動画", "Video mit Bedienelementen darüber", "Un vídeo con los controles encima"),
   ("voice-bar", "A voice message, and a call under way", "语音消息与进行中的通话", "음성 메시지와 진행 중인 통화", "音声メッセージと通話中の操作バー", "Sprachnachricht und laufendes Gespräch", "Un mensaje de voz y una llamada en curso"),
   ("walkthrough", "A welcome tour, page by page", "逐页翻看的欢迎介绍", "한 장씩 넘기는 환영 안내", "1 ページずつ進む最初の案内", "Willkommenstour, Seite für Seite", "Un recorrido de bienvenida, paso a paso"),
+  ("window-controls", "Minimize, maximize and close buttons", "自绘标题栏的最小化、最大化与关闭", "제목 표시줄용 최소화·최대화·닫기", "最小化・最大化・閉じるの操作", "Minimieren, Maximieren, Schließen", "Minimizar, maximizar y cerrar"),
   ("wizard-stepper", "A form in steps, each checked as you go", "分步填写，逐步校验", "단계마다 검증하며 나아가는 폼", "段階ごとに確認しながら進むフォーム", "Formular in Schritten, jeder geprüft", "Formulario por pasos, cada uno validado"),
 ]
 

@@ -1,0 +1,216 @@
+///| Atom for desktop window caption controls (minimize, maximize/restore, close): draws the vector glyphs on a `10×10pt`
+///| box using `ShapePath` (adaptive curve tolerance from `paint::curve_tol(v.pixel_scale())`), drives smooth hover and press
+///| colour transitions through `desktop_tokens::go_way`, provides the blended ground to `focus_ring_on` so the inset focus
+///| ring stays readable even on the red close hover/press surface, and follows the theme's contrast preset.
+///| No layout happens on theme, hover, press, or window-active transitions (`tree_laid == 0`).
+
+import "desktop_tokens"
+import "motion"
+import "paint"
+import "signals"
+import "view"
+
+///| Which caption button glyph to draw.
+#derive(Eq)
+enum WindowControlKind {
+  Minimize
+  Maximize
+  Restore
+  Close
+}
+
+///| Builds the `10×10pt` stroke outline(s) for `kind` at stroke width `stroke`, cutting arcs within `tol`.
+///| Uses fixed opaque black so `View::tint` can colour the glyphs reactively without rebuilding geometry or layout.
+fn a_win_ctrl_shapes(kind : WindowControlKind, stroke : Double, tol : Double) -> Array[paint::Shape] {
+  let r = desktop_tokens::win_ctrl_glyph_r
+  let q = shape_pi / 2.0
+  let black = 0x000000FFL
+  match kind {
+    Minimize => {
+      let p = ShapePath::new(tol)
+      let _ = p.move_to(0.0, 5.0).line_to(10.0, 5.0)
+      [p.into_shape(stroke=black, width=stroke)]
+    }
+    Maximize => {
+      let p = ShapePath::new(tol)
+      let _ = p
+      .move_to(0.5 + r, 0.5)
+      .line_to(9.5 - r, 0.5)
+      .arc_to(9.5 - r, 0.5 + r, r, from=-q, sweep=q)
+      .line_to(9.5, 9.5 - r)
+      .arc_to(9.5 - r, 9.5 - r, r, from=0.0, sweep=q)
+      .line_to(0.5 + r, 9.5)
+      .arc_to(0.5 + r, 9.5 - r, r, from=q, sweep=q)
+      .line_to(0.5, 0.5 + r)
+      .arc_to(0.5 + r, 0.5 + r, r, from=shape_pi, sweep=q)
+      .close()
+      [p.into_shape(stroke=black, width=stroke)]
+    }
+    Restore => {
+      let front = ShapePath::new(tol)
+      let _ = front
+      .move_to(0.5 + r, 2.5)
+      .line_to(7.5 - r, 2.5)
+      .arc_to(7.5 - r, 2.5 + r, r, from=-q, sweep=q)
+      .line_to(7.5, 9.5 - r)
+      .arc_to(7.5 - r, 9.5 - r, r, from=0.0, sweep=q)
+      .line_to(0.5 + r, 9.5)
+      .arc_to(0.5 + r, 9.5 - r, r, from=q, sweep=q)
+      .line_to(0.5, 2.5 + r)
+      .arc_to(0.5 + r, 2.5 + r, r, from=shape_pi, sweep=q)
+      .close()
+      let back = ShapePath::new(tol)
+      let _ = back
+      .move_to(2.5, 2.5)
+      .line_to(2.5, 0.5 + r)
+      .arc_to(2.5 + r, 0.5 + r, r, from=shape_pi, sweep=q)
+      .line_to(9.5 - r, 0.5)
+      .arc_to(9.5 - r, 0.5 + r, r, from=-q, sweep=q)
+      .line_to(9.5, 7.5 - r)
+      .arc_to(9.5 - r, 7.5 - r, r, from=0.0, sweep=q)
+      .line_to(7.5, 7.5)
+      [
+        front.into_shape(stroke=black, width=stroke),
+        back.into_shape(stroke=black, width=stroke),
+      ]
+    }
+    Close => {
+      let a = ShapePath::new(tol)
+      let _ = a.move_to(0.5, 0.5).line_to(9.5, 9.5)
+      let b = ShapePath::new(tol)
+      let _ = b.move_to(9.5, 0.5).line_to(0.5, 9.5)
+      [
+        a.into_shape(stroke=black, width=stroke),
+        b.into_shape(stroke=black, width=stroke),
+      ]
+    }
+  }
+}
+
+///| Whether `th` is drawn in high contrast (`Theme::from_preset` already merges the system's `more_contrast`).
+fn a_win_ctrl_high_contrast(th : desktop_tokens::Theme) -> Bool {
+  th.preset.contrast == desktop_tokens::Contrast::High
+}
+
+///| Renders one caption button face inside `by`, fusing client pointer state with host non-client state
+///| (`external_hovered`, `external_pressed`). Drives background wash and glyph tint through `desktop_tokens::go_way`,
+///| and attaches an inset focus ring so the button flush against the window edge is never clipped.
+fn window_control_face(
+  by : view::View,
+  kind~ : () -> WindowControlKind,
+  height~ : desktop_tokens::WindowControlsHeight,
+  active~ : () -> Bool,
+  disabled~ : () -> Bool,
+  external_hovered~ : () -> Bool,
+  external_pressed~ : () -> Bool,
+) -> view::View {
+  let is_close = signals::untracked(kind) == WindowControlKind::Close
+  let hovered = fn() { !disabled() && (pressable_hovered(by) || external_hovered()) }
+  let pressed = fn() { !disabled() && (pressable_held(by) || external_pressed()) }
+  let hover_way = motion::NodeWay::new(if signals::untracked(hovered) { 1.0 } else { 0.0 })
+  let press_way = motion::NodeWay::new(if signals::untracked(pressed) { 1.0 } else { 0.0 })
+  by.box(fn(face : view::View) -> Unit {
+    let alpha = pressable_off_alpha(face, disabled)
+    let _ = face
+    .fixed(desktop_tokens::win_ctrl_w, height.pt())
+    .rigid()
+    .center()
+    .points(view::Live::Is(false))
+    .group_alpha(view::Live::By(alpha))
+    let _ = face.owns(fn() {
+      hover_way.stop()
+      press_way.stop()
+    })
+    let tint_delta = fn() {
+      let under = surface_fill_round(face)
+      if is_close {
+        desktop_tokens::fade_tint(under, desktop_tokens::win_ctrl_close_bg)
+      } else {
+        let th = desktop_tokens::theme(face)
+        desktop_tokens::fade_tint(under, desktop_tokens::win_ctrl_wash(th, true, a_win_ctrl_high_contrast(th)))
+      }
+    }
+    face.reacts(hovered, fn(now : Bool) -> Unit {
+      let tint = signals::untracked(tint_delta)
+      if now {
+        desktop_tokens::go_way(hover_way, face, 1.0, desktop_tokens::m_hover_in, tint~)
+      } else {
+        desktop_tokens::go_way(hover_way, face, 0.0, desktop_tokens::m_hover_out, tint~)
+      }
+    }, at_start=false)
+    face.reacts(pressed, fn(now : Bool) -> Unit {
+      let tint = signals::untracked(tint_delta)
+      if now {
+        desktop_tokens::go_way(press_way, face, 1.0, desktop_tokens::m_press_in, tint~)
+      } else {
+        desktop_tokens::go_way(press_way, face, 0.0, desktop_tokens::m_press, tint~)
+      }
+    }, at_start=false)
+    let face_ground = fn() -> Int64 {
+      let h = hover_way.shown(face)
+      let p = press_way.shown(face)
+      if is_close {
+        let base = desktop_tokens::lerp_color(0L, desktop_tokens::win_ctrl_close_bg, h)
+        desktop_tokens::lerp_color(base, desktop_tokens::win_ctrl_close_press_bg, p)
+      } else {
+        let th = desktop_tokens::theme(face)
+        let mc = a_win_ctrl_high_contrast(th)
+        let base = desktop_tokens::lerp_color(0L, desktop_tokens::win_ctrl_wash(th, false, mc), h)
+        desktop_tokens::lerp_color(base, desktop_tokens::win_ctrl_wash(th, true, mc), p)
+      }
+    }
+    // Tell focus_ring_on the blended ground so the inset ring stays readable on close hover/press red.
+    provide_fill_under(face, fn() { desktop_tokens::over(surface_fill_round(face), face_ground()) })
+    let _ = focus_ring_on(face, by~, inside=true)
+    let _ = face.ground(view::Live::By(face_ground))
+    let _ = face.box(fn(glyph : view::View) -> Unit {
+      let _ = glyph
+      .fixed(desktop_tokens::win_ctrl_glyph, desktop_tokens::win_ctrl_glyph)
+      .rigid()
+      .points(view::Live::Is(false))
+      .shapes(view::Live::By(fn() {
+        let th = desktop_tokens::theme(glyph)
+        let stroke = if a_win_ctrl_high_contrast(th) {
+          desktop_tokens::win_ctrl_stroke_contrast
+        } else {
+          desktop_tokens::win_ctrl_stroke
+        }
+        a_win_ctrl_shapes(kind(), stroke, paint::curve_tol(glyph.pixel_scale()))
+      }))
+      .tint(view::Live::By(fn() {
+        let th = desktop_tokens::theme(glyph)
+        let mc = a_win_ctrl_high_contrast(th)
+        let is_active = active()
+        let base_rest = desktop_tokens::win_ctrl_glyph_ink(th, is_active, mc)
+        let rest = if !is_active && !mc {
+          let under = surface_fill_round(face)
+          desktop_tokens::ensure_lc(desktop_tokens::over(under, base_rest), under, desktop_tokens::lc_mark)
+        } else {
+          base_rest
+        }
+        let h = hover_way.shown(face)
+        let p = press_way.shown(face)
+        let lit = if p > h { p } else { h }
+        if is_close {
+          if lit <= 0.0 {
+            rest
+          } else {
+            // Avoid mid-transition low-contrast grey on light red by picking the higher-contrast endpoint against
+            // this frame's actual blended ground, with lc_mark fallback.
+            let under = surface_fill_round(face)
+            let bg = desktop_tokens::over(under, face_ground())
+            let want = desktop_tokens::win_ctrl_close_ink
+            let picked = if desktop_tokens::apca_min(want, bg) >= desktop_tokens::apca_min(rest, bg) { want } else { rest }
+            if desktop_tokens::apca_min(picked, bg) < desktop_tokens::lc_mark {
+              desktop_tokens::ensure_lc(picked, bg, desktop_tokens::lc_mark)
+            } else {
+              picked
+            }
+          }
+        } else {
+          desktop_tokens::lerp_color(rest, th.ink, lit)
+        }
+      }))
+    })
+  })
+}
