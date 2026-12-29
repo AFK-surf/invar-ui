@@ -891,7 +891,7 @@ fn m_row_make(
   // (a compact row stands in from the sides as the rows beside it do (a `Setting` row's on the canvas, a grey group's
   // in one) and stays compact in its height, its words and its switch)
   let compact = density == RowDensity::Compact
-  let in_well = surface_on_ctx.untracked(parent) == Some(SurfaceKind::Well)
+  let in_well = surface_in_well(parent)
   let density = if compact { if in_well { Well } else { Setting } } else if density != Well && in_well { Well } else { density }
   let lead_w = fn(large : Bool) -> Double {
     match lead_by {
@@ -906,7 +906,7 @@ fn m_row_make(
   // block on the canvas; in a well it fills its band square, rows meeting edge to edge, the well's own `clips` cutting the
   // first and the last to its corners, as an inset grouped list's cell is washed; on a side line of its own, a control's
   // (`row_lane_r`), as a field's on the same line)
-  let wash_r = if surface_on_ctx.untracked(parent) == Some(SurfaceKind::Well) {
+  let wash_r = if in_well {
     0.0
   } else if lane is Some(_) {
     mobile_tokens::row_lane_r

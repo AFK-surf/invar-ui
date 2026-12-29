@@ -430,13 +430,10 @@ pub let fill_step_dark : Int64 = 8L
 ///| Whether a flat fill `a` is seen on `b` in `th`: another colour, and in dark `fill_step_dark` levels away.
 pub fn fill_apart(th : Theme, a : Int64, b : Int64) -> Bool {
   if !th.dark { return a != b }
-  let mut most = 0L
-  for shift in [24, 16, 8] {
-    let d = ((a >> shift) & 0xFFL) - ((b >> shift) & 0xFFL)
-    let d = if d < 0L { -d } else { d }
-    if d > most { most = d }
-  }
-  most >= fill_step_dark
+  let ca = color::unpack_rgba8(a)
+  let cb = color::unpack_rgba8(b)
+  let least = (fill_step_dark.to_double() - 0.5) / 255.0
+  (ca.r - cb.r).abs() >= least || (ca.g - cb.g).abs() >= least || (ca.b - cb.b).abs() >= least
 }
 
 ///| The fill one step up `th`'s ladder from `c` (`fill_ladder`): the next one past it that is seen on it (`fill_apart`);

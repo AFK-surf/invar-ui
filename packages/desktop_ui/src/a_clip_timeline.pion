@@ -44,7 +44,10 @@ fn clip_timeline_ground(v : view::View, shape~ : () -> view::GroundShape, lift~ 
 fn clip_timeline_cut(v : view::View, over~ : () -> Bool, shape~ : () -> view::GroundShape) -> Unit {
   let _ = motion_owns(v, placed=false)
   // (as the sound's ground is drawn on what the timeline stands on)
-  let ground = fn() { surface_fill_in(desktop_tokens::theme(v), SurfaceKind::Well, surface_on(v), surface_under_ctx.get(v).unwrap_or(SurfaceKind::Canvas)) }
+  let ground = fn() {
+    let p = surface_place_ctx.get(v)
+    surface_fill_in(desktop_tokens::theme(v), SurfaceKind::Well, p.on.unwrap_or(SurfaceKind::Canvas), p.under.unwrap_or(SurfaceKind::Canvas))
+  }
   let _ = v.ground(view::Live::By(fn() { if over() { ground() } else { 0L } }))
   let _ = v.clips(view::Live::Is(true)).radius(view::Live::By(fn() { desktop_tokens::theme(v).corner(desktop_tokens::clip_timeline_r) })).ground_drawn(view::Live::By(shape))
 }
@@ -53,7 +56,10 @@ fn clip_timeline_cut(v : view::View, over~ : () -> Bool, shape~ : () -> view::Gr
 ///| sound is not seen through the words, drawn to `shape` (followed) while its room glides.
 fn clip_timeline_name_ground(v : view::View, shape~ : () -> view::GroundShape = fn() { view::ground_as_laid }) -> Unit {
   let _ = motion_owns(v, placed=false)
-  let ground = fn() { surface_fill_in(desktop_tokens::theme(v), SurfaceKind::Well, surface_on(v), surface_under_ctx.get(v).unwrap_or(SurfaceKind::Canvas)) }
+  let ground = fn() {
+    let p = surface_place_ctx.get(v)
+    surface_fill_in(desktop_tokens::theme(v), SurfaceKind::Well, p.on.unwrap_or(SurfaceKind::Canvas), p.under.unwrap_or(SurfaceKind::Canvas))
+  }
   let _ = v
   .ground(view::Live::By(ground))
   .radius(view::Live::Is(desktop_tokens::clip_timeline_lane_name_pad))

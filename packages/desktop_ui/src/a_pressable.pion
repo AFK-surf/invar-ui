@@ -838,8 +838,9 @@ fn pressable_fill(face : view::View, kind : SurfaceKind) -> Int64 {
   if (kind == SurfaceKind::Well || kind == SurfaceKind::Pill) && surface_on_glass(face) && liquid_drawn(face) {
     return desktop_tokens::liquid_pill_on_glass(th.dark)
   }
-  let here = surface_on(face)
-  let on = if here == kind { surface_under(face) } else { here }
+  let place = surface_place_ctx.get(face)
+  let here = place.on.unwrap_or(SurfaceKind::Canvas)
+  let on = if here == kind { place.under.unwrap_or(SurfaceKind::Sheet) } else { here }
   surface_fill_on(th, kind, on)
 }
 

@@ -44,21 +44,23 @@ pub let text_column_ctx : ui_context::Context[Double] = ui_context::Context::new
 ///| The colour of a `tone` separator where `v` stands (tracked).
 pub fn separator_ink(v : view::View, tone : SeparatorTone) -> Int64 {
   let th = mobile_tokens::theme(v)
+  let place = surface_place_ctx.get(v)
+  let on = place.on.unwrap_or(SurfaceKind::Canvas)
   match tone {
     Rule =>
-    match surface_on(v) {
+    match on {
       // (a card whose own fill is the rule's colour in a look: the press over the card, as a menu's and a dialog's are)
       Menu => mobile_tokens::over(surface_fill(th, SurfaceKind::Menu), th.press)
       Dialog => mobile_tokens::over(surface_fill(th, Dialog), th.press)
       // (any other the rule is lost on, its fill that colour or next to it (a well, a floating card in dark): the press
       // over its fill, as there)
       _ => {
-        let fill = surface_fill_here(v)
+        let fill = surface_fill_on(th, on, place.under.unwrap_or(SurfaceKind::Sheet))
         if mobile_tokens::contrast(th.rule, fill) < mobile_tokens::rule_least { mobile_tokens::over(fill, th.press) } else { th.rule }
       }
     }
-    Cut => if surface_on_glass(v) && liquid_drawn(v) { th.press } else { surface_fill(th, surface_under(v)) }
-    Hair => mobile_tokens::lerp_color(surface_fill(th, surface_on(v)), th.ink, mobile_tokens::separator_hair_share)
+    Cut => if surface_on_glass(v) && liquid_drawn(v) { th.press } else { surface_fill(th, place.under.unwrap_or(SurfaceKind::Sheet)) }
+    Hair => mobile_tokens::lerp_color(surface_fill(th, on), th.ink, mobile_tokens::separator_hair_share)
   }
 }
 

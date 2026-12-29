@@ -942,7 +942,7 @@ fn composer_attach_flow_up(
   })
   // (its ground: drawn only, taking no press, so a press on the scrim round it reaches the scrim; its edges read
   // through the flow's own node, so it follows them from its first frame)
-  let _ = Surface(s, kind=SurfaceKind::Menu, radius=SurfaceRadius::Keep, fill_by=fn() {
+  let _ = Surface(s, kind=SurfaceKind::Menu, radius=SurfaceRadius::Keep, tells=false, fill_by=fn() {
     let th = mobile_tokens::theme(s)
     mobile_tokens::lerp_color(th.menu, mobile_tokens::camera_ground, dark.shown(s))
   }, drawn_by=fn() { shape(s) }, children=fn(g : view::View) -> Unit {
@@ -953,6 +953,7 @@ fn composer_attach_flow_up(
   })
   // (what each step holds, cut to the card)
   let _ = s.box(fn(card : view::View) -> Unit {
+    surface_tells(card, SurfaceKind::Menu)
     let _ = motion_owns(card)
     .over(view::Live::Is(true))
     .points(view::Live::Is(false))

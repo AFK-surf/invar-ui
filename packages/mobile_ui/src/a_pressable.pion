@@ -914,7 +914,14 @@ fn pressable_fill(face : view::View, kind : SurfaceKind) -> Int64 {
   if (kind == SurfaceKind::Well || kind == SurfaceKind::Pill) && surface_on_glass(face) && liquid_drawn(face) {
     return mobile_tokens::liquid_pill_on_glass(th.dark)
   }
-  if surface_on(face) == kind { surface_fill_here(face) } else { surface_fill_at(face, kind) }
+  let place = surface_place_ctx.get(face)
+  let here = place.on.unwrap_or(SurfaceKind::Canvas)
+  let under = place.under.unwrap_or(SurfaceKind::Sheet)
+  if here == kind {
+    surface_fill_in(th, here, under, place.beneath.unwrap_or(SurfaceKind::Canvas))
+  } else {
+    surface_fill_in(th, kind, here, under)
+  }
 }
 
 ///| The target `v` reaching past what is seen of it, `visual` points across, to the least a finger presses: clear, as

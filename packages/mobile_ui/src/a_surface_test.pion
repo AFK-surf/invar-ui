@@ -4,6 +4,7 @@ import "mobile_tokens"
 import "paint"
 import "signals"
 import "ui"
+import "ui_context"
 import "view"
 
 ///| A page in the given look and system, `body` down its canvas `40pt` from its top.
@@ -1075,5 +1076,442 @@ test "surface: a card on glass keeps its own solid or tinted ground and readable
       }
       t.dispose()
     }
+  }
+}
+
+///| Probe a container's content subtree for surface context propagation, text readability / glass ink layering, and
+///| nested `Well` -> `Pill` separation.
+fn a_surface_test_probe(
+  slot : view::View,
+  host_ref : signals::Ref[Option[view::View]],
+  well_ref : signals::Ref[Option[view::View]],
+  pill_ref : signals::Ref[Option[view::View]],
+  in_well_ref : signals::Ref[Option[view::View]],
+) -> Unit {
+  let _ = slot.box(fn(probe : view::View) -> Unit {
+    host_ref.v = Some(probe)
+    let _ = Label(probe, text=fn() { "Host primary" })
+    let _ = Label(probe, text=fn() { "Host secondary" }, ink=Ink::Secondary)
+  })
+  let _ = Surface(slot, kind=SurfaceKind::Well, children=fn(w : view::View) -> Unit {
+    well_ref.v = Some(w)
+    let _ = w.fills_across(view::Live::Is(true)).height(view::Live::Is(Some(44.0)))
+    let _ = Surface(w, kind=SurfaceKind::Pill, children=fn(p : view::View) -> Unit {
+      pill_ref.v = Some(p)
+      let _ = p.fixed(64.0, 28.0)
+    })
+    let _ = w.box(fn(leaf : view::View) -> Unit {
+      in_well_ref.v = Some(leaf)
+      let _ = Label(leaf, text=fn() { "Well primary" })
+    })
+  })
+}
+
+///| Drawn node for `v` in `t`.
+fn a_surface_test_drawn_of(t : ui::Tester, v : view::View, what : String) -> view::Drawn {
+  let id = v.id()
+  for d in t.drawn() {
+    if d.id == id {
+      return d
+    }
+  }
+  abort("not drawn: " + what)
+}
+
+///| Drawn text node whose words equal `words`.
+fn a_surface_test_words_of(t : ui::Tester, words : String, label : String) -> view::Drawn {
+  for d in t.drawn() {
+    if d.words == words {
+      return d
+    }
+  }
+  abort("\{label}: words not drawn: \{words}")
+}
+
+///| Verify surface context propagation, text readability / glass ink layering, and nested Well / Pill fill separation.
+fn a_surface_test_assert_probe(
+  t : ui::Tester,
+  label : String,
+  th : mobile_tokens::Theme,
+  mat : mobile_tokens::SurfaceMaterial,
+  expect_on : SurfaceKind,
+  expect_glass : Bool,
+  host_fill : Int64,
+  lined_white : Bool,
+  host_ref : signals::Ref[Option[view::View]],
+  well_ref : signals::Ref[Option[view::View]],
+  pill_ref : signals::Ref[Option[view::View]],
+  in_well_ref : signals::Ref[Option[view::View]],
+) -> Unit {
+  let h = match host_ref.v { Some(v) => v; None => abort(label + ": host probe not built") }
+  let w = match well_ref.v { Some(v) => v; None => abort(label + ": well not built") }
+  let p = match pill_ref.v { Some(v) => v; None => abort(label + ": pill not built") }
+  let leaf = match in_well_ref.v { Some(v) => v; None => abort(label + ": leaf not built") }
+  let got_on = signals::untracked(fn() { surface_on(h) })
+  let got_glass = surface_on_glass(h)
+  let got_well_under = signals::untracked(fn() { surface_under(w) })
+  let got_leaf_on = signals::untracked(fn() { surface_on(leaf) })
+  let got_leaf_glass = surface_on_glass(leaf)
+  debug_assert(got_on == expect_on, "\{label}: surface_on got \{a_surface_test_name(got_on)}, want \{a_surface_test_name(expect_on)}")
+  debug_assert(got_glass == expect_glass, "\{label}: surface_on_glass got \{got_glass}, want \{expect_glass}")
+  debug_assert(got_leaf_on == SurfaceKind::Well, "\{label}: child in Well surface_on got \{a_surface_test_name(got_leaf_on)}, want Well")
+  debug_assert(got_well_under == expect_on, "\{label}: Well surface_under got \{a_surface_test_name(got_well_under)}, want \{a_surface_test_name(expect_on)}")
+  // (a plain Well on glass leaves the glass showing through to what it holds)
+  debug_assert(got_leaf_glass == expect_glass, "\{label}: child in Well surface_on_glass got \{got_leaf_glass}, want \{expect_glass}")
+  let wd = a_surface_test_drawn_of(t, w, label + " well")
+  let pd = a_surface_test_drawn_of(t, p, label + " pill")
+  let host_pri = a_surface_test_words_of(t, "Host primary", label)
+  let host_sec = a_surface_test_words_of(t, "Host secondary", label)
+  let well_pri = a_surface_test_words_of(t, "Well primary", label)
+  let glass_active = mat == mobile_tokens::SurfaceMaterial::LiquidGlass
+  if expect_glass && glass_active {
+    debug_assert(wd.ground == mobile_tokens::liquid_pill_on_glass(th.dark), "\{label}: Well on glass must use liquid_pill_on_glass")
+    debug_assert(pd.ground == mobile_tokens::liquid_pill_on_glass(th.dark), "\{label}: Pill in Well on glass must use liquid_pill_on_glass")
+    debug_assert(host_sec.ink == mobile_tokens::liquid_ink_secondary(th.dark), "\{label}: secondary ink on glass must use liquid_ink_secondary")
+    let glass_bg = mobile_tokens::over(th.canvas, mobile_tokens::liquid_veil_words(th.dark))
+    debug_assert(mobile_tokens::apca(host_pri.ink, glass_bg) >= mobile_tokens::ink_least, "\{label}: primary words readable over glass veil")
+  } else {
+    // (Solid and Frosted on mobile both draw floating cards solid; lined PureWhite separates white Well via Crisp border)
+    let allow_lined_white = lined_white && expect_on != SurfaceKind::Well && wd.edge.0 > 0.0 && (wd.edge.1 & 0xFFL) > 0L
+    debug_assert(wd.ground != host_fill || allow_lined_white, "\{label}: Well fill \{wd.ground} collided with host fill \{host_fill}")
+    debug_assert(pd.ground != wd.ground, "\{label}: Pill fill \{pd.ground} collided with Well fill \{wd.ground}")
+    debug_assert(host_sec.ink == th.ink2, "\{label}: secondary ink on solid/frosted card stays th.ink2")
+    debug_assert(mobile_tokens::apca(host_pri.ink, host_fill) >= mobile_tokens::ink_least, "\{label}: primary words readable on host fill")
+    debug_assert(mobile_tokens::apca(well_pri.ink, wd.ground) >= mobile_tokens::ink_least, "\{label}: primary words readable on Well fill")
+  }
+}
+
+test "a_surface: floating and card containers propagate surface_on, surface_on_glass, text contrast, and distinct nested Well/Pill fills across Light, Dark, OledBlack, Solid, Frosted and LiquidGlass" {
+  let themes : Array[(String, mobile_tokens::MobilePreset, Bool)] = [
+    ("light", mobile_tokens::MobilePreset::default(), false),
+    ("tinted", mobile_tokens::MobilePreset::default().with_canvas(.Tinted), false),
+    ("pure_white_unlined", mobile_tokens::MobilePreset::default().with_canvas(.PureWhite).with_edge(.None), false),
+    ("pure_white_crisp", mobile_tokens::MobilePreset::default().with_canvas(.PureWhite).with_edge(.Crisp), true),
+    ("dark", mobile_tokens::MobilePreset::default().with_dark(true), false),
+    ("oled_dark", mobile_tokens::MobilePreset::default().with_dark(true).with_canvas(.OledBlack), false),
+  ]
+  for entry in themes {
+    let (tname, base_preset, lined_white) = entry
+    for mat in [mobile_tokens::SurfaceMaterial::Solid, mobile_tokens::SurfaceMaterial::Frosted, mobile_tokens::SurfaceMaterial::LiquidGlass] {
+      let preset = base_preset.with_material(mat)
+      let th = mobile_tokens::Theme::from_preset(preset)
+      let mname = match mat {
+        Solid => "solid"
+        Frosted => "frosted"
+        LiquidGlass => "glass"
+      }
+      let tag = "\{tname}/\{mname}"
+
+      // 1. MorphTray default TrayPane (NO on_card opt-in)
+      {
+        let host = TrayHost::new()
+        let host_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let well_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let pill_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let leaf_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let t = a_surface_test_preset(fn() { preset }, fn(p) { let _ = MorphTray(p, host~) })
+        host.open(TrayStep::new("card", said=fn() { "Card" }, build=fn(pane, h) {
+          let _ = TrayPane(pane, title=fn() { "Card" }, close=fn() { h.close() }, children=fn(c) {
+            a_surface_test_probe(c, host_ref, well_ref, pill_ref, leaf_ref)
+          })
+        }))
+        mobile_audit::walk_on(t, 90)
+        // (MorphTray tells its steps a solid Dialog context so wells keep their solid ground even on a glass card)
+        a_surface_test_assert_probe(t, "MorphTray(default) " + tag, th, mat, SurfaceKind::Dialog, false, surface_fill(th, SurfaceKind::Dialog), lined_white, host_ref, well_ref, pill_ref, leaf_ref)
+        t.dispose()
+      }
+
+      // 2. MorphTray with TrayPane(on_card=true) — backward compat keeps solid Dialog context without double card
+      {
+        let host = TrayHost::new()
+        let host_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let well_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let pill_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let leaf_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let t = a_surface_test_preset(fn() { preset }, fn(p) { let _ = MorphTray(p, host~) })
+        host.open(TrayStep::new("card_compat", said=fn() { "Card" }, build=fn(pane, h) {
+          let _ = TrayPane(pane, title=fn() { "Card" }, close=fn() { h.close() }, on_card=true, children=fn(c) {
+            a_surface_test_probe(c, host_ref, well_ref, pill_ref, leaf_ref)
+          })
+        }))
+        mobile_audit::walk_on(t, 90)
+        a_surface_test_assert_probe(t, "MorphTray(on_card=true) " + tag, th, mat, SurfaceKind::Dialog, false, surface_fill(th, SurfaceKind::Dialog), lined_white, host_ref, well_ref, pill_ref, leaf_ref)
+        t.dispose()
+      }
+
+      // 3. DockWindow — sibling-surface context propagation (Sheet, solid)
+      {
+        let host = DockWindowHost::new()
+        let host_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let well_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let pill_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let leaf_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let t = a_surface_test_preset(fn() { preset }, fn(p) {
+          let _ = DockWindow(p, host~, title=fn() { "Task" }, under=fn(_u) { () }, content=fn(c) {
+            a_surface_test_probe(c, host_ref, well_ref, pill_ref, leaf_ref)
+          })
+        })
+        host.open()
+        mobile_audit::walk_on(t, 90)
+        a_surface_test_assert_probe(t, "DockWindow " + tag, th, mat, SurfaceKind::Sheet, false, surface_fill(th, SurfaceKind::Sheet), lined_white, host_ref, well_ref, pill_ref, leaf_ref)
+        t.dispose()
+      }
+
+      // 4. Sheet — Sheet surface, solid
+      {
+        let host = SheetHost::new()
+        let host_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let well_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let pill_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let leaf_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let t = a_surface_test_preset(fn() { preset }, fn(p) {
+          let _ = Sheet(p, host~, content=fn(c) {
+            a_surface_test_probe(c, host_ref, well_ref, pill_ref, leaf_ref)
+          })
+        })
+        host.open()
+        mobile_audit::walk_on(t, 90)
+        a_surface_test_assert_probe(t, "Sheet " + tag, th, mat, SurfaceKind::Sheet, false, surface_fill(th, SurfaceKind::Sheet), lined_white, host_ref, well_ref, pill_ref, leaf_ref)
+        t.dispose()
+      }
+
+      // 5. Popover — Menu surface with LiquidLook::sheet(overlay=true)
+      {
+        let host = PopoverHost::new()
+        let anchor : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let host_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let well_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let pill_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let leaf_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let t = a_surface_test_preset(fn() { preset }, fn(p) {
+          let _ = p.box(fn(a : view::View) -> Unit {
+            anchor.v = Some(a)
+            let _ = a.over(view::Live::Is(true), edges=(Some(150.0), Some(120.0), None, None)).fixed(44.0, 44.0)
+          })
+          let _ = Popover(p, host~)
+        })
+        let _ = t.frames(2, ms=16.0)
+        match anchor.v {
+          Some(a) => host.show(from=a, label=fn() { "Options" }, content=fn(c) {
+            a_surface_test_probe(c, host_ref, well_ref, pill_ref, leaf_ref)
+          })
+          None => abort("no anchor")
+        }
+        mobile_audit::walk_on(t, 90)
+        a_surface_test_assert_probe(t, "Popover " + tag, th, mat, SurfaceKind::Menu, true, surface_fill(th, SurfaceKind::Menu), lined_white, host_ref, well_ref, pill_ref, leaf_ref)
+        t.dispose()
+      }
+
+      // 6. Direct Surface hierarchy across Floating/Menu/Dialog/Sheet -> Well -> Pill
+      for kind in [SurfaceKind::Floating, SurfaceKind::Menu, SurfaceKind::Dialog, SurfaceKind::Sheet] {
+        let is_glass = kind != SurfaceKind::Sheet
+        let host_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let well_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let pill_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let leaf_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+        let t = a_surface_test_preset(fn() { preset }, fn(p) {
+          let _ = if is_glass {
+            Surface(p, kind~, liquid=LiquidLook::sheet(overlay=true), children=fn(c) {
+              a_surface_test_probe(c, host_ref, well_ref, pill_ref, leaf_ref)
+            })
+          } else {
+            Surface(p, kind~, children=fn(c) {
+              a_surface_test_probe(c, host_ref, well_ref, pill_ref, leaf_ref)
+            })
+          }
+        })
+        a_surface_test_assert_probe(t, "Surface(\{a_surface_test_name(kind)}) " + tag, th, mat, kind, is_glass, surface_fill(th, kind), lined_white, host_ref, well_ref, pill_ref, leaf_ref)
+        t.dispose()
+      }
+    }
+  }
+}
+
+test "a_surface: ComposerAttachFlow menu card propagates Menu surface context to its menu items" {
+  let host = RichComposerHost::new()
+  let t = rich_composer_test_phone(host)
+  t.click(view::Role::Button, label="Add")
+  mobile_audit::walk_on(t, 90)
+  let items = t.all(view::Role::MenuItem, label="Photos")
+  debug_assert(items.length() == 1, "ComposerAttachFlow opened Photos menu item")
+  let photos_d = a_surface_test_words_of(t, "Photos", "ComposerAttachFlow")
+  let tree = match ui::view_tree() { Some(tr) => tr; None => abort("no tree") }
+  let item_v = match tree.view_of(photos_d.id) { Some(v) => v; None => abort("no Photos view") }
+  let got_on = signals::untracked(fn() { surface_on(item_v) })
+  debug_assert(got_on == SurfaceKind::Menu, "ComposerAttachFlow MenuItem surface_on got \{a_surface_test_name(got_on)}, want Menu")
+  debug_assert(!surface_on_glass(item_v), "ComposerAttachFlow MenuItem surface_on_glass should be false")
+  t.dispose()
+}
+
+test "a_surface: consolidated SurfacePlace uses one slot per surface and barriers isolate dynamic provide_by and inherit_context_from" {
+  // 1. Single SurfacePlace slot per surface (replaces 2 separate on/under contexts while on_glass stays sparse)
+  let t = a_surface_test_preset(fn() { mobile_tokens::MobilePreset::default().with_dark(true).with_canvas(.OledBlack) }, fn(p) {
+    let _ = Surface(p, kind=SurfaceKind::Sheet, children=fn(sh) {
+      for _ in 0..<40 {
+        let _ = Surface(sh, kind=SurfaceKind::Well, children=fn(w) {
+          let _ = Surface(w, kind=SurfaceKind::Pill, children=fn(pi) { let _ = pi.fixed(60.0, 24.0) })
+          let _ = Surface(w, kind=SurfaceKind::Floating, children=fn(fl) { let _ = fl.fixed(60.0, 24.0) })
+        })
+      }
+    })
+  })
+  let live_place = ui_context::context_debug_counts(surface_place_ctx).1
+  t.dispose()
+  let delta_place = live_place - ui_context::context_debug_counts(surface_place_ctx).1
+  debug_assert(delta_place == 121, "expected 121 SurfacePlace slots, got \{delta_place}")
+
+  // 2. Dynamic provide_by (None -> Some) and inherit_context_from must not leak past an independent Surface barrier
+  let dyn_edge_on = signals::signal(false)
+  let dyn_side : signals::Signal[Option[Double]] = signals::signal(None)
+  let dyn_lane_on = signals::signal(false)
+  let dyn_tone : signals::Signal[mobile_tokens::SurfaceTone] = signals::signal(mobile_tokens::SurfaceTone::Kind)
+  let inner_probe : signals::Ref[Option[view::View]] = ui::ref_new(None)
+  let anchor_b : signals::Ref[Option[view::View]] = ui::ref_new(None)
+  let portal_box : signals::Ref[Option[view::View]] = ui::ref_new(None)
+  let portal_probe : signals::Ref[Option[view::View]] = ui::ref_new(None)
+  let t2 = a_surface_test_preset(fn() { mobile_tokens::MobilePreset::default() }, fn(p) {
+    let _ = p.box(fn(outer : view::View) -> Unit {
+      surface_edge_taken_ctx.provide_by(outer, fn() { if dyn_edge_on.get() { Some(fn(_w) { 20.0 }) } else { None } })
+      row_side_ctx.provide_by(outer, fn() { dyn_side.get() })
+      row_lane_ctx.provide_by(outer, fn() { if dyn_lane_on.get() { Some(fn(_w) { 16.0 }) } else { None } })
+      surface_tone_ctx.provide_by(outer, fn() { dyn_tone.get() })
+      let _ = Surface(outer, kind=SurfaceKind::Sheet, children=fn(sh) {
+        let _ = sh.box(fn(leaf) {
+          inner_probe.v = Some(leaf)
+          let _ = leaf.fixed(10.0, 10.0)
+        })
+      })
+    })
+    let _ = p.box(fn(b : view::View) -> Unit {
+      anchor_b.v = Some(b)
+      surface_edge_taken_ctx.provide_is(b, Some(fn(_w) { 24.0 }))
+      row_side_ctx.provide_is(b, Some(18.0))
+      surface_tone_ctx.provide_is(b, mobile_tokens::SurfaceTone::Solid(.Accent))
+    })
+    let _ = p.box(fn(ov : view::View) -> Unit {
+      portal_box.v = Some(ov)
+      let _ = Surface(ov, kind=SurfaceKind::Dialog, children=fn(dlg) {
+        let _ = dlg.box(fn(leaf) {
+          portal_probe.v = Some(leaf)
+          let _ = leaf.fixed(10.0, 10.0)
+        })
+      })
+    })
+  })
+  let leaf = match inner_probe.v { Some(v) => v; None => abort("no inner_probe") }
+  let b = match anchor_b.v { Some(v) => v; None => abort("no anchor_b") }
+  let ov = match portal_box.v { Some(v) => v; None => abort("no portal_box") }
+  let pleaf = match portal_probe.v { Some(v) => v; None => abort("no portal_probe") }
+  // Flip dynamic ancestor providers from None/Kind -> Some/Solid
+  dyn_edge_on.set(true)
+  dyn_side.set(Some(16.0))
+  dyn_lane_on.set(true)
+  dyn_tone.set(mobile_tokens::SurfaceTone::Solid(.Accent))
+  let _ = t2.frame(ms=16.0)
+  debug_assert(signals::untracked(fn() { edge_taken(leaf) }) == 0.0, "dynamic edge_taken must not leak into Sheet")
+  debug_assert(row_side_ctx.untracked(leaf) is None, "dynamic row_side must not leak into Sheet")
+  debug_assert(row_lane_ctx.untracked(leaf) is None, "dynamic row_lane must not leak into Sheet")
+  debug_assert(surface_tone_here(leaf) == mobile_tokens::SurfaceTone::Kind, "dynamic tone must not leak into Sheet")
+  // Re-anchor portal container onto ancestor B carrying edge/row_side/tone
+  let _ = ov.inherit_context_from(b)
+  let _ = t2.frame(ms=16.0)
+  debug_assert(signals::untracked(fn() { surface_on(pleaf) }) == SurfaceKind::Dialog, "re-anchored Dialog keeps own surface_on")
+  debug_assert(signals::untracked(fn() { edge_taken(pleaf) }) == 0.0, "re-anchored Dialog blocks anchor edge_taken")
+  debug_assert(row_side_ctx.untracked(pleaf) is None, "re-anchored Dialog blocks anchor row_side")
+  debug_assert(surface_tone_here(pleaf) == mobile_tokens::SurfaceTone::Kind, "re-anchored Dialog blocks anchor Solid tone")
+  t2.dispose()
+
+  // 3. Sparse surface_on_glass_ctx inherits live through Selection Pill across inherit_context_from and clear_context_origin
+  let sheet_solid_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+  let sheet_glass_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+  let sel_ov_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+  let sel_leaf_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+  let t3 = a_surface_test_preset(fn() { mobile_tokens::MobilePreset::{ ..mobile_tokens::MobilePreset::default(), material: mobile_tokens::SurfaceMaterial::LiquidGlass } }, fn(p) {
+    let _ = Surface(p, kind=SurfaceKind::Sheet, children=fn(s) {
+      sheet_solid_ref.v = Some(s)
+      let _ = s.fixed(80.0, 40.0)
+    })
+    let _ = Surface(p, kind=SurfaceKind::Sheet, liquid=LiquidLook::sheet(), children=fn(g) {
+      sheet_glass_ref.v = Some(g)
+      let _ = g.fixed(80.0, 40.0)
+    })
+    let _ = p.box(fn(ov : view::View) -> Unit {
+      sel_ov_ref.v = Some(ov)
+      match sheet_solid_ref.v {
+        Some(s) => { let _ = ov.inherit_context_from(s) }
+        None => ()
+      }
+      let _ = Surface(ov, kind=SurfaceKind::Pill, liquid=LiquidLook::Selection, children=fn(pi) {
+        let _ = pi.box(fn(leaf) {
+          sel_leaf_ref.v = Some(leaf)
+          let _ = leaf.fixed(20.0, 20.0)
+        })
+      })
+    })
+  })
+  let ss = match sheet_solid_ref.v { Some(v) => v; None => abort("no sheet_solid") }
+  let sg = match sheet_glass_ref.v { Some(v) => v; None => abort("no sheet_glass") }
+  let sov = match sel_ov_ref.v { Some(v) => v; None => abort("no sel_ov") }
+  let sleaf = match sel_leaf_ref.v { Some(v) => v; None => abort("no sel_leaf") }
+  let _ = t3.frame(ms=16.0)
+  debug_assert(!surface_on_glass(sleaf), "Selection Pill child on solid sheet starts on_glass=false")
+  let _ = sov.inherit_context_from(sg)
+  let _ = t3.frame(ms=16.0)
+  debug_assert(surface_on_glass(sleaf), "Selection Pill child re-anchored to glass sheet inherits on_glass=true")
+  let _ = sov.inherit_context_from(ss)
+  let _ = t3.frame(ms=16.0)
+  debug_assert(!surface_on_glass(sleaf), "Selection Pill child re-anchored back to solid sheet inherits on_glass=false")
+  let _ = sov.inherit_context_from(sg)
+  let _ = t3.frame(ms=16.0)
+  debug_assert(surface_on_glass(sleaf), "Selection Pill child on glass sheet before clear_context_origin is true")
+  let _ = sov.clear_context_origin()
+  let _ = t3.frame(ms=16.0)
+  debug_assert(!surface_on_glass(sleaf), "Selection Pill child after clear_context_origin returns to false")
+  t3.dispose()
+}
+
+test "a_surface: a well or a pill whose layer goes from a solid sheet to a glass one and back is drawn, and tells what it holds, as on the one it stands on now: laid in the layer, in a look said in it, or the layer itself" {
+  for dark in [false, true] {
+    let preset = mobile_tokens::MobilePreset::{ ..mobile_tokens::MobilePreset::default().with_dark(dark), material: mobile_tokens::SurfaceMaterial::LiquidGlass }
+    let th = mobile_tokens::Theme::from_preset(preset)
+    let sheets : Array[view::View] = []
+    let layers : Array[view::View] = []
+    let flat : Array[(SurfaceKind, view::View)] = []
+    let t = a_surface_test_preset(fn() { preset }, fn(p) {
+      sheets.push(Surface(p, kind=SurfaceKind::Sheet, children=fn(s) { let _ = s.fixed(80.0, 40.0) }))
+      sheets.push(Surface(p, kind=SurfaceKind::Sheet, liquid=LiquidLook::sheet(), children=fn(s) { let _ = s.fixed(80.0, 40.0) }))
+      for start in sheets {
+        for kind in [SurfaceKind::Well, SurfaceKind::Pill] {
+          for way in 0..<3 {
+            let _ = p.box(fn(layer : view::View) -> Unit {
+              layers.push(layer.inherit_context_from(start))
+              if way == 0 {
+                flat.push((kind, surface(layer, kind).fixed(60.0, 8.0)))
+              } else {
+                let _ = layer.box(fn(b : view::View) -> Unit {
+                  if way == 2 {
+                    mobile_tokens::provide_look(b, fn(x) { x })
+                  }
+                  flat.push((kind, Surface(b, kind~, children=fn(c) { let _ = c.fixed(60.0, 8.0) })))
+                })
+              }
+            })
+          }
+        }
+      }
+    })
+    for to in [1, 0, 1] {
+      for layer in layers {
+        let _ = layer.inherit_context_from(sheets[to])
+      }
+      let _ = t.frames(3, ms=16.0)
+      for i, one in flat {
+        let (kind, v) = one
+        let want = if to == 1 { mobile_tokens::liquid_pill_on_glass(dark) } else { surface_fill_in(th, kind, SurfaceKind::Sheet, SurfaceKind::Canvas) }
+        debug_assert(a_surface_test_drawn_of(t, v, "a flat fill").ground == want, "dark \{dark}: flat fill \{i} not drawn as on sheet \{to}")
+        debug_assert(surface_on_glass(v) == (to == 1), "dark \{dark}: what flat fill \{i} holds not told of sheet \{to}")
+      }
+    }
+    t.dispose()
   }
 }

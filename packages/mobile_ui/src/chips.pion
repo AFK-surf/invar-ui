@@ -1143,7 +1143,7 @@ pub fn MetaChip(
     .min_height(view::Live::By(fn() { Some(hit_of(hit)) }))
     .lines_up(view::Live::Is(Some(view::Along::Middle)))
     .lies_along(view::Live::Is(view::Lies::Middle))
-    let on_glass = surface_on_glass_ctx.untracked(hit)
+    let on_glass = surface_on_glass(hit)
     let idle_fill_of = fn(v : view::View, th : mobile_tokens::Theme) -> Int64 {
       if on_glass && liquid_drawn(v) {
         mobile_tokens::liquid_pill_on_glass(th.dark)

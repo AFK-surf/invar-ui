@@ -30,7 +30,7 @@ pub fn LeadingCheckRow(
   current? : () -> Bool,
 ) -> view::View {
   let disabled = pressable_followed(parent, disabled)
-  let in_well = surface_on_ctx.untracked(parent) == Some(SurfaceKind::Well)
+  let in_well = surface_in_well(parent)
   let wash_r = if in_well { 0.0 } else { mobile_tokens::r_s }
   let whole_title = m_row_whole_ctx.untracked(parent)
   let one_h = if in_well { mobile_tokens::well_row_h } else { mobile_tokens::row_h }

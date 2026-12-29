@@ -313,7 +313,7 @@ pub fn TextField(
     match style {
       Filled => { let _ = surface(r, SurfaceKind::Well, radius=SurfaceRadius::R(mobile_tokens::field_r)) }
       InRow =>
-      if surface_on_ctx.untracked(parent) == Some(SurfaceKind::Well) {
+      if surface_in_well(parent) {
         separated_over(r, inset=SeparatorInset::Text, tone=SeparatorTone::Cut)
       } else {
         separated_over(r, inset=SeparatorInset::Text)
@@ -408,7 +408,7 @@ pub fn TextArea(
         mobile_tokens::area_pad_y
       }
       InRow => {
-        if surface_on_ctx.untracked(parent) == Some(SurfaceKind::Well) {
+        if surface_in_well(parent) {
           separated_over(a, inset=SeparatorInset::Text, tone=SeparatorTone::Cut)
         } else {
           separated_over(a, inset=SeparatorInset::Text)
