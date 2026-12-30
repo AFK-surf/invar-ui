@@ -14,21 +14,21 @@ mobile_tokens = { path = "../mobile_tokens" }
 mobile_icon_pack = { path = "../mobile_icon_pack" }
 mobile_ui = { path = "../mobile_ui" }
 mobile_audit = { path = "../mobile_audit" }
-headless = { git = "https://github.com/AFK-surf/invar.git", rev = "2da26d7f61b664bf83a7213fb0c800087399563b", subdir = "packages/headless" }
-headless_core = { git = "https://github.com/AFK-surf/invar.git", rev = "2da26d7f61b664bf83a7213fb0c800087399563b", subdir = "packages/headless_core" }
-signals = { git = "https://github.com/AFK-surf/invar.git", rev = "2da26d7f61b664bf83a7213fb0c800087399563b", subdir = "packages/signals" }
-view = { git = "https://github.com/AFK-surf/invar.git", rev = "2da26d7f61b664bf83a7213fb0c800087399563b", subdir = "packages/view" }
-ui = { git = "https://github.com/AFK-surf/invar.git", rev = "2da26d7f61b664bf83a7213fb0c800087399563b", subdir = "packages/ui" }
-icons = { git = "https://github.com/AFK-surf/invar.git", rev = "2da26d7f61b664bf83a7213fb0c800087399563b", subdir = "packages/icons" }
-motion = { git = "https://github.com/AFK-surf/invar.git", rev = "2da26d7f61b664bf83a7213fb0c800087399563b", subdir = "packages/motion" }
-hostapi = { git = "https://github.com/AFK-surf/invar.git", rev = "2da26d7f61b664bf83a7213fb0c800087399563b", subdir = "packages/hostapi" }
-nav = { git = "https://github.com/AFK-surf/invar.git", rev = "2da26d7f61b664bf83a7213fb0c800087399563b", subdir = "packages/nav" }
-pixels = { git = "https://github.com/AFK-surf/invar.git", rev = "2da26d7f61b664bf83a7213fb0c800087399563b", subdir = "packages/pixels" }
-player = { git = "https://github.com/AFK-surf/invar.git", rev = "2da26d7f61b664bf83a7213fb0c800087399563b", subdir = "packages/player" }
-paint = { git = "https://github.com/AFK-surf/invar.git", rev = "2da26d7f61b664bf83a7213fb0c800087399563b", subdir = "packages/paint" }
-text = { git = "https://github.com/AFK-surf/invar.git", rev = "2da26d7f61b664bf83a7213fb0c800087399563b", subdir = "packages/text" }
-collections = { git = "https://github.com/AFK-surf/invar.git", rev = "2da26d7f61b664bf83a7213fb0c800087399563b", subdir = "packages/collections" }
-ui_context = { git = "https://github.com/AFK-surf/invar.git", rev = "2da26d7f61b664bf83a7213fb0c800087399563b", subdir = "packages/ui_context" }
+headless = { git = "https://github.com/AFK-surf/invar.git", rev = "4e5563491aa1c79c6096b253ea7d7e2dd37c373c", subdir = "packages/headless" }
+headless_core = { git = "https://github.com/AFK-surf/invar.git", rev = "4e5563491aa1c79c6096b253ea7d7e2dd37c373c", subdir = "packages/headless_core" }
+signals = { git = "https://github.com/AFK-surf/invar.git", rev = "4e5563491aa1c79c6096b253ea7d7e2dd37c373c", subdir = "packages/signals" }
+view = { git = "https://github.com/AFK-surf/invar.git", rev = "4e5563491aa1c79c6096b253ea7d7e2dd37c373c", subdir = "packages/view" }
+ui = { git = "https://github.com/AFK-surf/invar.git", rev = "4e5563491aa1c79c6096b253ea7d7e2dd37c373c", subdir = "packages/ui" }
+icons = { git = "https://github.com/AFK-surf/invar.git", rev = "4e5563491aa1c79c6096b253ea7d7e2dd37c373c", subdir = "packages/icons" }
+motion = { git = "https://github.com/AFK-surf/invar.git", rev = "4e5563491aa1c79c6096b253ea7d7e2dd37c373c", subdir = "packages/motion" }
+hostapi = { git = "https://github.com/AFK-surf/invar.git", rev = "4e5563491aa1c79c6096b253ea7d7e2dd37c373c", subdir = "packages/hostapi" }
+nav = { git = "https://github.com/AFK-surf/invar.git", rev = "4e5563491aa1c79c6096b253ea7d7e2dd37c373c", subdir = "packages/nav" }
+pixels = { git = "https://github.com/AFK-surf/invar.git", rev = "4e5563491aa1c79c6096b253ea7d7e2dd37c373c", subdir = "packages/pixels" }
+player = { git = "https://github.com/AFK-surf/invar.git", rev = "4e5563491aa1c79c6096b253ea7d7e2dd37c373c", subdir = "packages/player" }
+paint = { git = "https://github.com/AFK-surf/invar.git", rev = "4e5563491aa1c79c6096b253ea7d7e2dd37c373c", subdir = "packages/paint" }
+text = { git = "https://github.com/AFK-surf/invar.git", rev = "4e5563491aa1c79c6096b253ea7d7e2dd37c373c", subdir = "packages/text" }
+collections = { git = "https://github.com/AFK-surf/invar.git", rev = "4e5563491aa1c79c6096b253ea7d7e2dd37c373c", subdir = "packages/collections" }
+ui_context = { git = "https://github.com/AFK-surf/invar.git", rev = "4e5563491aa1c79c6096b253ea7d7e2dd37c373c", subdir = "packages/ui_context" }
 # The commit of the `flate` Invar pins, so the build holds one of it.
 zip = { git = "https://github.com/AFK-surf/pion-packages.git", rev = "75e17b814593d4f44a66b7fdbe3813ba1fdde49b", subdir = "packages/zip" }
 
