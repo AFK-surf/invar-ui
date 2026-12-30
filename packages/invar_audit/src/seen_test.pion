@@ -1,3 +1,4 @@
+import "paint"
 import "text"
 import "ui"
 import "view"
@@ -182,4 +183,31 @@ test "seen: a page's own title that is cut short is said; one that is whole, sma
   let _ = t.frames(2, ms=16.0)
   debug_assert(cut_words(t) == [title] && cut_titles(t) == [], "beside a row that is cut: \{cut_titles(t).join(", ")}")
   t.dispose()
+}
+
+test "seen: gradient ground visibility scales by node alpha like solid grounds" {
+  let check = fn(from : Int64, to : Int64, alpha : Double) -> Bool {
+    let t = ui::Tester::tree(w=200.0, h=120.0, fn(root : view::View) {
+      let _ = root.box(fn(v : view::View) {
+        let _ = v
+        .fixed(120.0, 48.0)
+        .gradient(view::Live::Is(Some(paint::linear_gradient(from~, to~))))
+        .alpha(view::Live::Is(alpha))
+      })
+    })
+    let _ = t.frames(2, ms=16.0)
+    let mut is_ground = false
+    for d in t.drawn() {
+      if d.w == 120.0 && d.h == 48.0 {
+        is_ground = align_is_ground(d)
+      }
+    }
+    t.dispose()
+    is_ground
+  }
+  // 12/255 * 0.2 = 0.0094 <= 0.01 -> invisible ground; 128/255 * 0.02 = 0.01004 > 0.01 -> visible ground.
+  debug_assert(!check(0x11223305L, 0x1122330CL, 0.2), "weak gradient scaled below 1% must not count as ground")
+  debug_assert(!check(0x11223380L, 0x11223380L, 0.015), "dim gradient scaled below 1% must not count as ground")
+  debug_assert(check(0x11223380L, 0x11223380L, 0.02), "gradient above 1% effective alpha counts as ground")
+  debug_assert(check(0x11223305L, 0x1122330CL, 1.0), "full-alpha subtle gradient above 1% counts as ground")
 }

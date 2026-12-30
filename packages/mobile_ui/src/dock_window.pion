@@ -514,8 +514,8 @@ fn dock_window_up(
     })
     // (the card's ground: one solid surface drawn where its top is, covering what is under it there: a press on nothing
     // in the card is the card's, never the scrim's (held as its head is: what takes nothing covers nothing))
-    let _ = win.box(fn(g : view::View) -> Unit {
-      let _ = surface(g, SurfaceKind::Sheet, radius=SurfaceRadius::Keep, lift=SurfaceLift::Float, tells=false, drawn_by=fn() { shape(g) })
+    let plate = win.box(fn(g : view::View) -> Unit {
+      let _ = surface(g, SurfaceKind::Sheet, radius=SurfaceRadius::Keep, lift=SurfaceLift::Float, drawn_by=fn() { shape(g) })
       let _ = g.over(view::Live::Is(true)).takes(fn(w : Double, h : Double, t : Double) -> Array[(Double, Double, Double, Double)] {
         let side = mobile_tokens::dock_side_in(w)
         [(side, top.value_at(t), w - side, h)]
@@ -523,7 +523,7 @@ fn dock_window_up(
     })
     // (what the window holds, cut to the card: its own presses docked and open)
     let _ = win.box(fn(card : view::View) -> Unit {
-      surface_tells(card, SurfaceKind::Sheet)
+      surface_tells(card, SurfaceKind::Sheet, cast_by=fn() { surface_cast_of(plate) })
       let _ = motion_owns(card)
       .over(view::Live::Is(true))
       .points(view::Live::Is(false))

@@ -1,9 +1,12 @@
-///| A floating card's step going to the next (`step_crossfade`: `MorphTray`, `QuestionCard`): the two cross over one
-///| another, never one out and then the other in. The next is laid out at once (the card's height going on with it)
-///| and fades in from the first frame on its card-coloured ground (`step_in_ms`, eased out), dissolving the one it
-///| leaves where it lies over it; the one it leaves fades out where it stands at the same time, quicker (`step_out_ms`,
-///| eased out), so what of it lies past the next (a taller step's foot) is gone before the card has shrunk over it. At
-///| every frame what the two show together is more than half seen: no empty card between them.
+///| A floating card's step going to the next (`step_crossfade`: `MorphTray`, `QuestionCard`): on a solid card the two
+///| cross over one another, never one out and then the other in. The next is laid out at once (the card's height going
+///| on with it) and fades in from the first frame on its card-coloured ground (`step_in_ms`, eased out), dissolving
+///| the one it leaves where it lies over it; the one it leaves fades out where it stands at the same time, quicker
+///| (`step_out_ms`, eased out), so what of it lies past the next (a taller step's foot) is gone before the card has
+///| shrunk over it. At every frame what the two show together is more than half seen: no empty card between them.
+///| Exception: under Liquid Glass, or on a plate cast in a face of its subtree's own (`provide_panel_face`), no one
+///| opaque colour can back the incoming step, so the leaving step fades out first (`step_glass_out_ms`) before the
+///| next enters.
 import "motion"
 
 ///|
@@ -22,7 +25,8 @@ pub let m_step_in : motion::Spec = motion::tween_to(duration=step_in_ms, ease=em
 pub let m_step_out : motion::Spec = motion::tween_to(duration=step_out_ms, ease=emil_ease_out)
 
 ///| Liquid Glass sequential step fade-out duration (ms): quick linear dissolve before the next step enters,
-///| avoiding words ghosting over words without an opaque solid card backing.
+///| avoiding words ghosting over words without an opaque solid card backing. A card whose plate is cast in a face of
+///| its subtree's own (`provide_panel_face`) has no one colour to back a step with either, and goes the same way.
 pub let step_glass_out_ms : Double = 35.0
 
 ///| The way out of the step it leaves under Liquid Glass: linear over `step_glass_out_ms`.
