@@ -283,3 +283,15 @@ test "color: a colour is called as a person would: a screen's pure ones plainly,
     debug_assert(name == it.1 && shade == it.2, "\{it.1} \{it.2} is called \{name} \{shade}")
   }
 }
+
+test "color: ensure_lc and brand_pair remain pure and Send-safe across worker spawn" (world : World) {
+  scope(world, fn(s : Scope) -> Unit {
+    spawn(s, fn() -> Unit {
+      let got = ensure_lc(0x446688FFL, 0xDDDDDDFFL, lc_text)
+      let want = color::ensure_lc(0x446688FFL, 0xDDDDDDFFL, lc_text, both_gamuts=true)
+      debug_assert(got == want && (got & 0xFFL) == 0xFFL, "worker ensure_lc matches upstream")
+      let pair = brand_pair(0x159651FFL, 0xFFFFFFFFL, 0x181818FFL)
+      debug_assert((pair.0 & 0xFFL) == 0xFFL && (pair.1 & 0xFFL) == 0xFFL, "worker brand_pair keeps opaque alpha")
+    })
+  })
+}

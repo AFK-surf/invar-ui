@@ -629,3 +629,48 @@ test "preset: to_pion prints 16-hex literals for Display P3 seeds and 8-hex lite
   debug_assert(preset_hex(0x5B5BD6FFL) == "5B5BD6FF", "8-hex sRGB literal")
   debug_assert(src.contains("brand: Some(0x\{preset_hex(orange)}L)") && src.contains("brand_on: Some(0x\{preset_hex(blue_ink)}L)"), "P3 seeds in to_pion")
 }
+
+test "preset: Theme::from_preset bounded cache matches uncached derivation and caps capacity under eviction" {
+  let total = preset_theme_cache_cap + 16
+  for i in 0..<total {
+    let seed = ((((i * 53 + 17) & 0xFF).to_int64()) << 24) |
+    ((((i * 97 + 41) & 0xFF).to_int64()) << 16) |
+    ((((i * 29 + 11) & 0xFF).to_int64()) << 8) |
+    0xFFL
+    let p = MobilePreset::default().with_dark((i & 1) == 1).with_brand(seed)
+    let want = preset_build_theme(p)
+    let first = Theme::from_preset(p)
+    let second = Theme::from_preset(p)
+    debug_assert(first == want && second == want, "from_preset cache matches uncached at \{i}")
+  }
+  debug_assert(preset_theme_cache.length() == preset_theme_cache_cap, "preset cache capped at \{preset_theme_cache_cap}, got \{preset_theme_cache.length()}")
+  for i in [0, 1, total - 2, total - 1] {
+    let seed = ((((i * 53 + 17) & 0xFF).to_int64()) << 24) |
+    ((((i * 97 + 41) & 0xFF).to_int64()) << 16) |
+    ((((i * 29 + 11) & 0xFF).to_int64()) << 8) |
+    0xFFL
+    let p = MobilePreset::default().with_dark((i & 1) == 1).with_brand(seed)
+    debug_assert(Theme::from_preset(p) == preset_build_theme(p), "post-eviction from_preset matches uncached at \{i}")
+  }
+  debug_assert(preset_theme_cache.length() == preset_theme_cache_cap, "preset cache stays capped after eviction")
+}
+
+test "preset: Theme::from_preset isolates mutable shadow_layers per call and observes live shadow_steps changes" {
+  let p = MobilePreset::default().with_brand(0x12569AFFL)
+  let first = Theme::from_preset(p)
+  let first_lg = first.shadow_layers(ShadowStep::Lg)
+  debug_assert(first_lg.length() == 2, "initial Lg layers")
+  first_lg.clear()
+  let second = Theme::from_preset(p)
+  debug_assert(second.shadow_layers(ShadowStep::Lg).length() == 2, "clearing one caller's shadow_layers must not poison cached preset")
+  debug_assert(second.shadow(ShadowStep::Lg) == second.shadow_float, "shadow summary matches shadow_layers")
+  // Live shadow_steps change must be observed immediately on cached presets.
+  let old = shadow_steps[3]
+  shadow_steps[3] = ShadowStep::Xs
+  let updated = Theme::from_preset(p)
+  let updated_lg = updated.shadow_layers(ShadowStep::Lg)
+  let updated_float = updated.shadow_float
+  shadow_steps[3] = old
+  debug_assert(updated_lg == ShadowStep::Xs.layers(false), "cached preset observes live shadow_steps update")
+  debug_assert(updated_float == ShadowStep::Xs.plain(false), "cached preset recomputes shadow_float summary from live shadow_steps")
+}
