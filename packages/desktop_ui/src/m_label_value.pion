@@ -19,35 +19,32 @@ pub fn row_label(parent : view::View, text~ : () -> String, style~ : desktop_tok
   l.shrink(view::Live::Is(0.0)).max_width(view::Live::By(fn() { Some(most()) }))
 }
 
-///| A column of labels, one under another: how wide the widest is laid out, looked for once a layout that lays any of
-///| them out anew, however many.
+///| A shared column follows the natural width of its labels. Only mounting
+///| and removing labels change `turn`. Room measures them before placement.
 struct LabelColumn {
-  // (each one's node and width, by its place)
-  widths : Map[Int, (view::View, Double)]
-  // (turned over as one is laid out wider or narrower, or is gone; how many times the widest was looked for)
+  labels : Map[Int, view::View]
   turn : signals::Signal[Int]
   taken : signals::Ref[Int]
   most : signals::Computed[Double]
 }
 
 ///| None in it yet; never told narrower than `least`.
-fn LabelColumn::new(least : Double) -> LabelColumn {
-  let widths : Map[Int, (view::View, Double)] = Map::new()
+fn LabelColumn::new(room : view::Room, least : Double) -> LabelColumn {
+  let labels : Map[Int, view::View] = Map::new()
   let turn = signals::signal(0)
   let taken = signals::ref_new(0)
-  // (told to every row of the list)
   let most = signals::broadcast_computed(fn(_was : Option[Double]) -> Double {
     let _ = turn.get()
     taken.v = taken.v + 1
     let mut most = least
-    for i in widths.keys() {
-      if widths.get(i) is Some((_, w)) && w > most {
-        most = w
+    for i in labels.keys() {
+      if labels.get(i) is Some(label) {
+        most = most.max(room.wide(label))
       }
     }
     most
   })
-  LabelColumn::{ widths, turn, taken, most }
+  LabelColumn::{ labels, turn, taken, most }
 }
 
 ///| How wide the widest is (followed).
@@ -55,26 +52,15 @@ fn LabelColumn::widest(self : LabelColumn) -> Double {
   self.most.get()
 }
 
-///| `label`, the one at the place `at` of what `list` holds, followed as it is laid out.
+///| A replacement can arrive before the previous label at the same place leaves.
 fn LabelColumn::hear(self : LabelColumn, label : view::View, list : view::View, at : Int) -> Unit {
-  let turned = fn() { self.turn.set(self.turn.untracked() + 1) }
-  // (as wide as it is laid out: what `on_layout` tells is as wide as it is drawn, narrower in a thumbnail drawn smaller)
-  let stop = label.on_layout(fn(_x : Double, _y : Double, _w : Double, _h : Double) {
-    let w = label.laid_size().0
-    if self.widths.get(at) is Some((there, had)) && there.id() == label.id() && had == w {
-      return
-    }
-    self.widths.set(at, (label, w))
-    turned()
-  })
+  self.labels.set(at, label)
+  self.turn.set(self.turn.untracked() + 1)
   let _ = label.owns(fn() {
-    stop()
-    // (another come at its place already: that one's to say)
-    if self.widths.get(at) is Some((there, _)) && there.id() == label.id() {
-      self.widths.remove(at)
-      // (the whole list going, nobody is left to be told)
+    if self.labels.get(at) is Some(there) && there.id() == label.id() {
+      self.labels.remove(at)
       if list.alive() {
-        turned()
+        self.turn.set(self.turn.untracked() + 1)
       }
     }
   })

@@ -162,8 +162,8 @@ pub fn DataList(
   let style = desktop_tokens::data_list_style(size)
   let across = orientation == desktop_tokens::DataListOrientation::Horizontal
   // (how wide each label's words are laid out: the column as wide as the widest, never under the least)
-  let labels = LabelColumn::new(desktop_tokens::data_list_label_least_w)
   parent.by_room(fn(list : view::View, room : view::Room) -> Unit {
+    let labels = LabelColumn::new(room, desktop_tokens::data_list_label_least_w)
     let _ = words_read(list)
     .fills_across(view::Live::Is(true))
     .gap(view::Live::By(fn() { desktop_tokens::theme(list).gap(desktop_tokens::data_list_row_gap(size)) }))
