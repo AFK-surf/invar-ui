@@ -662,7 +662,18 @@ fn cut_faults(tree : view::Tree, drawn : Array[view::Drawn], scrollers : Array[(
             after = true
             continue
           }
-          if after && invar_audit::align_is_ground(k) && invar_audit::align_ground_alpha(k) > 0.99 && seen_alpha(k) * d.alpha > 0.99 * seen_alpha(d) && k.x <= x + align_slack && k.y <= y + align_slack && k.x + k.w >= x + w - align_slack && k.y + k.h >= y + h - align_slack {
+          if after && invar_audit::align_is_ground(k) && {
+            let solid = invar_audit::align_ground_alpha(k)
+            let grad = match tree.gradient_of(k.id) {
+              Some(g) => {
+                let fa = (g.from & 0xFFL).to_int()
+                let ta = (g.to & 0xFFL).to_int()
+                (if fa < ta { fa } else { ta }).to_double() / 255.0 * k.alpha
+              }
+              None => 0.0
+            }
+            (if solid > grad { solid } else { grad }) > 0.99
+          } && seen_alpha(k) * d.alpha > 0.99 * seen_alpha(d) && k.x <= x + align_slack && k.y <= y + align_slack && k.x + k.w >= x + w - align_slack && k.y + k.h >= y + h - align_slack {
             return true
           }
         }

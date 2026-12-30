@@ -6,7 +6,9 @@
 ///| (`m_present_pt`) from where they are drawn to where the new step puts them, the card's ground and its cut drawn
 ///| there by the compositor alone (`View::ground_drawn`, nothing laid out on the way); what the step before held and
 ///| what the new one holds cross over one another as it goes (`step_crossfade`: the new one in from the first frame
-///| over the one it leaves, never an empty card between them), each drawn from the card's top corner. The scrim stays
+///| over the one it leaves on an opaque solid card, never an empty card between them; under Liquid Glass or on a
+///| plate cast in a subtree's face, the leaving step fades out first so words never ghost over words), each drawn
+///| from the card's top corner. The scrim stays
 ///| as it is between steps. It rises from under the room's foot as it opens and goes back down as it closes.
 ///| Turned back on its way (back, or another step), every edge goes on from where it is drawn, as fast.
 ///|
@@ -395,7 +397,7 @@ fn morph_tray_up(s : view::View, host : TrayHost, mine : Int, laid : () -> (Doub
   // (its ground: drawn only, taking no press, so a press on the scrim round it reaches the scrim)
   let ground : signals::Ref[Option[view::View]] = ui::ref_new(None)
   let glass = LiquidLook::sheet(overlay=true)
-  let _ = Surface(s, kind=SurfaceKind::Dialog, radius=SurfaceRadius::Keep, liquid=glass, drawn_by=fn() {
+  let plate = Surface(s, kind=SurfaceKind::Dialog, radius=SurfaceRadius::Keep, liquid=glass, drawn_by=fn() {
     // (before its node is made, the shape seen from the layer: read, so it is drawn anew once the node is there)
     match ground.v {
       Some(g) => shape(g)
@@ -418,7 +420,7 @@ fn morph_tray_up(s : view::View, host : TrayHost, mine : Int, laid : () -> (Doub
   let _ = s.box(fn(card : view::View) -> Unit {
     // (every step stands on the dialog drawn beside it. Its wells keep their solid ground for the words
     // on them even when the card behind them is glass)
-    surface_tells(card, SurfaceKind::Dialog)
+    surface_tells(card, SurfaceKind::Dialog, cast_by=fn() { surface_cast_of(plate) })
     let _ = motion_owns(card)
     .over(view::Live::Is(true))
     .points(view::Live::Is(false))

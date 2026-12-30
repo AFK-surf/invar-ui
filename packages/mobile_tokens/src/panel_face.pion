@@ -1,0 +1,44 @@
+///| The face a product casts its panels in, said once for a subtree: the plate of every sheet, tray, dialog and floating
+///| card the library opens from there, none of them told one by one. With none said, a plate is the look's own flat
+///| ground.
+
+import "ui_context"
+import "view"
+
+///| Which plate a face is asked for: `Sheet`, one that rises from the foot of the screen and meets it there (a sheet, a
+///| docked window's card); `Floating`, one that stands off every side (a tray, a dialog, an alert, a floating card: the
+///| surfaces the library draws as a dialog's card). A control that floats (a round button, a capsule, a tab bar, a
+///| toast) is no panel: no face is asked for it.
+#derive(Eq)
+pub enum PanelKind {
+  Sheet
+  Floating
+}
+
+///| A plate as a face is asked to cast it: which it is (`kind`) and the ground the look gives it of its own (`ground`,
+///| `0xRRGGBBAA`).
+pub struct PanelAsk {
+  pub kind : PanelKind
+  pub ground : Int64
+}
+
+///| How a plate is cast, in the place of the look's own: `fill`, its ground at its head and at its foot (one colour
+///| twice for a flat one), `line` the line round it inside its outline (its width, `0` for none, and its colour) and
+///| `inner` the shades inside it (first-lowest: the light along its upper edge). What stands on it keeps the look's
+///| inks and fills: a ground they read on is the product's to say. Paint alone: a face never lays a plate out again.
+pub struct PanelFace {
+  pub fill : (Int64, Int64)
+  pub line : (Double, Int64)
+  pub inner : Array[InsetShadowLayer]
+}
+
+///| The face a subtree's panels are cast in: the nearest `provide_panel_face` above it, else none (the look's own).
+pub let panel_face_ctx : ui_context::Context[Option[(Theme, PanelAsk) -> Option[PanelFace]]] = ui_context::Context::new(fn() { None }, broadcast=true)
+
+///| `v`'s subtree casts the plates of its panels as `face` says of each for the look it stands in (followed: asked
+///| again as the look turns; `None` from it leaves that plate the look's own). What opens over the page from there
+///| takes it too, and a plate hung on another place (`inherit_context_from`) goes on with that one's. Nothing of it is
+///| drawn on a plate drawn of glass. Call before `v` holds anything.
+pub fn provide_panel_face(v : view::View, face : (Theme, PanelAsk) -> Option[PanelFace]) -> Unit {
+  panel_face_ctx.provide_is(v, Some(face))
+}

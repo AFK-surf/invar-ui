@@ -1,0 +1,87 @@
+///| The pictures of a product's own panel face (`mobile_tokens::provide_panel_face`): a sheet, a tray and an alert
+///| opened over a page in a tactile look whose keys and fields are the product's own, each on the look's flat plate
+///| (`flat`) and with a face said once at the page's root (`face`), light and dark.
+
+import "mobile_tokens"
+import "mobile_ui"
+import "ui"
+import "view"
+
+///| A product's face for its panels, a plate of glass: lighter at its head than the look's ground and a shade deeper
+///| at its foot, a point of light inside the dark line that frames it. The plate that floats shows the two all round
+///| it, the one at the screen's foot along its head alone.
+fn shots_panel_face_plate(th : mobile_tokens::Theme, ask : mobile_tokens::PanelAsk) -> Option[mobile_tokens::PanelFace] {
+  let head = mobile_tokens::over(ask.ground, shots_key_face_light(if th.dark { 0.05 } else { 0.5 }))
+  let foot = mobile_tokens::over(ask.ground, shots_key_face_shade(if th.dark { 0.3 } else { 0.07 }))
+  let light = shots_key_face_light(if th.dark { 0.2 } else { 1.0 })
+  let frame = shots_key_face_shade(if th.dark { 0.9 } else { 0.22 })
+  let inner = match ask.kind {
+    Floating => [shots_key_face_in(light, spread=1.5), shots_key_face_in(frame, spread=0.5)]
+    Sheet => [shots_key_face_in(light, dy=1.5), shots_key_face_in(frame, dy=0.5)]
+  }
+  Some(mobile_tokens::PanelFace::{ fill: (head, foot), line: (0.0, 0L), inner })
+}
+
+///| `body` over a page in a tactile look whose keys and fields are the product's own; `faced`: its panels' plates too.
+fn shots_panel_face_look(faced : Bool, body : (view::View) -> Unit) -> (view::View) -> Unit {
+  fn(p : view::View) {
+    let _ = p.box(fn(page : view::View) -> Unit {
+      mobile_tokens::provide_look(page, fn(look) { look.with_finish(.Tactile3D) })
+      mobile_tokens::provide_key_face(page, shots_key_face_gel)
+      mobile_tokens::provide_field_well(page, shots_key_face_well)
+      if faced {
+        mobile_tokens::provide_panel_face(page, shots_panel_face_plate)
+      }
+      let _ = page.fill().ground(view::Live::By(fn() { mobile_tokens::theme(page).canvas }))
+      shots_sheet_page(page, "Files", ["Roadmap.pdf", "Budget 2027.xlsx", "Team photo.jpg", "Notes.md"])
+      body(page)
+    })
+  }
+}
+
+///| A tray opened over the page: its title and its ×, a name asked for and two answers.
+fn shots_panel_face_tray(p : view::View) -> Unit {
+  let host = mobile_ui::TrayHost::new()
+  let _ = mobile_ui::MorphTray(p, host~)
+  let step = fn() {
+    mobile_ui::TrayStep::new("space", said=fn() { "New space" }, build=fn(pane, h) {
+      let _ = mobile_ui::TrayPane(pane, title=fn() { "New space" }, close=fn() { h.close() }, answers=fn() { [
+        mobile_ui::TrayAnswer::new("Not now", run=fn() { h.close() }),
+        mobile_ui::TrayAnswer::new("Create", kind=mobile_ui::ButtonKind::Primary, run=fn() { h.close() }),
+      ] }, children=fn(b) {
+        let _ = mobile_ui::Body(b, text=fn() { "A place of its own for what belongs together." }, ink=mobile_ui::Ink::Secondary)
+        let _ = mobile_ui::TextField(b, field=ui::Field::new(), placeholder=fn() { "Name" })
+      })
+    })
+  }
+  let _ = p.at_moment(p.cause_at() + 50.0, fn() { host.open(step()) })
+}
+
+///| An alert over the page: Cancel beside the answer that takes away.
+fn shots_panel_face_alert(p : view::View) -> Unit {
+  let host = mobile_ui::AlertHost::new()
+  let _ = mobile_ui::Alert(p, host~)
+  host.show(title=fn() { "Delete “Roadmap.pdf”?" }, message=fn() { "It is removed from every device you are signed in on." }, actions=fn() { [
+    mobile_ui::AlertAction::new("Cancel", on_press=shots_key_face_nothing, style=mobile_ui::AlertActionStyle::AlertCancel),
+    mobile_ui::AlertAction::new("Delete", on_press=shots_key_face_nothing, style=mobile_ui::AlertActionStyle::AlertDestructive),
+  ] })
+}
+
+///| The panel face's pictures.
+pub fn shots_panel_face(dir : String) -> Int {
+  let mut failed = 0
+  let scenes : Array[(String, (view::View) -> Unit, String)] = [("sheet", shots_key_face_sheet, "wait 1200"), ("tray", shots_panel_face_tray, "wait 1800"), ("alert", shots_panel_face_alert, "wait 1200")]
+  for dark in [false, true] {
+    let tag = if dark { "dark" } else { "light" }
+    for faced in [false, true] {
+      let how = if faced { "face" } else { "flat" }
+      for scene in scenes {
+        let (name, body, script) = scene
+        if !shot(dir, "panel_face-\{name}-\{how}-\{tag}", phone_w, phone_h, dark, false, fn(root : view::View) { phone(root, dark, false, shots_panel_face_look(faced, body)) }, script~) {
+          failed = failed + 1
+        }
+      }
+    }
+  }
+  failed
+}

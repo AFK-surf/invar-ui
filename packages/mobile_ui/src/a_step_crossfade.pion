@@ -1,14 +1,17 @@
 ///| A floating card's steps crossing over one another (`step_crossfade`): what a card of the family holds going from
-///| one step to the next (`MorphTray`'s steps, `QuestionCard`'s questions). The next step is made and laid out at once,
-///| so the card's height goes on to it from the same frame (`CardMorph`, a tray's edges), and fades in from that frame
-///| on `m_step_in`; the step it leaves stays drawn where it stands, taking no press and read out no more, fading out on
-///| `m_step_out`, and is let go of once out of sight. Nothing in it is scaled: a scale is laid out again on every frame
-///| it changes, and nothing is laid out on a frame of motion; the card's own height going on is the move. The two
-///| overlap all the way: the next is drawn over the one it leaves on a ground of the card's own colour while both are
-///| there, so one dissolves into the other and the card is never seen empty between them. Turned back on its way (back
-///| and forth, fast), each step goes on from how far it is seen, as fast, the one shown now over the rest; nothing is
-///| laid out on the way but the frames that make or let go of a step. With motion reduced the next is there at once and
-///| the one before gone.
+///| one step to the next (`MorphTray`'s steps, `QuestionCard`'s questions). On a solid card the next step is made and
+///| laid out at once, so the card's height goes on to it from the same frame (`CardMorph`, a tray's edges), and fades
+///| in from that frame on `m_step_in`; the step it leaves stays drawn where it stands, taking no press and read out no
+///| more, fading out on `m_step_out`, and is let go of once out of sight. Nothing in it is scaled: a scale is laid out
+///| again on every frame it changes, and nothing is laid out on a frame of motion; the card's own height going on is
+///| the move. On a solid card the two overlap all the way: the next is drawn over the one it leaves on a ground of the
+///| card's own colour while both are there, so one dissolves into the other and the card is never seen empty between
+///| them. Under Liquid Glass, or on a plate cast in a face of its subtree's own (`provide_panel_face`), no one opaque
+///| colour can back the next step: there the leaving step fades out first (`step_glass_out_ms`) while the waiting next
+///| step stays invisible and non-interactive, then the next step enters cleanly. Turned back on its way (back and
+///| forth, fast), each visible step goes on from how far it is seen, any still-invisible waiting step is dropped at
+///| once, and nothing is laid out on the way but the frames that make or let go of a step. With motion reduced the next
+///| is there at once and the one before gone.
 
 import "mobile_tokens"
 import "motion"
@@ -36,7 +39,16 @@ pub fn step_crossfade(
 ) -> Unit {
   let first = signals::untracked(now)
   let seq = ui::ref_new(0)
+  let pane_gen_seq = ui::ref_new(0)
+  let pane_gens : signals::Ref[Array[(String, Int)]] = ui::ref_new([])
+  let unmount_cancels : signals::Ref[Array[(String, () -> Unit)]] = ui::ref_new([])
+  let last_dir = ui::ref_new(0)
+  let last_dx = ui::ref_new(0.0)
   let pending_in : signals::Ref[Option[() -> Unit]] = ui::ref_new(None)
+  let delayed : signals::Signal[String] = signals::signal("")
+  let no_backing = fn() -> Bool {
+    liquid_drawn(area) || (fill_by is None && surface_plate_cast(area, ground))
+  }
   let cancel_pending_in = fn() {
     match pending_in.v {
       Some(stop) => {
@@ -46,7 +58,32 @@ pub fn step_crossfade(
       None => ()
     }
   }
-  let _ = area.owns(cancel_pending_in)
+  let cancel_unmount = fn(key : String) {
+    let left : Array[(String, () -> Unit)] = []
+    let stops : Array[() -> Unit] = []
+    for kv in unmount_cancels.v {
+      if kv.0 == key {
+        stops.push(kv.1)
+      } else {
+        left.push(kv)
+      }
+    }
+    unmount_cancels.v = left
+    for stop in stops {
+      stop()
+    }
+  }
+  let cancel_all_unmounts = fn() {
+    let stops = unmount_cancels.v
+    unmount_cancels.v = []
+    for kv in stops {
+      kv.1()
+    }
+  }
+  let _ = area.owns(fn() {
+    cancel_pending_in()
+    cancel_all_unmounts()
+  })
   // (the steps drawn: the one shown last, so drawn over the ones it leaves)
   let mounted : signals::Signal[Array[String]] = signals::signal(if first == "" { [] } else { [first] })
   // (how far each is seen, by key: made at `0`, the first one shown at once)
@@ -54,8 +91,51 @@ pub fn step_crossfade(
   // (compositor horizontal slide offset in points for each step, `0` at rest)
   let slides : signals::Ref[Array[(String, motion::NodeWay)]] = ui::ref_new([])
   if first != "" {
+    pane_gen_seq.v = 1
+    pane_gens.v.push((first, 1))
     fades.v.push((first, motion::NodeWay::new(1.0)))
     slides.v.push((first, motion::NodeWay::new(0.0)))
+  }
+  let gen_of_opt = fn(key : String) -> Option[Int] {
+    for kv in pane_gens.v {
+      if kv.0 == key {
+        return Some(kv.1)
+      }
+    }
+    None
+  }
+  let gen_of = fn(key : String) -> Int {
+    match gen_of_opt(key) {
+      Some(g) => g
+      None => {
+        let g = pane_gen_seq.v + 1
+        pane_gen_seq.v = g
+        pane_gens.v.push((key, g))
+        g
+      }
+    }
+  }
+  let bump_gen = fn(key : String) -> Int {
+    let g = pane_gen_seq.v + 1
+    pane_gen_seq.v = g
+    let next : Array[(String, Int)] = []
+    for kv in pane_gens.v {
+      if kv.0 != key {
+        next.push(kv)
+      }
+    }
+    next.push((key, g))
+    pane_gens.v = next
+    g
+  }
+  let drop_gen = fn(key : String) {
+    let next : Array[(String, Int)] = []
+    for kv in pane_gens.v {
+      if kv.0 != key {
+        next.push(kv)
+      }
+    }
+    pane_gens.v = next
   }
   let fade_of = fn(key : String) -> motion::NodeWay {
     for kv in fades.v {
@@ -77,14 +157,9 @@ pub fn step_crossfade(
     slides.v.push((key, s))
     s
   }
-  let let_go = fn(key : String) {
-    let rest : Array[String] = []
-    for k in mounted.untracked() {
-      if k != key {
-        rest.push(k)
-      }
-    }
-    mounted.set(rest)
+  let drop_ways = fn(key : String) {
+    cancel_unmount(key)
+    drop_gen(key)
     let left : Array[(String, motion::NodeWay)] = []
     for kv in fades.v {
       if kv.0 != key {
@@ -104,26 +179,147 @@ pub fn step_crossfade(
     }
     slides.v = left_s
   }
+  let let_go_gen = fn(key : String, expected_gen : Int) {
+    if gen_of_opt(key) != Some(expected_gen) {
+      return
+    }
+    let rest : Array[String] = []
+    for k in mounted.untracked() {
+      if k != key {
+        rest.push(k)
+      }
+    }
+    mounted.set(rest)
+    drop_ways(key)
+  }
+  let schedule_let_go = fn(key : String, w : motion::NodeWay, end : Double) {
+    cancel_unmount(key)
+    let g = gen_of(key)
+    let stop = area.at_moment(end, fn() {
+      if gen_of_opt(key) == Some(g) && w.end() == end && w.target() == 0.0 && signals::untracked(now) != key {
+        let_go_gen(key, g)
+      }
+    })
+    unmount_cancels.v.push((key, stop))
+  }
+  // Single invariant whenever `no_backing` is active (Liquid Glass or a cast panel face): at most one pane may have
+  // positive opacity at `at` (zero overlap), and while `top` is still at alpha 0 waiting to enter, exactly the single
+  // newest visible leaving pane remains visible and `pending_in` tracks that pane's own exit end (zero blank frames).
+  // When `sync_unmount` is false (mid-crossfade backing flip), zeroed panes are painted at 0 immediately so layout
+  // stays untouched (`tree_laid == 0`) and unmounted once settled.
+  let reconcile_no_backing = fn(at : Double, cur : Array[String], top : String, sync_unmount : Bool) -> Array[String] {
+    cancel_pending_in()
+    let gen = seq.v
+    let top_visible = top != "" && fade_of(top).value_at(at) > 0.0
+    let mut kept_leaving : Option[String] = None
+    if !top_visible {
+      let mut i = cur.length() - 1
+      while i >= 0 {
+        let m = cur[i]
+        if m != top && fade_of(m).value_at(at) > 0.0 {
+          kept_leaving = Some(m)
+          break
+        }
+        i = i - 1
+      }
+    }
+    let next_mounted : Array[String] = []
+    for m in cur {
+      if m == top {
+        continue
+      }
+      let is_kept = match kept_leaving {
+        Some(k) => k == m
+        None => false
+      }
+      let w = fade_of(m)
+      if is_kept {
+        next_mounted.push(m)
+        if w.target() != 0.0 || w.end() > at + mobile_tokens::step_glass_out_ms {
+          w.put(w.value_at(at))
+          w.go(area, 0.0, mobile_tokens::m_step_glass_out)
+          schedule_let_go(m, w, w.end())
+        }
+      } else if sync_unmount {
+        w.put(0.0)
+        drop_ways(m)
+      } else {
+        w.put(0.0)
+        next_mounted.push(m)
+        cancel_unmount(m)
+        let g = gen_of(m)
+        let stop = area.at_moment(at + mobile_tokens::step_glass_out_ms, fn() {
+          if gen_of_opt(m) == Some(g) && w.target() == 0.0 && w.value_at(area.cause_at()) <= 0.0 && signals::untracked(now) != m {
+            let_go_gen(m, g)
+          }
+        })
+        unmount_cancels.v.push((m, stop))
+      }
+    }
+    if top != "" {
+      cancel_unmount(top)
+      let _ = bump_gen(top)
+      next_mounted.push(top)
+      let w_top = fade_of(top)
+      let sl_top = slide_of(top)
+      match kept_leaving {
+        Some(k) => {
+          let w_k = fade_of(k)
+          if signals::untracked(fn() { delayed.get() }) != top {
+            delayed.set(top)
+          }
+          w_top.put(0.0)
+          let d_now = last_dir.v
+          if d_now == 0 {
+            sl_top.put(0.0)
+          } else {
+            sl_top.put(last_dx.v)
+          }
+          let start_at = if w_k.end() > at { w_k.end() } else { at + mobile_tokens::step_glass_out_ms }
+          pending_in.v = Some(area.at_moment(start_at, fn() {
+            pending_in.v = None
+            if seq.v == gen && signals::untracked(now) == top {
+              w_top.go(area, 1.0, mobile_tokens::m_step_in)
+              if d_now != 0 {
+                mobile_tokens::go_way(sl_top, area, 0.0, mobile_tokens::m_step_in, reach=mobile_tokens::step_slide_dx, tint=0.0, marks_turn=true)
+              }
+            }
+          }))
+        }
+        None => {
+          if signals::untracked(fn() { delayed.get() }) != "" {
+            delayed.set("")
+          }
+          if w_top.target() != 1.0 {
+            w_top.go(area, 1.0, mobile_tokens::m_step_in)
+            let d_now = last_dir.v
+            if d_now == 0 {
+              sl_top.put(0.0)
+            } else {
+              mobile_tokens::go_way(sl_top, area, 0.0, mobile_tokens::m_step_in, reach=mobile_tokens::step_slide_dx, tint=0.0, marks_turn=true)
+            }
+          }
+        }
+      }
+    } else if signals::untracked(fn() { delayed.get() }) != "" {
+      delayed.set("")
+    }
+    next_mounted
+  }
   // (`area` as tall as the change leaves it: at nothing, nobody sees them cross)
   let crosses = fn(top : String) {
     cancel_pending_in()
     seq.v = seq.v + 1
-    let gen = seq.v
+    let at = area.cause_at()
     let unseen = signals::untracked(fn() { area.laid_size().1 }) <= 0.0
     let cut = signals::untracked(ui::reduced_motion) || unseen
     let prev_mounted = mounted.untracked()
-    let keep : Array[String] = []
-    if !cut {
-      for m in prev_mounted {
-        if m != top {
-          keep.push(m)
-        }
-      }
-    }
-    if top != "" {
-      keep.push(top)
-    }
     if cut {
+      if signals::untracked(fn() { delayed.get() }) != "" {
+        delayed.set("")
+      }
+      cancel_all_unmounts()
+      pane_gens.v = []
       // (there at once, the ones before gone with it)
       for kv in fades.v {
         if kv.0 != top {
@@ -134,6 +330,7 @@ pub fn step_crossfade(
         kv.1.put(0.0)
       }
       if top != "" {
+        let _ = bump_gen(top)
         fade_of(top).put(1.0)
         slide_of(top).put(0.0)
       }
@@ -151,7 +348,7 @@ pub fn step_crossfade(
         }
       }
       slides.v = left_s
-      mounted.set(keep)
+      mounted.set(if top == "" { [] } else { [top] })
       return
     }
     let d = match dir {
@@ -161,66 +358,84 @@ pub fn step_crossfade(
     let rtl = signals::untracked(fn() { area.dir_is_rtl() })
     let sign = if rtl { -d } else { d }
     let dx = sign.to_double() * mobile_tokens::step_slide_dx
-    let is_glass = signals::untracked(fn() { liquid_drawn(area) })
-    let mut has_leaving = false
-    for m in keep {
-      if m != top {
-        has_leaving = true
+    last_dir.v = d
+    last_dx.v = dx
+    // (nothing can back the step coming in on glass, nor on a plate cast in a face of its subtree's own, which no one
+    // colour is: there the step it leaves goes out first)
+    let is_glass = signals::untracked(no_backing)
+    if !staged && is_glass {
+      if top != "" && d != 0 && !prev_mounted.contains(top) {
+        slide_of(top).put(dx)
+      }
+      let keep = reconcile_no_backing(at, prev_mounted, top, true)
+      mounted.set(keep)
+      return
+    }
+    let keep : Array[String] = []
+    for m in prev_mounted {
+      if m == top {
+        continue
+      }
+      let w = fade_of(m)
+      if w.value_at(at) <= 0.0 {
+        // (an interrupted waiting pane that never became visible is dropped at once so it never leaks)
+        drop_ways(m)
+      } else {
+        keep.push(m)
+        if w.target() != 0.0 {
+          let out_spec = if staged { mobile_tokens::m_section_change } else { mobile_tokens::m_step_out }
+          w.go(area, 0.0, out_spec)
+          schedule_let_go(m, w, w.end())
+        }
       }
     }
-    for m in keep {
-      let w = fade_of(m)
-      let sl = slide_of(m)
-      if m == top {
-        if !staged && is_glass && has_leaving {
-          // Under Liquid Glass there is no opaque solid backing between steps: fade the leaving pane out first
-          // (`step_glass_out_ms`) so words never ghost over words, then glide and fade the incoming pane in cleanly.
-          w.put(0.0)
-          if d == 0 {
-            sl.put(0.0)
-          } else {
-            sl.put(dx)
-          }
-          let start_at = area.cause_at() + mobile_tokens::step_glass_out_ms
-          pending_in.v = Some(area.at_moment(start_at, fn() {
-            pending_in.v = None
-            if seq.v == gen && signals::untracked(now) == m {
-              w.go(area, 1.0, if staged { mobile_tokens::m_section_change } else { mobile_tokens::m_step_in })
-              if d != 0 {
-                mobile_tokens::go_way(sl, area, 0.0, mobile_tokens::m_step_in, reach=mobile_tokens::step_slide_dx, tint=0.0, marks_turn=true)
-              }
-            }
-          }))
-        } else {
-          w.go(area, 1.0, if staged { mobile_tokens::m_section_change } else { mobile_tokens::m_step_in })
-          if d == 0 {
-            sl.put(0.0)
-          } else {
-            if !prev_mounted.contains(m) {
-              sl.put(dx)
-            }
-            mobile_tokens::go_way(sl, area, 0.0, mobile_tokens::m_step_in, reach=mobile_tokens::step_slide_dx, tint=0.0, marks_turn=true)
-          }
+    if signals::untracked(fn() { delayed.get() }) != "" {
+      delayed.set("")
+    }
+    if top != "" {
+      cancel_unmount(top)
+      let _ = bump_gen(top)
+      keep.push(top)
+      let w = fade_of(top)
+      let sl = slide_of(top)
+      w.go(area, 1.0, if staged { mobile_tokens::m_section_change } else { mobile_tokens::m_step_in })
+      if d == 0 {
+        sl.put(0.0)
+      } else {
+        if !prev_mounted.contains(top) {
+          sl.put(dx)
         }
-      } else if w.target() != 0.0 {
-        let out_spec = if staged { mobile_tokens::m_section_change } else if is_glass { mobile_tokens::m_step_glass_out } else { mobile_tokens::m_step_out }
-        w.go(area, 0.0, out_spec)
-        // (let go of once out of sight, unless shown again, or sent out anew, by then)
-        let end = w.end()
-        let _ = area.at_moment(end, fn() {
-          if w.end() == end && w.target() == 0.0 && signals::untracked(now) != m {
-            let_go(m)
-          }
-        })
+        mobile_tokens::go_way(sl, area, 0.0, mobile_tokens::m_step_in, reach=mobile_tokens::step_slide_dx, tint=0.0, marks_turn=true)
       }
     }
     mounted.set(keep)
   }
   area.reacts(now, at_start=false, fn(top : String) { base_after_change(area, fn() { crosses(top) }) })
+  // (if the panel becomes cast or glass mid-crossfade, enforce the exact same single-visible-pane invariant via
+  // `reconcile_no_backing` without touching layout (`tree_laid == 0`))
+  area.reacts(no_backing, at_start=false, fn(nb : Bool) {
+    if !nb || staged {
+      return
+    }
+    let cur_mounted = mounted.untracked()
+    if cur_mounted.length() <= 1 {
+      return
+    }
+    let _ = reconcile_no_backing(area.cause_at(), cur_mounted, signals::untracked(now), false)
+  })
   area.each(fn() { mounted.get() }, fn(k : String) -> String { k }, at_once=true, fn(p : view::View, st : signals::Signal[String]) -> Unit {
     let key = signals::untracked(fn() { st.get() })
     let w = fade_of(key)
-    let on = fn() { now() == key && (!staged || step_crossfade_opacity(w.shown(p)) > 0.0) }
+    let on = fn() {
+      now() == key &&
+      if staged {
+        step_crossfade_opacity(w.shown(p)) > 0.0
+      } else if delayed.get() == key {
+        w.shown(p) > 0.0
+      } else {
+        true
+      }
+    }
     if staged && dir is None {
       let _ = mobile_tokens::moved_by_way(p, w, fn(_width, _height, t) {
         (0.0, mobile_tokens::sp_12 * (1.0 - w.value_at(t)))
@@ -230,10 +445,11 @@ pub fn step_crossfade(
       // (while another step is still there, the one shown now drawn on a ground of the card's own colour, inside its
       // own opacity: it covers the one it leaves as it comes, one dissolving into the other, never words over words
       // nor an empty card; under Liquid Glass, keep transparent so solid fills never break glass refraction; switching
-      // material only updates paint with laid == 0)
+      // material only updates paint with laid == 0; none either over a plate cast in a face of its subtree's own
+      // (`surface_plate_cast`), which no one colour is)
       host_v.show(fn() { !staged && mounted.get().length() > 1 && !ui::reduced_motion() }, at_once=true, fn(back : view::View) -> Unit {
         let _ = surface(back.over(view::Live::Is(true)).presses(view::Live::Is(false)), SurfaceKind::Canvas, fill_by=fn() {
-          if liquid_drawn(back) {
+          if no_backing() {
             0L
           } else {
             match fill_by {

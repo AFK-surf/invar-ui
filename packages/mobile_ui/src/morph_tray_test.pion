@@ -39,7 +39,7 @@ fn morph_tray_test_page() -> TrayStep {
 let morph_tray_test_host : signals::Ref[Option[TrayHost]] = signals::ref_new(None)
 
 ///| A phone `w` by `h` (in a window `ww` wide, `frame_x` in: a phone's frame in a wide window), its tray `host`'s.
-fn morph_tray_test_phone(host : TrayHost, w~ : Double = 393.0, h~ : Double = 852.0, ww? : Double, hz~ : Double = 120.0, android~ : Bool = false) -> ui::Tester {
+fn morph_tray_test_phone(host : TrayHost, w~ : Double = 393.0, h~ : Double = 852.0, ww? : Double, hz~ : Double = 120.0, android~ : Bool = false, faced~ : Bool = false) -> ui::Tester {
   morph_tray_test_host.v = Some(host)
   let win = ww.unwrap_or(w)
   let side = (win - w) / 2.0
@@ -50,6 +50,10 @@ fn morph_tray_test_phone(host : TrayHost, w~ : Double = 393.0, h~ : Double = 852
         mobile_tokens::provide_theme(frame, fn() { false })
         mobile_tokens::provide_platform(frame, if android { mobile_tokens::MobilePlatform::Android } else { mobile_tokens::MobilePlatform::Ios })
         mobile_tokens::provide_safe_area(frame, 59.0, 34.0)
+        // (`faced`: its panels cast in a face of the product's own, `a_surface_test_plate`)
+        if faced {
+          mobile_tokens::provide_panel_face(frame, a_surface_test_plate)
+        }
         let _ = frame.fill().clip().ground(view::Live::By(fn() { mobile_tokens::theme(frame).canvas }))
         let _ = frame.box(fn(page : view::View) -> Unit {
           let _ = page.fill().padding(view::Live::Is((16.0, 80.0, 16.0, 0.0)))
@@ -354,6 +358,208 @@ test "morph_tray: going to another step the next fades in from 0ms on its solid 
     debug_assert(empty <= 16.0, "\{hz}: near-empty card window must be <= 16ms (0ms handoff), got \{empty}ms")
     debug_assert(last.0 == 0.0 && last.1 > 0.99, "\{hz}: the next step alone at its end: \{last.0} \{last.1}")
     t.dispose()
+  }
+}
+
+test "morph_tray: on a plate cast in a face of its subtree's own, which no one colour can back, the step it leaves goes out before the next comes in, as on glass: never words over words, the plate cast all along, the next alone at its end; at 120Hz and 240Hz" {
+  for hz in [120.0, 240.0] {
+    let host = TrayHost::new()
+    let log : Array[String] = []
+    let t = morph_tray_test_phone(host, hz~, faced=true)
+    host.open(morph_tray_test_menu(log))
+    let _ = t.frames((hz * 0.8).to_int(), ms=1000.0 / hz)
+    let tree = match ui::view_tree() { Some(tr) => tr; None => abort("no tree") }
+    let cast = fn() -> Int {
+      let mut n = 0
+      for d in t.drawn() {
+        if tree.gradient_of(d.id) is Some(_) {
+          n = n + 1
+        }
+      }
+      n
+    }
+    debug_assert(cast() == 1 && morph_tray_test_alpha(t, "Start fresh") > 0.99 && morph_tray_test_alpha(t, "Back") == 0.0, "\{hz}: the menu alone at rest, on its cast plate: \{cast()}")
+    t.click(view::Role::Button, label="Follow one")
+    let p = 1000.0 / hz
+    let mut last = (0.0, 0.0)
+    for i = 1; i <= (hz * 0.4).to_int(); i = i + 1 {
+      let _ = t.frame(ms=p)
+      let old = morph_tray_test_alpha(t, "Start fresh")
+      let new = morph_tray_test_alpha(t, "Back")
+      debug_assert(!(old > 0.12 && new > 0.12), "\{hz}: frame \{i}, never words over words: \{old} \{new}")
+      debug_assert(cast() == 1, "\{hz}: frame \{i}, the plate cast and nothing laid over it: \{cast()}")
+      last = (old, new)
+    }
+    debug_assert(last.0 == 0.0 && last.1 > 0.99, "\{hz}: the next step alone at its end: \{last.0} \{last.1}")
+    mobile_audit::assert_idle_quiet(t, label="\{hz} tray step on a cast plate")
+    t.dispose()
+  }
+}
+
+test "morph_tray: during the 35ms sequential wait on a cast plate, the invisible incoming step takes no focus, a11y or Enter until visible; at 120Hz and 240Hz" {
+  for hz in [120.0, 240.0] {
+    let dt = 1000.0 / hz
+    let host = TrayHost::new()
+    let fired : Array[String] = []
+    let mk = fn(name : String) -> TrayStep {
+      TrayStep::new(name, said=fn() { name }, build=fn(p, _h) {
+        let _ = p.padding(view::Live::Is((24.0, 24.0, 24.0, 24.0)))
+        let _ = Button(p, label=fn() { name }, on_press=fn() { fired.push(name) })
+      })
+    }
+    let t = ui::Tester::tree(fn(root) {
+      mobile_tokens::provide_theme(root, fn() { false })
+      mobile_tokens::provide_safe_area(root, 59.0, 34.0)
+      mobile_tokens::provide_panel_face(root, a_surface_test_plate)
+      let _ = root.fill().clip().ground(view::Live::By(fn() { mobile_tokens::theme(root).canvas }))
+      let _ = MorphTray(root, host~)
+    }, w=393.0, h=852.0, platform=1)
+    t.set_frame_period(dt)
+    let _ = t.frames(3, ms=dt)
+    host.open(mk("Open"))
+    mobile_audit::walk_on(t, 150)
+    host.push(mk("Send"))
+    let _ = t.frames(2, ms=dt)
+    debug_assert(morph_tray_test_alpha(t, "Send") == 0.0, "\{hz}: Send still invisible during 35ms wait")
+    debug_assert(t.all(view::Role::Button, label="Send").length() == 0, "\{hz}: invisible Send must stay hidden from a11y")
+    debug_assert(match t.focused() { Some(f) => f.label != "Send"; None => true }, "\{hz}: invisible Send must not take focus")
+    t.press("Enter")
+    let _ = t.frame(ms=dt)
+    debug_assert(fired.length() == 0, "\{hz}: Enter during 35ms wait must not fire invisible Send")
+    mobile_audit::walk_on(t, 150)
+    debug_assert(morph_tray_test_alpha(t, "Send") > 0.99 && t.all(view::Role::Button, label="Send").length() == 1, "\{hz}: Send visible and interactive after wait")
+    t.press("Enter")
+    let _ = t.frame(ms=dt)
+    debug_assert(fired.length() == 1 && fired[0] == "Send", "\{hz}: Enter fires Send once visible")
+    t.dispose()
+  }
+}
+
+test "morph_tray: interrupting during the 35ms wait on a cast plate never flashes empty and drops waiting panes cleanly (back, next, burst); at 120Hz and 240Hz" {
+  for hz in [120.0, 240.0] {
+    let dt = 1000.0 / hz
+    for op in ["back", "next", "burst"] {
+      let host = TrayHost::new()
+      let ticks = signals::signal(0)
+      let live : Array[view::View] = []
+      let reads : Array[String] = []
+      let mk = fn(k : String) -> TrayStep {
+        TrayStep::new(k, said=fn() { k }, build=fn(p, _h) {
+          live.push(p)
+          p.reacts(fn() { ticks.get() }, at_start=false, fn(_v : Int) { reads.push(k) })
+          let _ = p.padding(view::Live::Is((24.0, 24.0, 24.0, 24.0)))
+          let _ = Title(p, text=fn() { k })
+        })
+      }
+      let t = ui::Tester::tree(fn(root) {
+        mobile_tokens::provide_theme(root, fn() { false })
+        mobile_tokens::provide_safe_area(root, 59.0, 34.0)
+        mobile_tokens::provide_panel_face(root, a_surface_test_plate)
+        let _ = root.fill().clip().ground(view::Live::By(fn() { mobile_tokens::theme(root).canvas }))
+        let _ = MorphTray(root, host~)
+      }, w=393.0, h=852.0, platform=1)
+      t.set_frame_period(dt)
+      let _ = t.frames(3, ms=dt)
+      host.open(mk("First"))
+      mobile_audit::walk_on(t, 150)
+      host.push(mk("Second"))
+      let _ = t.frames(2, ms=dt)
+      let before = morph_tray_test_alpha(t, "First")
+      if op == "back" {
+        host.back()
+      } else if op == "next" {
+        host.push(mk("Last"))
+      } else {
+        for i in 0..<8 {
+          host.push(mk("Mid-" + i.to_string()))
+          let _ = t.frames(2, ms=dt)
+        }
+        host.push(mk("Last"))
+      }
+      let _ = t.frame(ms=dt)
+      if op == "back" {
+        let after = morph_tray_test_alpha(t, "First")
+        debug_assert(after >= before && after > 0.5, "\{hz}: returning to visible First must rise from \{before}, got \{after}")
+      }
+      mobile_audit::walk_on(t, 200)
+      let _ = t.frames(3, ms=dt)
+      let mut alive_n = 0
+      for v in live {
+        if v.alive() {
+          alive_n = alive_n + 1
+        }
+      }
+      ticks.set(1)
+      let _ = t.frame(ms=dt)
+      debug_assert(alive_n == 1 && reads.length() == 1, "\{hz} \{op}: exactly 1 live pane and 1 read at rest, got \{alive_n} / \{reads.length()}")
+      mobile_audit::assert_idle_quiet(t, label="\{hz} \{op} interrupt")
+      host.close()
+      mobile_audit::walk_on(t, 200)
+      t.dispose()
+      debug_assert(!ticks.watched(), "\{hz} \{op}: no leaked subscriptions")
+    }
+  }
+}
+
+test "morph_tray: enabling a panel face mid-crossfade via signal or inherit_context_from causes no words_over and laid == 0; at 120Hz and 240Hz" {
+  for hz in [120.0, 240.0] {
+    let dt = 1000.0 / hz
+    for mode in ["signal", "origin"] {
+      let host = TrayHost::new()
+      let live = signals::signal(false)
+      let hooks : Array[view::View] = []
+      let mk = fn(k : String) -> TrayStep {
+        TrayStep::new(k, said=fn() { k }, build=fn(p, _h) {
+          let _ = p.padding(view::Live::Is((24.0, 24.0, 24.0, 24.0)))
+          let _ = Title(p, text=fn() { k })
+        })
+      }
+      let t = ui::Tester::tree(fn(root) {
+        mobile_tokens::provide_theme(root, fn() { false })
+        mobile_tokens::provide_safe_area(root, 59.0, 34.0)
+        let _ = root.fill().clip().ground(view::Live::By(fn() { mobile_tokens::theme(root).canvas }))
+        let a = root.box(fn(v) { let _ = v.fixed(1.0, 1.0) })
+        let b = root.box(fn(v) {
+          mobile_tokens::provide_panel_face(v, a_surface_test_plate)
+          let _ = v.fixed(1.0, 1.0)
+        })
+        hooks.push(a)
+        hooks.push(b)
+        let _ = root.box(fn(v) {
+          let _ = v.fill()
+          if mode == "origin" {
+            let _ = v.inherit_context_from(a)
+          } else {
+            mobile_tokens::provide_panel_face(v, fn(th, ask) { if live.get() { a_surface_test_plate(th, ask) } else { None } })
+          }
+          hooks.push(v)
+          let _ = MorphTray(v, host~)
+        })
+      }, w=393.0, h=852.0, platform=1)
+      t.set_frame_period(dt)
+      let _ = t.frames(3, ms=dt)
+      host.open(mk("Earlier title"))
+      mobile_audit::walk_on(t, 150)
+      host.push(mk("Current title"))
+      for i in 0..<24 {
+        if i == 2 {
+          if mode == "origin" {
+            let _ = hooks[2].inherit_context_from(hooks[1])
+          } else {
+            live.set(true)
+          }
+        }
+        let _ = t.frame(ms=dt)
+        if i == 2 {
+          debug_assert(t.frame_perf().tree_laid == 0, "\{hz} \{mode}: mid-crossfade switch laid == 0")
+        }
+      }
+      mobile_audit::walk_on(t, 150)
+      debug_assert(morph_tray_test_alpha(t, "Current title") > 0.99, "\{hz} \{mode}: lands on Current title")
+      mobile_audit::assert_idle_quiet(t, label="\{hz} \{mode} mid-crossfade")
+      t.dispose()
+      debug_assert(!live.watched(), "\{hz} \{mode}: cleaned up")
+    }
   }
 }
 
@@ -1476,4 +1682,244 @@ test "morph tray: a card's head and a whole pane tell the key face their × as t
     mobile_audit::assert_idle_quiet(t, label="tray heads")
     t.dispose()
   }
+}
+
+test "morph tray: fast no_backing flip during 35ms sequential wait never blanks the leaving pane on panel_face or LiquidGlass" {
+  for use_glass in [false, true] {
+    let host = TrayHost::new()
+    let on = signals::signal(true)
+    let dt = 1000.0 / 240.0
+    let t = ui::Tester::tree(fn(root : view::View) {
+      mobile_tokens::provide_theme(root, fn() { false })
+      mobile_tokens::provide_material(root, fn() { if use_glass && on.get() { mobile_tokens::SurfaceMaterial::LiquidGlass } else { mobile_tokens::SurfaceMaterial::Solid } })
+      if !use_glass {
+        mobile_tokens::provide_panel_face(root, fn(th, ask) { if on.get() { a_surface_test_plate(th, ask) } else { None } })
+      }
+      let _ = root.fill().clip()
+      let _ = MorphTray(root, host~)
+    }, w=393.0, h=852.0, platform=1)
+    t.set_frame_period(dt)
+    let _ = t.frames(3, ms=dt)
+    let mk = fn(k : String) -> TrayStep {
+      TrayStep::new(k, said=fn() { k }, build=fn(body, _h) {
+        let _ = body.padding(view::Live::Is((24.0, 24.0, 24.0, 24.0)))
+        let _ = Title(body, text=fn() { k })
+      })
+    }
+    host.open(mk("First step"))
+    mobile_audit::walk_on(t, 180)
+    host.push(mk("Second step"))
+    let _ = t.frame(ms=dt)
+    on.set(false)
+    let _ = t.frame(ms=dt)
+    on.set(true)
+    for _i in 0..<20 {
+      let _ = t.frame(ms=dt)
+      let a = morph_tray_test_alpha(t, "First step")
+      let b = morph_tray_test_alpha(t, "Second step")
+      debug_assert(a > 0.0 || b > 0.0, "use_glass=\{use_glass}: blank frame during sequential wait")
+      debug_assert(!(a > 0.0 && b > 0.0 && on.untracked()), "use_glass=\{use_glass}: uncovered overlap")
+    }
+    mobile_audit::walk_on(t, 150)
+    debug_assert(morph_tray_test_alpha(t, "Second step") > 0.99, "second step settled")
+    host.close()
+    mobile_audit::walk_on(t, 220)
+    t.dispose()
+    debug_assert(!on.watched(), "released on dispose")
+  }
+}
+
+test "morph tray: mid-transition backing flip with third step push keeps zero overlap and zero blank frames" {
+  let mk = fn(k : String, live : Array[view::View]) -> TrayStep {
+    TrayStep::new(k, said=fn() { k }, build=fn(body, _h) {
+      live.push(body)
+      let _ = body.padding(view::Live::Is((24.0, 24.0, 24.0, 24.0)))
+      let _ = Title(body, text=fn() { k })
+    })
+  }
+  for hz in [60.0, 120.0, 240.0] {
+    for mode in ["face_push", "push_face", "glass_push", "frame0_flip"] {
+      let host = TrayHost::new()
+      let on = signals::signal(false)
+      let live : Array[view::View] = []
+      let dt = 1000.0 / hz
+      let t = ui::Tester::tree(fn(root : view::View) {
+        mobile_tokens::provide_theme(root, fn() { false })
+        mobile_tokens::provide_material(root, fn() {
+          if mode == "glass_push" && on.get() {
+            mobile_tokens::SurfaceMaterial::LiquidGlass
+          } else {
+            mobile_tokens::SurfaceMaterial::Solid
+          }
+        })
+        if mode != "glass_push" {
+          mobile_tokens::provide_panel_face(root, fn(th, ask) { if on.get() { a_surface_test_plate(th, ask) } else { None } })
+        }
+        let _ = root.fill().clip()
+        let _ = MorphTray(root, host~)
+      }, w=393.0, h=852.0, platform=1)
+      t.set_frame_period(dt)
+      let _ = t.frames(3, ms=dt)
+      host.open(mk("Step A", live))
+      mobile_audit::walk_on(t, 180)
+      host.push(mk("Step B", live))
+      if mode == "frame0_flip" {
+        on.set(true)
+      } else {
+        let _ = t.frame(ms=dt)
+        signals::batch(fn() {
+          if mode == "push_face" {
+            host.push(mk("Step C", live))
+            on.set(true)
+          } else {
+            on.set(true)
+            host.push(mk("Step C", live))
+          }
+        })
+      }
+      for _i in 0..<36 {
+        let _ = t.frame(ms=dt)
+        let a = morph_tray_test_alpha(t, "Step A")
+        let b = morph_tray_test_alpha(t, "Step B")
+        let c = morph_tray_test_alpha(t, "Step C")
+        let mut vis = 0
+        if a > 0.0 { vis = vis + 1 }
+        if b > 0.0 { vis = vis + 1 }
+        if c > 0.0 { vis = vis + 1 }
+        debug_assert(vis >= 1, "hz=\{hz} mode=\{mode}: blank frame (\{a}/\{b}/\{c})")
+        debug_assert(!(on.untracked() && vis > 1), "hz=\{hz} mode=\{mode}: uncovered overlap (\{a}/\{b}/\{c})")
+      }
+      mobile_audit::walk_on(t, 150)
+      let final_title = if mode == "frame0_flip" { "Step B" } else { "Step C" }
+      debug_assert(morph_tray_test_alpha(t, final_title) > 0.99, "hz=\{hz} mode=\{mode}: settled")
+      let mut alive = 0
+      for v in live {
+        if v.alive() { alive = alive + 1 }
+      }
+      debug_assert(alive == 1, "hz=\{hz} mode=\{mode}: alive=\{alive}")
+      host.close()
+      mobile_audit::walk_on(t, 220)
+      t.dispose()
+      debug_assert(!on.watched(), "hz=\{hz} mode=\{mode}: released")
+    }
+  }
+}
+
+test "morph tray: remounting a previously unloaded step key never lets a stale deferred unmount drop the new pane" {
+  for hz in [60.0, 120.0, 240.0] {
+    for use_glass in [false, true] {
+      let host = TrayHost::new()
+      let roots : Array[view::View] = []
+      let live : Array[view::View] = []
+      let dt = 1000.0 / hz
+      let dress = fn() {
+        let k = host.step().unwrap_or("")
+        k == "Review" || k == "Details"
+      }
+      let t = ui::Tester::tree(fn(p : view::View) {
+        roots.push(p)
+        mobile_tokens::provide_theme(p, fn() { false })
+        mobile_tokens::provide_safe_area(p, 59.0, 34.0)
+        mobile_tokens::provide_platform(p, mobile_tokens::MobilePlatform::Ios)
+        if use_glass {
+          mobile_tokens::provide_material(p, fn() {
+            if dress() { mobile_tokens::SurfaceMaterial::LiquidGlass } else { mobile_tokens::SurfaceMaterial::Solid }
+          })
+        } else {
+          mobile_tokens::provide_panel_face(p, fn(th, ask) { if dress() { a_surface_test_plate(th, ask) } else { None } })
+        }
+        let _ = p.fill().clip().ground(view::Live::By(fn() { mobile_tokens::theme(p).canvas }))
+        let _ = MorphTray(p, host~)
+      }, w=393.0, h=852.0, platform=1)
+      let v = roots[0]
+      t.set_frame_period(dt)
+      let _ = t.frames(3, ms=dt)
+      let page = fn(key : String, go : () -> Unit) -> TrayStep {
+        TrayStep::new(key, said=fn() { key }, build=fn(p, _h) {
+          live.push(p)
+          let _ = p.padding(view::Live::Is((24.0, 24.0, 24.0, 24.0)))
+          let _ = Title(p, text=fn() { key })
+          let _ = Button(p, label=fn() { if key == "Account" { "Import" } else { "Continue" } }, on_press=go)
+        })
+      }
+      host.open(page("Account", fn() {
+        let at = v.cause_at()
+        host.push(page("Loading", fn() { () }))
+        let _ = v.at_moment(at + 50.0, fn() { host.push(page("Review", fn() { () })) })
+        let _ = v.at_moment(at + 66.0, fn() { signals::batch(fn() { host.back(); host.back() }) })
+        let _ = v.at_moment(at + 82.0, fn() { host.push(page("Details", fn() { () })) })
+      }))
+      mobile_audit::walk_on(t, 240)
+      let hit = morph_tray_test_words(t, "Import")
+      t.tap(hit.x + hit.w / 2.0, hit.y + hit.h / 2.0)
+      let frames = (180.0 / dt).round().to_int()
+      for _i in 0..<frames {
+        let _ = t.frame(ms=dt)
+        let a = morph_tray_test_alpha(t, "Account")
+        let b = morph_tray_test_alpha(t, "Loading")
+        let c = morph_tray_test_alpha(t, "Review")
+        let d = morph_tray_test_alpha(t, "Details")
+        let mut shown = 0
+        for x in [a, b, c, d] {
+          if x > 0.0 { shown = shown + 1 }
+        }
+        debug_assert(shown >= 1, "hz=\{hz} glass=\{use_glass}: blank frame (\{a}/\{b}/\{c}/\{d})")
+        debug_assert(!(shown > 1 && signals::untracked(dress)), "hz=\{hz} glass=\{use_glass}: uncovered overlap (\{a}/\{b}/\{c}/\{d})")
+      }
+      mobile_audit::walk_on(t, 210)
+      debug_assert(morph_tray_test_alpha(t, "Details") > 0.999, "hz=\{hz} glass=\{use_glass}: Details settled")
+      host.close()
+      mobile_audit::walk_on(t, 180)
+      t.dispose()
+      for node in live {
+        debug_assert(!node.alive(), "hz=\{hz} glass=\{use_glass}: pane disposed")
+      }
+    }
+  }
+  // Also guard the `sync_unmount == false` path: mid-crossfade backing flip schedules a deferred unmount for Step A,
+  // then Step A re-enters before the 35ms timer fires and must stay mounted past its original expiry.
+  let host = TrayHost::new()
+  let on = signals::signal(false)
+  let live : Array[view::View] = []
+  let dt = 1000.0 / 60.0
+  let t = ui::Tester::tree(fn(root : view::View) {
+    mobile_tokens::provide_theme(root, fn() { false })
+    mobile_tokens::provide_panel_face(root, fn(th, ask) { if on.get() { a_surface_test_plate(th, ask) } else { None } })
+    let _ = root.fill().clip()
+    let _ = MorphTray(root, host~)
+  }, w=393.0, h=852.0, platform=1)
+  t.set_frame_period(dt)
+  let _ = t.frames(3, ms=dt)
+  let mk = fn(k : String) -> TrayStep {
+    TrayStep::new(k, said=fn() { k }, build=fn(body, _h) {
+      live.push(body)
+      let _ = body.padding(view::Live::Is((24.0, 24.0, 24.0, 24.0)))
+      let _ = Title(body, text=fn() { k })
+    })
+  }
+  host.open(mk("Step A"))
+  mobile_audit::walk_on(t, 180)
+  host.push(mk("Step B"))
+  let _ = t.frame(ms=dt)
+  on.set(true)
+  let _ = t.frame(ms=dt)
+  host.back()
+  let _ = t.frame(ms=dt)
+  host.push(mk("Step C"))
+  for _i in 0..<12 {
+    let _ = t.frame(ms=dt)
+    let a = morph_tray_test_alpha(t, "Step A")
+    let b = morph_tray_test_alpha(t, "Step B")
+    let c = morph_tray_test_alpha(t, "Step C")
+    debug_assert(a > 0.0 || b > 0.0 || c > 0.0, "sync_unmount=false re-entry: blank frame (\{a}/\{b}/\{c})")
+  }
+  mobile_audit::walk_on(t, 180)
+  debug_assert(morph_tray_test_alpha(t, "Step C") > 0.99, "sync_unmount=false re-entry: settled")
+  host.close()
+  mobile_audit::walk_on(t, 180)
+  t.dispose()
+  for node in live {
+    debug_assert(!node.alive(), "sync_unmount=false re-entry: disposed")
+  }
+  debug_assert(!on.watched(), "sync_unmount=false re-entry: signal unwatched")
 }
