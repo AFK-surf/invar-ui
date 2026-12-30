@@ -560,9 +560,136 @@ pub let ink_least : Double = lc_text
 ///|
 pub let ink3_least : Double = lc_mark
 
+///| Immutable core of a derived `Theme`: every colour, tone, typography face and `MobilePreset` field, excluding
+///| `shadow_layers_table` and the three shadow summaries derived from the mutable `shadow_steps` ladder.
+struct PresetThemeCore {
+  dark : Bool
+  canvas : Int64
+  floating : Int64
+  menu : Int64
+  sheet : Int64
+  well : Int64
+  pill : Int64
+  press : Int64
+  ink : Int64
+  ink2 : Int64
+  ink3 : Int64
+  rule : Int64
+  rim : Int64
+  accent : Int64
+  on_accent : Int64
+  accent_fill : Int64
+  on_accent_fill : Int64
+  chosen : Int64
+  on_chosen : Int64
+  danger : Int64
+  positive : Int64
+  warning : Int64
+  info : Int64
+  switch_on : Int64
+  scrim : Int64
+  toggle_off : Int64
+  track : Int64
+  pill_on_well : Int64
+  knob : Int64
+  shadow_knob : Shadow
+  preset : MobilePreset
+  cta : Int64
+  on_cta : Int64
+  radius_shift : Double
+  heading_face : Int
+  body_face : Int
+  tone_words : ToneWords
+}
+
+///| Bounded FIFO cache for `Theme::from_preset`: `MobilePreset` has only discrete fields (zero `Double`),
+///| and `PresetThemeCore` holds only immutable fields. Every call materialises a fresh `Theme` with a newly
+///| allocated `shadow_layers_table` and shadow summaries read from the current `shadow_steps`.
+let preset_theme_cache_cap : Int = 32
+
+///|
+let preset_theme_cache : Array[(MobilePreset, PresetThemeCore)] = []
+
+///|
+let preset_theme_cache_cursor : FixedArray[Int] = FixedArray::make(1, 0)
+
+///| Build a fresh `Theme` from a cached immutable core and the current `shadow_steps` ladder.
+fn preset_materialize_theme(core : PresetThemeCore) -> Theme {
+  let layers = shadow_layers_of(core.preset.finish, core.dark)
+  let raised = shadow_from_layers(layers[ShadowStep::Sm.index()])
+  let float = shadow_from_layers(layers[ShadowStep::Lg.index()])
+  let overlay = shadow_from_layers(layers[ShadowStep::Xl.index()])
+  Theme::{
+    dark: core.dark,
+    canvas: core.canvas,
+    floating: core.floating,
+    menu: core.menu,
+    sheet: core.sheet,
+    well: core.well,
+    pill: core.pill,
+    press: core.press,
+    ink: core.ink,
+    ink2: core.ink2,
+    ink3: core.ink3,
+    rule: core.rule,
+    rim: core.rim,
+    accent: core.accent,
+    on_accent: core.on_accent,
+    accent_fill: core.accent_fill,
+    on_accent_fill: core.on_accent_fill,
+    chosen: core.chosen,
+    on_chosen: core.on_chosen,
+    danger: core.danger,
+    positive: core.positive,
+    warning: core.warning,
+    info: core.info,
+    switch_on: core.switch_on,
+    scrim: core.scrim,
+    toggle_off: core.toggle_off,
+    track: core.track,
+    pill_on_well: core.pill_on_well,
+    knob: core.knob,
+    shadow_raised: raised,
+    shadow_float: float,
+    shadow_overlay: overlay,
+    shadow_knob: core.shadow_knob,
+    shadow_layers_table: layers,
+    preset: core.preset,
+    cta: core.cta,
+    on_cta: core.on_cta,
+    radius_shift: core.radius_shift,
+    heading_face: core.heading_face,
+    body_face: core.body_face,
+    tone_words: core.tone_words,
+  }
+}
+
 ///| The look `p` says, worked out of the library's own (`Theme::of(p.dark)`), every step the same for its default
 ///| (`preset_test`: `from_preset(default)` is `Theme::light()` / `Theme::dark()` value for value).
 pub fn Theme::from_preset(p : MobilePreset) -> Theme {
+  for entry in preset_theme_cache {
+    if entry.0 == p {
+      return preset_materialize_theme(entry.1)
+    }
+  }
+  let core = preset_build_core(p)
+  if preset_theme_cache.length() < preset_theme_cache_cap {
+    preset_theme_cache.push((p, core))
+  } else {
+    let idx = preset_theme_cache_cursor[0]
+    preset_theme_cache[idx] = (p, core)
+    preset_theme_cache_cursor[0] = (idx + 1) % preset_theme_cache_cap
+  }
+  preset_materialize_theme(core)
+}
+
+///| Uncached derivation of `Theme::from_preset(p)`.
+fn preset_build_theme(p : MobilePreset) -> Theme {
+  preset_materialize_theme(preset_build_core(p))
+}
+
+///| Uncached derivation of the immutable colour/tone/typography core of `Theme::from_preset(p)`.
+fn preset_build_core(p : MobilePreset) -> PresetThemeCore {
   let base = canvas_toned_neutrals(Theme::of(p.dark), p.canvas)
   let dark = p.dark
   let n = p.neutral
@@ -642,11 +769,7 @@ pub fn Theme::from_preset(p : MobilePreset) -> Theme {
     Accent => accent
     AccentFill => accent_fill
   }
-  let layers = shadow_layers_of(p.finish, p.dark)
-  let raised = shadow_from_layers(layers[ShadowStep::Sm.index()])
-  let float = shadow_from_layers(layers[ShadowStep::Lg.index()])
-  let overlay = shadow_from_layers(layers[ShadowStep::Xl.index()])
-  Theme::{
+  let toned = Theme::{
     ..base,
     canvas,
     floating,
@@ -670,10 +793,7 @@ pub fn Theme::from_preset(p : MobilePreset) -> Theme {
     warning: said(p.tones.warning, base.warning),
     info: said(p.tones.info, accent),
     switch_on,
-    shadow_raised: raised,
-    shadow_float: float,
-    shadow_overlay: overlay,
-    shadow_layers_table: layers,
+    shadow_layers_table: [],
     preset: p,
     cta,
     on_cta,
@@ -685,6 +805,45 @@ pub fn Theme::from_preset(p : MobilePreset) -> Theme {
     heading_face: face_of(p.heading),
     body_face: face_of(p.body),
   }.toned()
+  PresetThemeCore::{
+    dark: toned.dark,
+    canvas: toned.canvas,
+    floating: toned.floating,
+    menu: toned.menu,
+    sheet: toned.sheet,
+    well: toned.well,
+    pill: toned.pill,
+    press: toned.press,
+    ink: toned.ink,
+    ink2: toned.ink2,
+    ink3: toned.ink3,
+    rule: toned.rule,
+    rim: toned.rim,
+    accent: toned.accent,
+    on_accent: toned.on_accent,
+    accent_fill: toned.accent_fill,
+    on_accent_fill: toned.on_accent_fill,
+    chosen: toned.chosen,
+    on_chosen: toned.on_chosen,
+    danger: toned.danger,
+    positive: toned.positive,
+    warning: toned.warning,
+    info: toned.info,
+    switch_on: toned.switch_on,
+    scrim: toned.scrim,
+    toggle_off: toned.toggle_off,
+    track: toned.track,
+    pill_on_well: toned.pill_on_well,
+    knob: toned.knob,
+    shadow_knob: toned.shadow_knob,
+    preset: toned.preset,
+    cta: toned.cta,
+    on_cta: toned.on_cta,
+    radius_shift: toned.radius_shift,
+    heading_face: toned.heading_face,
+    body_face: toned.body_face,
+    tone_words: toned.tone_words,
+  }
 }
 
 ///| How far `Roundness::Soft` / `Crisp` move a role corner (`Theme::corner`).
