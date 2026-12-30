@@ -32,8 +32,8 @@ pub fn PropertyList(parent : view::View, label~ : () -> String = fn() { "" }, ch
   if row_set_of(parent) is Some(_) {
     return WellRow(parent, children=fn(r : view::View) -> Unit { let _ = PropertyList(r, label~, children~) })
   }
-  let labels = LabelColumn::new(desktop_tokens::data_list_label_least_w)
   parent.by_room(fn(list : view::View, room : view::Room) -> Unit {
+    let labels = LabelColumn::new(room, desktop_tokens::data_list_label_least_w)
     let _ = list
     .fills_across(view::Live::Is(true))
     .shrink(view::Live::Is(0.0))

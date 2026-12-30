@@ -1,13 +1,27 @@
 import "desktop_tokens"
+import "invar_icons"
 import "signals"
+import "ui"
 import "view"
+
+fn m_label_value_scene(body : (view::View, LabelColumn) -> Unit) -> (ui::Tester, LabelColumn) {
+  let columns : Array[LabelColumn] = []
+  let t = ui::Tester::tree(test_support_window(test_support_preset(), fn(p) {
+    let _ = p.by_room(fn(list, room) {
+      let column = LabelColumn::new(room, 10.0)
+      columns.push(column)
+      body(list, column)
+    })
+  }), w=800.0, h=800.0, platform=0)
+  debug_assert(columns.length() == 1)
+  (t, columns[0])
+}
 
 test "label column: the widest is looked for once a layout, however many labels it told, the widest gone among them, and never as the list goes" {
   let n = signals::signal(60)
   let more = signals::signal(0.0)
   let there = signals::signal(true)
-  let column = LabelColumn::new(10.0)
-  let t = test_support_tester(test_support_preset(), fn(p) {
+  let (t, column) = m_label_value_scene(fn(p, column) {
     let _ = p.lines_up(view::Live::Is(Some(view::Along::Start)))
     // (followed by what outlives the list)
     p.reacts(fn() { column.widest() }, fn(_w) { })
@@ -28,7 +42,7 @@ test "label column: the widest is looked for once a layout, however many labels 
   let looked = fn(what : String, w : Double, turn : () -> Unit) {
     let was = column.taken.v
     turn()
-    let _ = t.frames(2, ms=16.0)
+    t.frame(ms=16.0)
     let now = signals::untracked(fn() { column.widest() })
     debug_assert(column.taken.v - was == 1 && now == w, "\{what}: looked for \{column.taken.v - was} times, \{now} wide")
   }
@@ -37,16 +51,16 @@ test "label column: the widest is looked for once a layout, however many labels 
   looked("the widest gone", 63.0, fn() { n.set(59) })
   let was = column.taken.v
   there.set(false)
-  let _ = t.frames(2, ms=16.0)
+  t.frame(ms=16.0)
   assert_eq(column.taken.v, was)
   t.dispose()
 }
 
 test "label column: in a list drawn smaller, as a thumbnail is, the widest is as wide as it is laid out" {
   for scale in [1.0, 0.8, 0.5] {
-    let column = LabelColumn::new(10.0)
-    let t = test_support_tester(test_support_preset(), fn(p) {
+    let (t, column) = m_label_value_scene(fn(p, column) {
       let _ = p.box(fn(list : view::View) -> Unit {
+        let _ = list.min_width(view::Live::By(fn() { Some(column.widest()) }))
         let _ = list.scale(view::Live::Is(scale))
         for i, w in [60.0, 120.0, 90.0] {
           let _ = list.box(fn(v : view::View) -> Unit {
@@ -65,8 +79,8 @@ test "label column: in a list drawn smaller, as a thumbnail is, the widest is as
 test "label column: a hundred labels, each row as wide as the widest; another come at a place before the one there goes, the widest is the one there now" {
   let was = signals::broadcast_signal(true)
   let now = signals::broadcast_signal(false)
-  let column = LabelColumn::new(10.0)
-  let t = test_support_tester(test_support_preset(), fn(p) {
+  let more = signals::broadcast_signal(0.0)
+  let (t, column) = m_label_value_scene(fn(p, column) {
     let _ = p.lines_up(view::Live::Is(Some(view::Along::Start)))
     for i in 0..<100 {
       let _ = p.box(fn(row : view::View) -> Unit {
@@ -74,7 +88,7 @@ test "label column: a hundred labels, each row as wide as the widest; another co
         let _ = row.min_width(view::Live::By(fn() { Some(column.widest()) })).height(view::Live::Is(Some(4.0)))
         let label = fn(there : signals::Signal[Bool], w : Double) {
           row.show(fn() { there.get() }, at_once=true, fn(v : view::View) -> Unit {
-            let _ = v.width(view::Live::Is(Some(w))).height(view::Live::Is(Some(2.0)))
+            let _ = v.width(view::Live::By(fn() { Some(w + more.get()) })).height(view::Live::Is(Some(2.0)))
             column.hear(v, p, i)
           })
         }
@@ -85,14 +99,67 @@ test "label column: a hundred labels, each row as wide as the widest; another co
   })
   let widest = fn() { signals::untracked(fn() { column.widest() }) }
   assert_eq(widest(), 80.0)
+  let initial = column.taken.v
   now.set(true)
-  let _ = t.frames(2, ms=16.0)
+  t.frame(ms=16.0)
   assert_eq(widest(), 40.0)
+  // Register the replacements, then receive their widths together in this frame.
+  debug_assert(column.taken.v - initial == 2, "replacement evaluations: \{column.taken.v - initial}")
   // (those gone have none at their place: nothing to look for)
   let looked = column.taken.v
   was.set(false)
-  let _ = t.frames(2, ms=16.0)
+  t.frame(ms=16.0)
   assert_eq(widest(), 40.0)
   assert_eq(column.taken.v, looked)
+  more.set(5.0)
+  t.frame(ms=16.0)
+  assert_eq(widest(), 45.0)
+  assert_eq(column.taken.v - looked, 1)
+  t.dispose()
+}
+
+test "label column: glyph, padding and words agree on the first frame and resize together" {
+  let name = signals::signal("A")
+  let shown = signals::signal(true)
+  let cells : Array[view::View] = []
+  let words : Array[view::View] = []
+  let (t, column) = m_label_value_scene(fn(list, column) {
+    let row = fn(parent : view::View, i : Int, text : () -> String) {
+      let _ = parent.box(fn(r) {
+        let _ = r.row(view::Live::Is(true))
+        cells.push(r.box(fn(cell) {
+          let _ = cell.width(view::Live::By(fn() { Some(column.widest()) }))
+          let label = cell.box(fn(v) {
+            let _ = v.row(view::Live::Is(true)).padding(view::Live::Is((6.0, 0.0, 6.0, 0.0))).gap(view::Live::Is(4.0))
+            let _ = Glyph(v, name=invar_icons::check(), size=desktop_tokens::g_16)
+            words.push(Label(v, text~, lines=Lines::One))
+          })
+          column.hear(label, list, i)
+        }))
+      })
+    }
+    row(list, 0, fn() { name.get() })
+    row(list, 1, fn() { "City" })
+    list.show(fn() { shown.get() }, at_once=true, fn(v) { row(v, 2, fn() { "Postal address" }) })
+  })
+  let check = fn(longest : Int) {
+    let expected = words[longest].laid_size().0 + 32.0
+    debug_assert((signals::untracked(fn() { column.widest() }) - expected).abs() <= 0.5)
+    for cell in cells {
+      if cell.alive() { debug_assert((cell.laid_size().0 - expected).abs() <= 0.5) }
+    }
+    t.frame(ms=16.0)
+    assert_eq(t.frame_perf().tree_laid, 0)
+  }
+  check(2)
+  name.set("International shipping address")
+  t.frame(ms=16.0)
+  check(0)
+  name.set("A")
+  t.frame(ms=16.0)
+  check(2)
+  shown.set(false)
+  t.frame(ms=16.0)
+  check(1)
   t.dispose()
 }

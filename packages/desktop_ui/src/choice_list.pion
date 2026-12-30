@@ -38,21 +38,11 @@ pub fn ChoiceList(
   on_select~ : (Int) -> Unit,
   on_row~ : (Int, view::View) -> Unit = fn(_i, _v) { () },
 ) -> view::View {
-  parent.box(fn(list : view::View) -> Unit {
+  parent.by_room(fn(list : view::View, room : view::Room) -> Unit {
     let _ = list.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
     let _ = Separator(list)
-    let items = follow_once(items)
-    let widths = TextWidths::new()
-    let names_w = list.memo(fn() {
-      let name_w = widths.asked(list, desktop_tokens::TextStyle::Callout, desktop_tokens::w_medium)
-      let mut widest = desktop_tokens::choice_list_name_w
-      for item in items() {
-        // (whole points: words a fraction wider than their room would go on under themselves)
-        let w = name_w((item.name)()).ceil()
-        if w > widest { widest = w }
-      }
-      if widest > desktop_tokens::choice_list_name_max_w { desktop_tokens::choice_list_name_max_w } else { widest }
-    })
+    let names = LabelColumn::new(room, desktop_tokens::choice_list_name_w)
+    let rows = list
     one_of(list, label~, selected~, on_select~, children=fn(group) {
       follow(list, items, fn(i : Int, _item : ChoiceListItem) -> String { i.to_string() }, fn(list, now, at) {
         let idx = signals::untracked(at)
@@ -75,8 +65,9 @@ pub fn ChoiceList(
           let way = ink_lift(b, by=b, rest~, lit~, also=on)
           let ink = fn() { ink_lift_ink(way, rest(), lit()) }
           let _ = b.box(fn(n : view::View) -> Unit {
-            let _ = n.width(view::Live::By(fn() { Some(names_w()) })).shrink(view::Live::Is(0.0))
-            let _ = Label(n, text=name, style=desktop_tokens::TextStyle::Callout, weight=desktop_tokens::w_medium, ink_by=ink, lines=Lines::Wrap)
+            let _ = n.width(view::Live::By(fn() { Some(names.widest().ceil().min(desktop_tokens::choice_list_name_max_w)) })).shrink(view::Live::Is(0.0))
+            let label = Label(n, text=name, style=desktop_tokens::TextStyle::Callout, weight=desktop_tokens::w_medium, ink_by=ink, lines=Lines::Wrap)
+            names.hear(label, rows, idx)
           })
           let _ = b.box(fn(d : view::View) -> Unit {
             let _ = gives_way(d)
@@ -92,5 +83,5 @@ pub fn ChoiceList(
         let _ = Separator(list)
       })
     })
-  })
+  }).fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
 }
