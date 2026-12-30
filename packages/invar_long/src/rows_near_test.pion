@@ -1725,3 +1725,132 @@ test "rows_near: a text goes with the finger as a note comes out taller, whateve
     }
   }
 }
+
+test "rows_near: a whole column scrolled out of sight leaves the change above the row one reads to the page" {
+  for platform in [1, 2, 3] {
+    for prior in [0.0, 120.0, 240.0, 440.0] {
+      for by in [36.0, -36.0] {
+        let sc = view::Scroll::new()
+        let add = signals::signal(0.0)
+        let change = signals::ref_new(fn() { })
+        let t = ui::Tester::tree(fn(root : view::View) {
+          rows_near_test_scrolls(root, sc, fn(p : view::View) {
+            let notes = fn(n : Int) {
+              let _ = p.box(fn(col : view::View) {
+                let _ = col.shrink(0.0)
+                rows_near(col, fn() { rows_near_test_run(0, n) }, fn(i) { i }, tall=fn() { fn(_i) { 24.0 } }, fn(slot, i) {
+                  let _ = slot.height(24.0).words(view::Live::By(fn() { "note \{i.get()}" }))
+                })
+              })
+            }
+            rows_near_test_box(p, "top", fn() { 200.0 })
+            notes(25)
+            rows_near_test_box(p, "space", fn() { 500.0 + add.get() })
+            rows_near_test_box(p, "row 77", fn() { 24.0 })
+            rows_near_test_box(p, "next", fn() { 316.0 })
+            notes(100)
+          })
+          change.v = fn() {
+            let _ = root.after_layout(fn() { sc.grew_above(by) })
+            add.set(by)
+            sc.put(1240.0)
+          }
+        }, w=300.0, h=400.0, scroll_each_limit=0, platform~)
+        t.motion_unjudged(true)
+        let read = fn() { rows_near_test_places(t, 400.0).get(77).unwrap_or(-1.0) }
+        invar_audit::walk_on(t, 4)
+        sc.put(prior)
+        invar_audit::walk_on(t, 4)
+        sc.put(1144.0)
+        invar_audit::walk_on(t, 4)
+        let was = read()
+        (change.v)()
+        t.frame(ms=16.0)
+        let first = read()
+        invar_audit::walk_on(t, 5)
+        let after = read()
+        debug_assert(was == 156.0 && first == 60.0 && after == 60.0, "platform \{platform}, from \{prior}, grew \{by}: row 77 at \{was}, \{first}, \{after}")
+        t.dispose()
+      }
+    }
+  }
+}
+
+///| The left column stops following its place near row 10 or near row 40. In either case we read row 40 next,
+///| beside notes still being made. A note above it comes out 24 taller. The left row begins at 9 and the note
+///| at 29, so the left stays put unless it is cut off, unseen or drawn below the note.
+test "rows_near: a whole column beside one still making rows, where it stopped and a jump of several screens away" {
+  for how in ["here", "cut", "aside", "lower", "clear", "covered", "clear row"] {
+    for at in [600.0, 2400.0] {
+      let sc = view::Scroll::new()
+      let all = signals::signal(false)
+      let add = signals::signal(false)
+      let t = ui::Tester::tree(fn(root : view::View) {
+        rows_near_test_scrolls(root, sc, fn(p : view::View) {
+          let _ = p.box(fn(line : view::View) {
+            let _ = line.row(true).align_items(view::Along::Start).shrink(0.0)
+            for left in [true, false] {
+              let _ = line.box(fn(side : view::View) {
+                let _ = side.width(150.0).shrink(0.0)
+                if left && how == "cut" {
+                  let _ = side.height(2200.0).clips(view::Live::Is(true))
+                }
+                rows_near_test_box(side, "over", fn() { if left { 10.0 } else { 30.0 } })
+                let _ = side.box(fn(col : view::View) {
+                  let _ = col.shrink(0.0)
+                  if left && how == "aside" {
+                    let _ = col.drawn_off(view::Live::Is((-200.0, 0.0)))
+                  } else if left && how == "lower" {
+                    let _ = col.drawn_off(view::Live::Is((0.0, 35.0)))
+                  } else if left && how == "clear" {
+                    let _ = col.alpha(view::Live::Is(0.0))
+                  }
+                  let rows = rows_near_test_run(0, if left { 60 } else { 100 })
+                  rows_near(col, fn() { rows }, fn(i) { i }, tall=fn() { fn(_i) { 60.0 } }, holds=fn() {
+                    if left { if all.get() { rows } else { [] } } else if add.get() { [25] } else { [] }
+                  }, fn(v, i) {
+                    let i = i.untracked()
+                    let _ = v.height(if !left && i == 25 { 84.0 } else { 60.0 }).words(view::Live::Is(if left { "text \{i}" } else { "row \{i}" }))
+                    if left && i == 40 && how == "covered" {
+                      sc.tucks(v, fn() { 80.0 }, kept=fn() { false })
+                    } else if left && i == 40 && how == "clear row" {
+                      let _ = v.alpha(view::Live::Is(0.0))
+                    }
+                  })
+                })
+              })
+            }
+          })
+        })
+      }, w=300.0, h=240.0, scroll_each_limit=0)
+      invar_audit::walk_on(t, 3)
+      for y in [at, at + 1.0] {
+        sc.put(y)
+        invar_audit::walk_on(t, 3)
+      }
+      all.set(true)
+      invar_audit::walk_on(t, 3)
+      for y in [2400.0, 2401.0] {
+        sc.put(y)
+        invar_audit::walk_on(t, 3)
+      }
+      let read = fn() { rows_near_test_places(t, 240.0).get(40).unwrap_or(-1.0) }
+      let was = read()
+      add.set(true)
+      t.frame(ms=16.0)
+      let first = read()
+      invar_audit::walk_on(t, 3)
+      let after = read()
+      let want = if how == "here" { 53.0 } else { 29.0 }
+      debug_assert(was == 29.0 && first == want && after == want, "left \{how}, from \{at}: note at \{was}, \{first}, \{after}, wanted \{want}")
+      t.dispose()
+    }
+  }
+}
+
+test "rows_near: the first frame with a second column holds the text with or without a drawing kept before it" {
+  for twice in [false, true] {
+    let went = rows_near_test_joined(3, 60.0, twice)
+    debug_assert(went.abs() < 0.1, "one there before \{twice}: went \{went}")
+  }
+}
