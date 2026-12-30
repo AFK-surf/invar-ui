@@ -93,12 +93,9 @@ fn m_share_chart_legend_need_w(v : view::View, entries : Array[ShareChartEntry])
   let pct_sz = mobile_tokens::style_size_of(v, .Footnote)
   let mut widest = min_w
   for e in entries {
-    let nw_raw = words_width(v, e.name, mobile_tokens::TextStyle::Subheadline, size=name_sz, weight=mobile_tokens::w_regular).ceil()
-    let nw = if nw_raw > 0.0 { nw_raw } else { (e.name.length().to_double() * name_sz * 0.6).ceil() }
-    let vw_raw = words_width(v, e.value, mobile_tokens::TextStyle::Subheadline, size=name_sz, weight=mobile_tokens::w_medium, tabular=true).ceil()
-    let vw = if vw_raw > 0.0 { vw_raw } else { (e.value.length().to_double() * name_sz * 0.6).ceil() }
-    let pw_raw = words_width(v, e.percent, mobile_tokens::TextStyle::Footnote, size=pct_sz, weight=mobile_tokens::w_regular, tabular=true).ceil()
-    let pw = if pw_raw > 0.0 { pw_raw } else { (e.percent.length().to_double() * pct_sz * 0.6).ceil() }
+    let nw = words_width(v, e.name, mobile_tokens::TextStyle::Subheadline, size=name_sz, weight=mobile_tokens::w_regular).ceil()
+    let vw = words_width(v, e.value, mobile_tokens::TextStyle::Subheadline, size=name_sz, weight=mobile_tokens::w_medium, tabular=true).ceil()
+    let pw = words_width(v, e.percent, mobile_tokens::TextStyle::Footnote, size=pct_sz, weight=mobile_tokens::w_regular, tabular=true).ceil()
     let pw = pw.max(mobile_tokens::share_pct_w * words_grown(v, .Footnote))
     let row_w = chrome + nw + vw + pw
     if row_w > widest {
@@ -166,19 +163,10 @@ fn m_share_chart_legend_row_body(
   let _ = row
   .row(view::Live::Is(true))
   .fills_across(view::Live::Is(true))
-  .lines_up(view::Live::Is(Some(view::Along::Start)))
+  .lines_up_first_line(view::Live::Is(true))
   .padding(view::Live::Is((mobile_tokens::share_chart_legend_pad_x, mobile_tokens::share_chart_legend_pad_y, mobile_tokens::share_chart_legend_pad_x, mobile_tokens::share_chart_legend_pad_y)))
   .gap(view::Live::Is(mobile_tokens::share_chart_legend_gap))
-  let _ = row.box(fn(sw : view::View) -> Unit {
-    let _ = sw
-    .shrink(view::Live::Is(0.0))
-    .points(view::Live::Is(false))
-    .padding(view::Live::By(fn() {
-      let top = (mobile_tokens::style_line_of(sw, mobile_tokens::TextStyle::Subheadline) - mobile_tokens::share_chart_swatch_d) / 2.0
-      (0.0, if top > 0.0 { top } else { 0.0 }, 0.0, 0.0)
-    }))
-    let _ = a_share_chart_swatch(sw, color_index=fn() { entry().index }, dimmed=fn() { dimmed.shown(sw) }, round=round_swatch)
-  })
+  let _ = a_share_chart_swatch(row, color_index=fn() { entry().index }, dimmed=fn() { dimmed.shown(row) }, round=round_swatch)
   let _ = row.box(fn(name_box : view::View) -> Unit {
     let _ = gives_way(name_box).points(view::Live::Is(false))
     let _ = Label(

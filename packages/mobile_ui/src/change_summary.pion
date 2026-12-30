@@ -49,32 +49,15 @@ pub fn change_value_changed(before : ChangeValue, after : ChangeValue) -> Bool {
   before != after
 }
 
-///| Measure text width with a character-count fallback when called outside a host font context.
-fn change_summary_text_w(v : view::View, s : String, style : mobile_tokens::TextStyle, size : Double, weight : Int) -> Double {
-  if s == "" {
-    return 0.0
-  }
-  let m = words_width(v, s, style, size~, weight~).ceil()
-  if m > 0.0 {
-    m
-  } else {
-    s.length().to_double() * size * 0.55
-  }
-}
-
 ///| Whether a `SummarySection` row must stack vertically in `avail` points at the size its words are drawn at in `v`.
 fn summary_row_stacked(v : view::View, avail : Double, label : String, value : String, emphasized : Bool, extra_w : Double) -> Bool {
   if avail <= 0.0 {
     return false
   }
   let c_style = mobile_tokens::TextStyle::Callout
-  let c_size = mobile_tokens::style_size_of(v, c_style)
-  let lw = change_summary_text_w(v, label, c_style, c_size, mobile_tokens::w_regular)
-  let vw = if value == "" {
-    0.0
-  } else {
-    change_summary_text_w(v, value, c_style, c_size, if emphasized { mobile_tokens::w_semibold } else { mobile_tokens::w_regular })
-  }
+  let lw = words_width(v, label, c_style, weight=mobile_tokens::w_regular).ceil()
+  let weight = if emphasized { mobile_tokens::w_semibold } else { mobile_tokens::w_regular }
+  let vw = words_width(v, value, c_style, weight~).ceil()
   lw + mobile_tokens::row_end_gap + vw + extra_w + 6.0 > avail
 }
 
@@ -121,9 +104,9 @@ fn change_summary_value_row(
     let _ = row
     .row(view::Live::Is(true))
     .gap(view::Live::Is(mobile_tokens::change_card_icon_gap))
-    .lines_up(view::Live::Is(Some(view::Along::Start)))
+    .lines_up_first_line(view::Live::Is(true))
     row.each(fn() { match value().icon { Some(ic) => [ic]; None => [] } }, fn(ic : invar_icons::Icon) -> String { ic.name }, at_once=true, contents=true, fn(slot : view::View, name : signals::Signal[invar_icons::Icon]) -> Unit {
-      let g = Glyph(
+      let _ = Glyph(
         slot,
         name=name.untracked(),
         size=mobile_tokens::change_card_icon,
@@ -132,12 +115,6 @@ fn change_summary_value_row(
           if fresh { th.accent } else { th.ink3 }
         },
       )
-      // (on the middle of the title's first line, as a row's leading icon)
-      let _ = g.margin(view::Live::By(fn() {
-        let line = mobile_tokens::style_line_of(slot, mobile_tokens::TextStyle::Body)
-        let top = (line - mobile_tokens::change_card_icon) / 2.0
-        (0.0, if top > 0.0 { top } else { 0.0 }, 0.0, 0.0)
-      }))
     })
     let words = row.box(fn(c : view::View) -> Unit {
       let _ = c.gap(view::Live::Is(mobile_tokens::row_line_gap))

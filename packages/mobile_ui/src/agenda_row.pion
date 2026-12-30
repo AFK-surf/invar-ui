@@ -110,13 +110,8 @@ fn agenda_row_meta(col : view::View, icon : invar_icons::Icon, text : () -> Stri
     let _ = m
     .row(view::Live::Is(true))
     .gap(view::Live::Is(mobile_tokens::agenda_meta_gap))
-    .lines_up(view::Live::Is(Some(view::Along::Start)))
-    let g = Glyph(m, name=icon, size=mobile_tokens::agenda_meta_glyph, ink=Ink::Secondary)
-    let _ = g.margin(view::Live::By(fn() {
-      let line = mobile_tokens::style_line_of(m, mobile_tokens::agenda_meta_style)
-      let top = (line - mobile_tokens::agenda_meta_glyph) / 2.0
-      (0.0, if top > 0.0 { top } else { 0.0 }, 0.0, 0.0)
-    }))
+    .lines_up_first_line(view::Live::Is(true))
+    let _ = Glyph(m, name=icon, size=mobile_tokens::agenda_meta_glyph, ink=Ink::Secondary)
     let words = Footnote(m, text~, ink=Ink::Secondary, lines=Lines::Wrap, tabular~)
     let _ = gives_way(words)
   })

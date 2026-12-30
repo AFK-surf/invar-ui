@@ -193,13 +193,9 @@ fn branch_list_line(v : view::View) -> Double {
   mobile_tokens::style_line_of(v, mobile_tokens::branch_text_style)
 }
 
-///| `v` (`size` tall) standing on its row's first line's middle, `before` after what precedes it, taking the line's
-///| height in the row whatever its own (a `24pt` face beside a `22pt` line leaves the row `48pt`).
-fn branch_list_on_first(v : view::View, before : () -> Double, size : Double) -> Unit {
-  let _ = v.shrink(view::Live::Is(0.0)).margin(view::Live::By(fn() {
-    let d = (branch_list_line(v) - size) / 2.0
-    (before(), d, 0.0, d)
-  }))
+///| Keep the gap before a trailing mark. A larger face can overhang the glyph slot without growing the row.
+fn branch_list_end_gap(v : view::View, before : () -> Double, over~ : Double = 0.0) -> Unit {
+  let _ = v.shrink(view::Live::Is(0.0)).margin(view::Live::By(fn() { (before(), -over, 0.0, -over) }))
 }
 
 ///| The 1-based index of the first selected item in `items`, or `0` when none is selected.
@@ -233,14 +229,14 @@ fn branch_list_end(r : view::View, trailing : BranchTrailing, label : () -> Stri
   let gap = fn() { mobile_tokens::row_end_gap }
   match trailing {
     NoTrail => ()
-    Avatar(content) => branch_list_on_first(Avatar(r, content~, size=AvatarSize::S), gap, AvatarSize::S.d())
-    Glyph(name, ink) => branch_list_on_first(Glyph(r, name~, size=mobile_tokens::branch_glyph, ink~), gap, mobile_tokens::branch_glyph)
+    Avatar(content) => branch_list_end_gap(Avatar(r, content~, size=AvatarSize::S), gap, over=(AvatarSize::S.d() - mobile_tokens::branch_glyph) / 2.0)
+    Glyph(name, ink) => branch_list_end_gap(Glyph(r, name~, size=mobile_tokens::branch_glyph, ink~), gap)
     GlyphDot(name, ink, dot) => {
       let g = Glyph(r, name~, size=mobile_tokens::branch_glyph, ink~)
       branch_dot(g, box=mobile_tokens::branch_glyph, ink=dot)
-      branch_list_on_first(g, gap, mobile_tokens::branch_glyph)
+      branch_list_end_gap(g, gap)
     }
-    Status(status) => branch_list_on_first(StatusIcon(r, status~), gap, mobile_tokens::status_d)
+    Status(status) => branch_list_end_gap(StatusIcon(r, status~), gap)
     StatusAction(status, on_press) => {
       let reach = hit_of(r)
       let d = mobile_tokens::status_d
@@ -258,15 +254,13 @@ fn branch_list_end(r : view::View, trailing : BranchTrailing, label : () -> Stri
           let _ = StatusIcon(face, status~)
         },
       )
-      let _ = btn.fixed(reach, reach).center().shrink(view::Live::Is(0.0)).margin(view::Live::By(fn() {
-        let dy = (branch_list_line(r) - reach) / 2.0
-        (mobile_tokens::row_end_gap - out, dy, -out, dy)
-      }))
+      let _ = btn.fixed(reach, reach).center().shrink(view::Live::Is(0.0))
+      .margin(view::Live::Is((mobile_tokens::row_end_gap - out, -out, -out, -out)))
     }
     Badge(kind) => {
       let b = Badge(r, kind~)
       // (no room kept for a badge that is not there)
-      branch_list_on_first(b, fn() { if kind() == NoBadge { 0.0 } else { mobile_tokens::row_end_gap } }, mobile_tokens::badge_count_h)
+      branch_list_end_gap(b, fn() { if kind() == NoBadge { 0.0 } else { mobile_tokens::row_end_gap } })
     }
     Custom(f) => {
       let e = r.box(fn(e : view::View) -> Unit {
@@ -445,7 +439,7 @@ fn branch_list_row(
       let pad = mobile_tokens::branch_row_pad(two())
       (mobile_tokens::branch_wash_pad, pad, side() - wash_end(), pad)
     }))
-    .lines_up(view::Live::Is(Some(view::Along::Start)))
+    .lines_up_first_line(view::Live::Is(true))
     let _ = b.box(fn(col : view::View) -> Unit {
       let _ = gives_way(col).gap(view::Live::Is(mobile_tokens::row_line_gap))
       let _ = Label(col, text=title, style=mobile_tokens::branch_text_style, lines=Lines::Wrap)
@@ -500,7 +494,7 @@ fn branch_list_head(head : view::View, title : () -> String, side : () -> Double
   .min_height(view::Live::Is(Some(mobile_tokens::row_h)))
   .margin(view::Live::By(fn() { let e = wash_end(); (e, 0.0, e, 0.0) }))
   .padding(view::Live::By(fn() { let x = side() - wash_end(); (x, pad, x, pad) }))
-  .lines_up(view::Live::Is(Some(view::Along::Start)))
+  .lines_up_first_line(view::Live::Is(true))
   let _ = head.box(fn(words : view::View) -> Unit {
     let _ = gives_way(words)
     let _ = Label(words, text=title, style=mobile_tokens::branch_text_style, lines=Lines::Wrap)
@@ -508,7 +502,7 @@ fn branch_list_head(head : view::View, title : () -> String, side : () -> Double
   match expanded {
     Some(open) => {
       let turn = mobile_tokens::icon_way_on(head, open, spec=mobile_tokens::m_branch, reach=mobile_tokens::acc_chevron)
-      branch_list_on_first(accessory_turned(head, turn), fn() { mobile_tokens::row_end_gap }, mobile_tokens::acc_chevron)
+      branch_list_end_gap(accessory_turned(head, turn), fn() { mobile_tokens::row_end_gap })
     }
     None => ()
   }

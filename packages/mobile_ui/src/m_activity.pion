@@ -8,14 +8,6 @@ import "invar_icons"
 import "mobile_tokens"
 import "view"
 
-///| `v` stood on the middle of a row's first line, `d` tall, `gap` before what follows it.
-fn activity_lead_place(v : view::View, d : Double, gap : Double) -> Unit {
-  let _ = v.margin(view::Live::By(fn() {
-    let line = mobile_tokens::style_line_of(v, mobile_tokens::row_title_style)
-    (0.0, (line - d) / 2.0, gap, 0.0)
-  }))
-}
-
 ///| A line of activity: `text` (followed) said by `icon` (or by who did it, `avatar`), `meta` (followed: when) under it.
 #render_thread
 pub fn ActivityItem(
@@ -36,16 +28,15 @@ pub fn ActivityItem(
     .shrink(view::Live::Is(0.0))
     .min_height(view::Live::Is(Some(mobile_tokens::row2_h)))
     .padding(page_x_padding(r, above=pad, below=pad))
-    .lines_up(view::Live::Is(Some(view::Along::Start)))
+    .lines_up_first_line(view::Live::Is(true))
+    .gap(view::Live::Is(if avatar is Some(_) { mobile_tokens::activity_avatar_gap } else { mobile_tokens::activity_gap }))
     match avatar {
       Some(who) => {
         let a = Avatar(r, content=who, size=AvatarSize::S, tint=AvatarTint::Neutral)
-        activity_lead_place(a, mobile_tokens::avatar_s, mobile_tokens::activity_avatar_gap)
+        let over = (mobile_tokens::avatar_s - mobile_tokens::activity_lead) / 2.0
+        let _ = a.margin(view::Live::Is((0.0, -over, 0.0, -over)))
       }
-      None => {
-        let g = Glyph(r, name=icon, size=mobile_tokens::activity_lead, ink=Ink::Primary)
-        activity_lead_place(g, mobile_tokens::activity_lead, mobile_tokens::activity_gap)
-      }
+      None => { let _ = Glyph(r, name=icon, size=mobile_tokens::activity_lead, ink=Ink::Primary) }
     }
     let _ = r.box(fn(col : view::View) -> Unit {
       let _ = gives_way(col).gap(view::Live::Is(mobile_tokens::activity_line_gap))

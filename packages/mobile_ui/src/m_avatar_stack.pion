@@ -245,17 +245,7 @@ pub fn AvatarStack(
             // (discs as tall as two lines of the summary (M, L) stand on the middle of all of it, as a face beside a row's
             // two lines; small ones (S) on the middle of its first line, a summary that wraps going on under it, never the
             // discs floating between its lines)
-            let first_line = fn() { mobile_tokens::style_line_of(row, style) }
-            let on_first = fn() { beside() && d < first_line() * 1.5 }
-            let _ = row.lines_up(view::Live::By(fn() {
-              if on_first() {
-                Some(view::Along::Start)
-              } else if beside() {
-                Some(view::Along::Middle)
-              } else {
-                None
-              }
-            }))
+            let _ = row.lines_up_first_line(view::Live::By(fn() { beside() && d < mobile_tokens::style_line_of(row, style) * 1.5 }))
             // (made again only as how many discs there are changes: who is on them is followed in place)
             row.pick(fn() { let (shown, more) = avatar_stack_shown(total()); shown * 2 + (if more { 1 } else { 0 }) }, fn(
               ds : view::View,
@@ -267,10 +257,8 @@ pub fn AvatarStack(
               // (as large as the faces: the ring round each stands out of it, on the ground beside them)
               let _ = ds.box(fn(s : view::View) -> Unit {
                 let _ = s.fixed(d + (discs - 1).to_double() * step, d).shrink(view::Live::Is(0.0)).points(view::Live::Is(false))
-                let _ = s.margin(view::Live::By(fn() {
-                  let over = if on_first() { (first_line() - d) / 2.0 } else { 0.0 }
-                  (0.0, if over > 0.0 { over } else { 0.0 }, if beside() { -faces() } else { 0.0 }, 0.0)
-                }))
+                let _ = s.fills_across(view::Live::By(fn() { !beside() }))
+                .margin(view::Live::By(fn() { (0.0, 0.0, if beside() { -faces() } else { 0.0 }, 0.0) }))
                 // (the earliest first, so each later one is drawn over the one before it; each slot made again only as
                 // its person's tint changes, its face followed in place; initials cut to their first, whole at every size)
                 for i = 0; i < shown; i = i + 1 {
@@ -307,10 +295,8 @@ pub fn AvatarStack(
               let _ = Label(row, text=summed, style~, ink=Ink::Secondary, lines=Lines::Wrap)
               .shrink(view::Live::Is(1.0))
               .min_width(view::Live::By(fn() { Some(if beside() { least.get() } else { 0.0 }) }))
-              .margin(view::Live::By(fn() {
-                let under = if on_first() { (d - first_line()) / 2.0 } else { 0.0 }
-                (if beside() { lead() } else { 0.0 }, if under > 0.0 { under } else { 0.0 }, 0.0, 0.0)
-              }))
+              .fills_across(view::Live::By(fn() { !beside() }))
+              .margin(view::Live::By(fn() { (if beside() { lead() } else { 0.0 }, 0.0, 0.0, 0.0) }))
             }
           })
         })

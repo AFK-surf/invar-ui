@@ -127,15 +127,15 @@ fn action_strip_lines(s : String, size : Double, room : Double, v? : view::View)
   lines
 }
 
-///| The glyph `icon` of a tile or row in `ink`, `top` (followed) under where it would stand: laid out
+///| The glyph `icon` of a tile or row in `ink`: laid out
 ///| `action_glyph` square whatever it is drawn (the ellipsis drawn larger, as a round button draws it: `optical_size`;
 ///| directional glyphs centred optically via `glyph_optical_offset`), so every tile's words stand on one line.
-fn action_strip_glyph(b : view::View, icon : invar_icons::Icon, ink : Ink, top : () -> Double) -> Unit {
+fn action_strip_glyph(b : view::View, icon : invar_icons::Icon, ink : Ink) -> Unit {
   let size = optical_size(Some(icon), mobile_tokens::action_glyph)
   let out = (size - mobile_tokens::action_glyph) / 2.0
   let (dx, dy) = glyph_optical_offset(icon, size, .Semibold)
   let g = Glyph(b, name=icon, size~, ink~, weight=.Semibold, optical=true)
-  let _ = g.margin(view::Live::By(fn() { (dx - out, top() + dy - out, -dx - out, -dy - out) }))
+  let _ = g.margin(view::Live::Is((dx - out, dy - out, -dx - out, -dy - out)))
 }
 
 ///| One tile or row, `a` in it, its look as `lead` says; `stacked`, a row of the column, else a tile across.
@@ -162,7 +162,7 @@ fn action_strip_item(strip : view::View, a : () -> StripAction, lead : Bool, sta
         // (a row: the glyph on the words' first line, the words wrapping beside it; a single line `action_row_h` tall)
         let _ = b
         .row(view::Live::Is(true))
-        .lines_up(view::Live::Is(Some(view::Along::Start)))
+        .lines_up_first_line(view::Live::Is(true))
         .gap(view::Live::Is(mobile_tokens::action_row_gap))
         .min_height(view::Live::Is(Some(mobile_tokens::action_row_h)))
         .padding(view::Live::By(fn() {
@@ -171,7 +171,7 @@ fn action_strip_item(strip : view::View, a : () -> StripAction, lead : Bool, sta
           let y = if y > mobile_tokens::action_pad_y { y } else { mobile_tokens::action_pad_y }
           (mobile_tokens::action_row_pad, y, mobile_tokens::action_row_pad, y)
         }))
-        action_strip_glyph(b, icon, ink, fn() { (line() - mobile_tokens::action_glyph) / 2.0 })
+        action_strip_glyph(b, icon, ink)
         let words = Label(b, text=fn() { a().label }, style=mobile_tokens::action_words, weight=mobile_tokens::action_words_weight, ink~, lines=Lines::Wrap)
         let _ = gives_way(words)
       } else {
@@ -182,7 +182,7 @@ fn action_strip_item(strip : view::View, a : () -> StripAction, lead : Bool, sta
         .gap(view::Live::Is(mobile_tokens::action_glyph_gap))
         .min_height(view::Live::By(fn() { Some(mobile_tokens::action_tile_h(1, b.words_scale())) }))
         .padding(view::Live::Is((mobile_tokens::action_pad_x, mobile_tokens::action_pad_y, mobile_tokens::action_pad_x, mobile_tokens::action_pad_y)))
-        action_strip_glyph(b, icon, ink, fn() { 0.0 })
+        action_strip_glyph(b, icon, ink)
         let words = Label(b, text=fn() { a().label }, style=mobile_tokens::action_words, weight=mobile_tokens::action_words_weight, ink~, lines=Lines::Max(mobile_tokens::action_lines_most), centered=true)
         let _ = words.fills_across(view::Live::Is(true))
       }

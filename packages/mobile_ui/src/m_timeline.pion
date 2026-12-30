@@ -175,7 +175,7 @@ pub fn TimelineStep(
     .shrink(view::Live::Is(0.0))
     .min_height(view::Live::Is(Some(mobile_tokens::row2_h)))
     .padding(page_x_padding(r, above=pad, below=pad))
-    .lines_up(view::Live::Is(Some(view::Along::Start)))
+    .lines_up_first_line(view::Live::Is(true)).gap(view::Live::Is(mobile_tokens::row_lead_gap))
     .says(view::Live::By(fn() {
       let s = state()
       Some(view::said(view::Role::ListItem, label=speech().line(place(), s, title(), time(), says_state=says_state()), current?=if s == Active { Some(view::SaidCurrent::Step) } else { None }))
@@ -211,7 +211,6 @@ pub fn TimelineStep(
       .shrink(view::Live::Is(0.0))
       .hides(view::Live::Is(true))
       .group_alpha(view::Live::By(fn() { if room is Some(room) { room.seen_to(lead, timeline_mark_top(lead, pad) + mark) } else { 1.0 } }))
-      .margin(view::Live::By(fn() { (0.0, timeline_mark_top(lead, pad) - pad, mobile_tokens::row_lead_gap, 0.0) }))
       let _ = lead.box(fn(m : view::View) -> Unit {
         let _ = m.margin(view::Live::Is(((mobile_tokens::row_lead - mark) / 2.0, 0.0, 0.0, 0.0)))
         timeline_mark(m, state, mark)

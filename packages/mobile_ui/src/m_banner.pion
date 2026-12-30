@@ -30,11 +30,6 @@ fn notice_look(tone : NoticeTone) -> (invar_icons::Icon, Ink) {
   }
 }
 
-///| `v` (`d` tall) stood on the middle of a first line of `style`, `gap` before what follows it.
-fn notice_on_line(v : view::View, style : mobile_tokens::TextStyle, d : Double, gap : Double) -> Unit {
-  let _ = v.margin(view::Live::By(fn() { (0.0, (mobile_tokens::style_line_of(v, style) - d) / 2.0, gap, 0.0) }))
-}
-
 ///| A banner card: `title` (followed), `text` under it, `action` (its words and what it does) under them, `on_close`
 ///| a close mark at its end; in `tone`'s glyph and colour. `raised`: on the floating white, lifted a little (over a
 ///| grey ground, where a grey card would not show).
@@ -60,9 +55,9 @@ pub fn Banner(
     .row(view::Live::Is(true))
     .shrink(view::Live::Is(0.0))
     .padding(view::Live::Is((pad, pad, pad, pad)))
-    .lines_up(view::Live::Is(Some(view::Along::Start)))
+    .lines_up_first_line(view::Live::Is(true))
     let g = Glyph(card, name=glyph, size=mobile_tokens::banner_glyph, ink~)
-    notice_on_line(g, mobile_tokens::TextStyle::Callout, mobile_tokens::banner_glyph, mobile_tokens::banner_gap)
+    let _ = g.margin(view::Live::Is((0.0, 0.0, mobile_tokens::banner_gap, 0.0)))
     let _ = card.box(fn(col : view::View) -> Unit {
       let _ = gives_way(col).gap(view::Live::Is(mobile_tokens::banner_line_gap))
       let _ = Body(col, text=title, compact=true, weight=mobile_tokens::w_semibold)
@@ -100,13 +95,10 @@ pub fn Banner(
         })
         pressable_extend(c, visual=mobile_tokens::banner_close)
         // (its glyph on the title's first line, `banner_gap` after the words; the target reaching past it all round)
-        let _ = c.margin(view::Live::By(fn() {
-          let out = (hit_of(c) - mobile_tokens::banner_close) / 2.0
-          let line = mobile_tokens::style_line_of(c, mobile_tokens::TextStyle::Callout)
-          let top = (line - mobile_tokens::banner_close) / 2.0
-          // (the disc stands past the line as much below as above: the card is as tall as without it)
-          (mobile_tokens::banner_gap - out, top - out, -out, top - out)
-        }))
+        // Only the mark counts towards line height. The disc and its target may extend into the padding.
+        let out = (hit_of(c) - mobile_tokens::banner_close) / 2.0
+        let over = (hit_of(c) - mobile_tokens::round_compact_glyph) / 2.0
+        let _ = c.margin(view::Live::Is((mobile_tokens::banner_gap - out, -over, -out, -over)))
       }
       None => ()
     }
@@ -118,9 +110,8 @@ pub fn Banner(
 pub fn InlineNotice(parent : view::View, text~ : () -> String, tone~ : NoticeTone = Info) -> view::View {
   let (glyph, ink) = notice_look(tone)
   parent.box(fn(r : view::View) -> Unit {
-    let _ = r.row(view::Live::Is(true)).shrink(view::Live::Is(0.0)).lines_up(view::Live::Is(Some(view::Along::Start)))
-    let g = Glyph(r, name=glyph, size=mobile_tokens::notice_glyph, ink~)
-    notice_on_line(g, mobile_tokens::TextStyle::Footnote, mobile_tokens::notice_glyph, mobile_tokens::notice_gap)
+    let _ = r.row(view::Live::Is(true)).shrink(view::Live::Is(0.0)).lines_up_first_line(view::Live::Is(true)).gap(view::Live::Is(mobile_tokens::notice_gap))
+    let _ = Glyph(r, name=glyph, size=mobile_tokens::notice_glyph, ink~)
     let words = Footnote(r, text~, ink=if tone == NoticeTone::Danger { Ink::Danger } else { Ink::Secondary })
     let _ = gives_way(words)
   })

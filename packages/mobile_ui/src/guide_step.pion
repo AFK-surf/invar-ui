@@ -33,18 +33,15 @@ pub fn GuideStep(
     let _ = step.box(fn(head : view::View) -> Unit {
       let _ = head
       .row(view::Live::Is(true))
-      .lines_up(view::Live::Is(Some(view::Along::Start)))
+      .lines_up_first_line(view::Live::Is(true))
       .gap(view::Live::Is(mobile_tokens::guide_badge_gap))
       .says(view::Live::By(fn() { Some(view::said(view::Role::Heading, label=(words_here(head).common.step)(number, title()))) }))
       let d = mobile_tokens::guide_badge_d
-      // (the disc and the first line on one middle, whichever is taller standing where it would)
-      let line = fn() { mobile_tokens::style_line_of(head, mobile_tokens::TextStyle::Title3) }
       let accent = mark is GuideMark::Accent
       let _ = head.box(fn(disc : view::View) -> Unit {
         let _ = disc
         .fixed(d, d)
         .center()
-        .margin(view::Live::By(fn() { (0.0, if line() > d { (line() - d) / 2.0 } else { 0.0 }, 0.0, 0.0) }))
         let _ = guide_badge_disc(disc, d, accent)
         let ink = fn() { mobile_tokens::guide_badge_ink(mobile_tokens::theme(disc), accent) }
         match mark {
@@ -53,7 +50,7 @@ pub fn GuideStep(
         }
       })
       let words = Label(head, text=title, style=mobile_tokens::TextStyle::Title3, weight=mobile_tokens::w_semibold, wrap=true)
-      let _ = gives_way(words).margin(view::Live::By(fn() { (0.0, if line() < d { (d - line()) / 2.0 } else { 0.0 }, 0.0, 0.0) }))
+      let _ = gives_way(words)
     })
   })
 }
