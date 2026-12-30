@@ -30,8 +30,11 @@ LEGACY_MOBILE_TIP = "49e020e958bc29ab90542dc712bd0abc6afeb4ca"
 # GitHub's squash names each other author of a pull request in a `Co-authored-by` trailer, so a commit an agent signed
 # passes here as a pull request and breaks `main` once merged. Refused before the merge.
 AGENT_DOMAINS = ("@anthropic.com",)
-# On `main` already with such a trailer (#496): its message cannot change.
-LANDED_WITH_TRAILER = {"552e8f7091e76944621d0dfef17b8de74d21f8f3"}
+# Already on `main` with such a trailer (#496, #761). Their messages cannot change.
+LANDED_WITH_TRAILER = {
+    "552e8f7091e76944621d0dfef17b8de74d21f8f3",
+    "b87b8beeaf7967e24fff14998b609ac8084aa9b1",
+}
 
 
 _PRIVATE_NON_IP_MARKERS = (
