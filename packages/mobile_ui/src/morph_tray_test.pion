@@ -1451,3 +1451,29 @@ test "morph_tray: cuts in a change summary and a poll pass the native audit in a
     }
   }
 }
+
+test "morph tray: a card's head and a whole pane tell the key face their × as the key that closes, the ‹ beside it as any other" {
+  let p = mobile_tokens::MobilePreset::playful_tactile(0x58CC02FFL)
+  let th = mobile_tokens::Theme::from_preset(p)
+  let danger = mobile_tokens::tone_fill(th, mobile_tokens::Tone::Danger)
+  for faced in [false, true] {
+    let t = icon_button_test_faced(p, faced, fn(col) {
+      let _ = FloatingCardHead(col, title=fn() { "Sort by" }, back=fn() { () }, close=fn() { () })
+      let _ = TrayPane(col, title=fn() { "New space" }, whole=true, close=fn() { () }, children=fn(_b) { () })
+    })
+    let _ = t.frames(3, ms=16.0)
+    let back = icon_button_test_key(t, "Back")
+    debug_assert(t.all(view::Role::Button, label="Close").length() == 2, "a × each")
+    for nth in [0, 1] {
+      let close = icon_button_test_key(t, "Close", nth~)
+      if faced {
+        debug_assert(close.ground == danger && back.ground != danger, "its × the key that closes, its ‹ not: \{close.ground}")
+        debug_assert(icon_button_test_shades(close).1.length() == 2 && icon_button_test_shades(back).1.length() == 2, "both cast in the face")
+      } else {
+        debug_assert(close.ground == back.ground && close.edge == back.edge && icon_button_test_shades(close).1.length() == 0, "with no face said, a quiet key as the ‹")
+      }
+    }
+    mobile_audit::assert_idle_quiet(t, label="tray heads")
+    t.dispose()
+  }
+}

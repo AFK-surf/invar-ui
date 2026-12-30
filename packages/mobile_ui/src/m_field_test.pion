@@ -1005,3 +1005,42 @@ test "m_field: idle long text shows its start" {
   debug_assert(f.focused() && f.selection().1 < 10, "after blur offset \{f.selection().1}")
   t.dispose()
 }
+
+test "m_field: a TextField and a TextArea are sunk in the well their subtree says for its fields (fill, line and shade inside), their words where they were; light and dark, both systems" {
+  for android in [false, true] {
+    for dark in [false, true] {
+      let th = mobile_tokens::Theme::of(dark)
+      let said = match a_surface_test_well(th) { Some(w) => w; None => abort("a well") }
+      let places : Array[(Double, Double, Double, Double)] = []
+      for sunk in [false, true] {
+        let t = m_field_test_tree(fn(p) {
+          if sunk {
+            mobile_tokens::provide_field_well(p, a_surface_test_well)
+          }
+          let _ = TextField(p, field=ui::Field::new(), placeholder=fn() { "Name" })
+          let _ = TextArea(p, field=ui::Field::new(), placeholder=fn() { "Notes" })
+        }, dark~, android~)
+        t.frames(5)
+        let wells = m_field_test_where(t, fn(d) { d.ground == (if sunk { said.fill } else { th.well }) && d.w > 300.0 && d.h < 400.0 })
+        debug_assert(wells.length() == 2, "two fields in the \{if sunk { "product's" } else { "look's" }} well: \{wells.length()}")
+        let tree = match ui::view_tree() { Some(tr) => tr; None => abort("no tree") }
+        for c in wells {
+          m_field_test_near(c.radius, mobile_tokens::field_r, "a field's corners")
+          places.push((c.x, c.y, c.w, c.h))
+          if sunk {
+            debug_assert(c.edge == said.line && tree.inset_shadows_of(c.id).length() == 1, "its line and its shade")
+          } else {
+            debug_assert(c.edge.0 == 0.0 && tree.inset_shadows_of(c.id).length() == 0, "no line, nothing inside")
+          }
+        }
+        places.push(m_field_test_field(t, "Name"))
+        mobile_audit::assert_mobile_native(t, android=android, label="sunk=\{sunk}")
+        mobile_audit::assert_idle_quiet(t, label="sunk")
+        t.dispose()
+      }
+      for i in 0..<3 {
+        debug_assert(places[i] == places[i + 3], "laid out as in the look's own well: \{i}")
+      }
+    }
+  }
+}

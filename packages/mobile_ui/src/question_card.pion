@@ -397,7 +397,7 @@ fn question_card_head(c : view::View, host : QuestionHost, n : () -> Int, dismis
         host.at.get() >= n() - 1
       }, on_press=fn() { host.go(host.at.untracked() + 1) }, tier=RoundTier::Compact)
     })
-    let _ = IconButton(h, icon=invar_icons::close(), label=fn() { words_here(h).common.close }, kind=IconButtonKind::Quiet, on_press=dismiss, tier=RoundTier::Compact)
+    let _ = icon_button_close(h, fn() { words_here(h).common.close }, dismiss, tier=RoundTier::Compact)
   })
 }
 

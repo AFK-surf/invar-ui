@@ -22,6 +22,14 @@ pub let swipe_tabs_pad_least : Double = sp_4
 ///| The chosen tab's capsule: as tall as a segment (`44pt`), round (`r_capsule`).
 pub let swipe_tabs_pill_h : Double = segment_h
 
+///| Room the row of tabs keeps over the chosen tab's capsule for the shades a product's key face casts round it
+///| (`KeyFace::outer`), which the row would cut as it scrolls across (`4pt`): drawn into, never laid out, so a row with
+///| none stands where it did.
+pub let swipe_tabs_shade_up : Double = sp_4
+
+///| The same under the capsule: the room under the tab row (`swipe_tabs_gap`, `8pt`), down to the pages.
+pub let swipe_tabs_shade_down : Double = swipe_tabs_gap
+
 ///| The pages' spring: a pager's (`m_snap`, 1.0 / 0.30), from where they are drawn, the finger's speed handed on.
 pub let m_swipe_tabs : motion::Spec = m_snap
 

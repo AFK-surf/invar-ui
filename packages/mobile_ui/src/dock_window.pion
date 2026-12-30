@@ -591,7 +591,7 @@ fn dock_window_pane(
         ui::after_frame(fn() { head_h.set(h) })
       }
     })
-    let _ = IconButton(hd, icon=invar_icons::close(), label=fn() { words_here(hd).common.close }, on_press=on_close, kind=IconButtonKind::Quiet)
+    let _ = icon_button_close(hd, fn() { words_here(hd).common.close }, on_close)
     let _ = hd.box(fn(mid : view::View) -> Unit {
       // Only the title takes the keys to open. Close and the app's actions remain its siblings.
       // As on the close button, a larger touch target extends into the padding.

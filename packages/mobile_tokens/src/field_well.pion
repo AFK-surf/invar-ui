@@ -1,0 +1,28 @@
+///| The well a product sinks its fields in, said once for a subtree: the filled ground of every field the library draws
+///| there, none of them told one by one. With none said, a field's well is the look's own.
+
+import "ui_context"
+import "view"
+
+///| A field's well as a product sinks it (a `TextField`'s filled ground, a `SearchField`'s in a page, a password's, a
+///| row of tokens'), in the place of the look's own: `fill` its ground, `line` the line round it inside its outline
+///| (its width, `0` for none, and its colour) and `inner` the shades inside it (first-lowest: the shade under its
+///| upper edge). The line is drawn where a field may have one: round a field on a page or a sheet, never round one
+///| standing in a card (no box in a box, in any look), which keeps the fill and the shades. What is written in it and
+///| its placeholder keep the look's inks: a fill they read on is the product's to say.
+pub struct FieldWell {
+  pub fill : Int64
+  pub line : (Double, Int64)
+  pub inner : Array[InsetShadowLayer]
+}
+
+///| The well a subtree's fields are sunk in: the nearest `provide_field_well` above it, else none (the look's own).
+pub let field_well_ctx : ui_context::Context[Option[(Theme) -> Option[FieldWell]]] = ui_context::Context::new(fn() { None }, broadcast=true)
+
+///| `v`'s subtree sinks its fields in the well `well` says for the look they stand in (followed: asked again as the
+///| look turns; `None` from it leaves them the look's own). It is said for every look, the library's own too: a well
+///| for a tactile look alone answers `None` in the others. A field goes by the well of where it hangs, as a key by
+///| its face. Paint alone: no field is laid out again. Call before `v` holds anything.
+pub fn provide_field_well(v : view::View, well : (Theme) -> Option[FieldWell]) -> Unit {
+  field_well_ctx.provide_is(v, Some(well))
+}

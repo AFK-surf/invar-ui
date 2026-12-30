@@ -780,7 +780,8 @@ fn pressable_row_wash(face : view::View, by : view::View, late~ : Bool = false) 
 ///| (`mobile_tokens::lip_for_surface`), `lip_depth` deep at rest, its corners `face`'s own; as the target `by` is held
 ///| `face` goes down `lip_press` into it on `pressable_way_on`'s way, the lip as much shallower, so its foot stays where
 ///| it stood. Drawn on the compositor and as paint: nothing laid out again. `off` (followed): none while it says so (a
-///| key drawn of glass).
+///| key drawn of glass). Where its subtree casts its keys in a face of its own (`mobile_tokens::provide_key_face`), that
+///| face stands in the lip's place: its shades inside the key and round it, the key going down as far as it says.
 pub fn pressable_key_lip(face : view::View, by~ : view::View, ground : (mobile_tokens::Theme) -> Int64, edge_by? : (mobile_tokens::Theme) -> (Double, Int64), off? : () -> Bool, fallback? : (mobile_tokens::Theme) -> Array[mobile_tokens::DropShadowLayer]) -> Unit {
   let _ = pressable_key_down(face, by~, ground, edge_by?=edge_by, off?=off, fallback?=fallback)
 }
@@ -810,16 +811,38 @@ pub fn key_quiet_edge(th : mobile_tokens::Theme) -> (Double, Int64) {
 
 ///| The tactile look's lip under `face`, whose ground is `ground` (followed), standing still on it: what is slid or whose
 ///| halves are pressed, never going down itself (`pressable_key_lip` for a key that does). None in any other look.
+///| Where its subtree casts its keys in a face of its own (`mobile_tokens::provide_key_face`), that face at rest in the
+///| lip's place, where it says one for this key.
 pub fn key_stands(face : view::View, ground : (mobile_tokens::Theme) -> Int64, edge_by? : (mobile_tokens::Theme) -> (Double, Int64)) -> Unit {
+  let faced = pressable_key_faced(face, ground, fn() { mobile_tokens::tactile(mobile_tokens::theme(face)) }, fn() { 0.0 })
   let _ = face.shadows(view::Live::By(fn() {
     let th = mobile_tokens::theme(face)
     if mobile_tokens::tactile(th) {
+      if faced() is Some(cast) {
+        return drop_shadows_of(cast.outer)
+      }
       let edge = match edge_by { Some(f) => f(th); None => (0.0, 0L) }
       [paint::drop_shadow(color=mobile_tokens::lip_for_surface(th, ground(th), edge), dy=mobile_tokens::lip_depth)]
     } else {
       []
     }
   }))
+  pressable_key_shaded(face, faced)
+}
+
+///| `face`, a capsule that only says what is chosen and stands on no lip in the library's own tactile look (the pill
+///| under a row of tabs), its ground `ground` (followed): cast as its subtree's keys are where a face is said for them
+///| (`mobile_tokens::provide_key_face`), at rest, as `key_stands` casts what never goes down. No shade of any kind
+///| where none is said. What scrolls it across leaves its shades room (`mobile_tokens::swipe_tabs_shade_up`).
+fn key_faced(face : view::View, ground : (mobile_tokens::Theme) -> Int64) -> Unit {
+  let faced = pressable_key_faced(face, ground, fn() { mobile_tokens::tactile(mobile_tokens::theme(face)) }, fn() { 0.0 })
+  let _ = face.shadows(view::Live::By(fn() {
+    match faced() {
+      Some(cast) => drop_shadows_of(cast.outer)
+      None => []
+    }
+  }))
+  pressable_key_shaded(face, faced)
 }
 
 ///| `face`, a surface of the pill grey, drawn as the look's quiet keys are and never going down itself (a stepper: its
@@ -834,21 +857,63 @@ pub fn key_quiet_ground(face : view::View) -> Unit {
 ///| `pressable_key_lip`, telling how far down the key is (`0` at rest, `1` all the way, followed on `face`): what stands
 ///| over the key and must go down with it reads it (a chosen tile's ring).
 pub fn pressable_key_down(face : view::View, by~ : view::View, ground : (mobile_tokens::Theme) -> Int64, edge_by? : (mobile_tokens::Theme) -> (Double, Int64), off? : () -> Bool, fallback? : (mobile_tokens::Theme) -> Array[mobile_tokens::DropShadowLayer]) -> () -> Double {
-  focus_ring_face(face, by=pressable_target(by), sure=focus_ring_grounded)
+  pressable_key_sunk(face, by~, pressable_key_cast(face, by~, ground, off?=off), ground, edge_by?=edge_by, fallback?=fallback)
+}
+
+///| One key's cast, worked out once for all of the key: the way it goes down as it is held (`way`), whether it stands
+///| on a lip at all (`stands`: a tactile look, and the key no glass), whether it is drawn of glass (`muted`), and what
+///| its subtree's face says of it now (`now`, `pressable_key_faced`). Its ground, the shades inside and round it, how
+///| far it sinks and what it holds reads on are all of that one answer, so none of them is asked of another ground or
+///| of another moment of the press.
+struct PressableKeyCast {
+  way : motion::NodeWay
+  stands : () -> Bool
+  muted : () -> Bool
+  now : () -> Option[mobile_tokens::KeyFace]
+}
+
+///| The cast of `face`, a key pressed by `by` whose own ground is `ground` (followed: the ground it has before any
+///| face tones it); none of it while `off` says so (a key drawn of glass). Made once a key, before it is drawn where
+///| its ground follows the face's tone (`pressable_key_tone`), and handed to `pressable_key_sunk`.
+fn pressable_key_cast(face : view::View, by~ : view::View, ground : (mobile_tokens::Theme) -> Int64, off? : () -> Bool) -> PressableKeyCast {
   let muted = fn() { match off { Some(f) => f(); None => false } }
   let stands = fn() { mobile_tokens::tactile(mobile_tokens::theme(face)) && !muted() }
   let way = pressable_way_on(face, pressable_on(by), reach=mobile_tokens::lip_press, tint=fn() { 0.0 })
+  PressableKeyCast::{ way, stands, muted, now: pressable_key_faced(face, ground, stands, fn() { way.shown(face) }) }
+}
+
+///| The solid tone `cast`'s key is cast in now (`KeyFace::tone`, followed): none in a look that is not tactile, on a
+///| key drawn of glass, where no face is said or where the face leaves the key its ground.
+fn pressable_key_tone(cast : PressableKeyCast) -> Option[mobile_tokens::Tone] {
+  match (cast.now)() {
+    Some(said) => said.tone
+    None => None
+  }
+}
+
+///| `face` standing on its lip and going down into it as `by` is held, as `cast` (`pressable_key_cast`, made with the
+///| same `by` and the key's own ground) says: `pressable_key_down`'s drawing, for a key whose cast is read elsewhere
+///| too (a round key's ground and glyph, toned by its face). `ground` (followed): the ground its lip is worked out
+///| from where no face casts it.
+fn pressable_key_sunk(face : view::View, by~ : view::View, cast : PressableKeyCast, ground : (mobile_tokens::Theme) -> Int64, edge_by? : (mobile_tokens::Theme) -> (Double, Int64), fallback? : (mobile_tokens::Theme) -> Array[mobile_tokens::DropShadowLayer]) -> () -> Double {
+  focus_ring_face(face, by=pressable_target(by), sure=focus_ring_grounded)
+  let way = cast.way
+  let stands = cast.stands
   let _ = face
   .shadows(view::Live::By(fn() {
     let th = mobile_tokens::theme(face)
     if !stands() {
-      if muted() {
+      if (cast.muted)() {
         return []
       }
       return match fallback {
         Some(f) => drop_shadows_of(f(th))
         None => []
       }
+    }
+    // (cast in its subtree's own face where one is said: in the lip's place, going down as far as that face says)
+    if (cast.now)() is Some(said) {
+      return drop_shadows_of(said.outer)
     }
     let edge = match edge_by {
       Some(f) => f(th)
@@ -857,9 +922,53 @@ pub fn pressable_key_down(face : view::View, by~ : view::View, ground : (mobile_
     [paint::drop_shadow(color=mobile_tokens::lip_for_surface(th, ground(th), edge), dy=mobile_tokens::lip_at(way.shown(face)))]
   }))
   .offset(view::Live::By(fn() {
-    if stands() { (0.0, mobile_tokens::lip_press * way.shown(face)) } else { (0.0, 0.0) }
+    if !stands() {
+      return (0.0, 0.0)
+    }
+    let sink = match (cast.now)() {
+      Some(said) => said.sink
+      None => mobile_tokens::lip_press
+    }
+    (0.0, sink * way.shown(face))
   }))
+  pressable_key_shaded(face, cast.now)
   fn() { if stands() { way.shown(face) } else { 0.0 } }
+}
+
+///| What its subtree's face says of `face` now, a key whose own ground is `ground` (followed), in one answer for all
+///| of the key (`mobile_tokens::provide_key_face`, followed with where the key hangs: one that opens over a page and is
+///| hung on another goes on with that one's face): asked for the key's role (`mobile_tokens::provide_key_role`), its
+///| ground, its height as laid out and how far `down` it is, while `stands` says the look is tactile and the key no
+///| glass. `None` where no face is said or it says none for this key, and the key is drawn as it always was. A tone is
+///| the key's that closes alone (`KeyRole::Close`): said of any other it is left out, that one keeping its ground with
+///| the shades said for it.
+fn pressable_key_faced(face : view::View, ground : (mobile_tokens::Theme) -> Int64, stands : () -> Bool, down : () -> Double) -> () -> Option[mobile_tokens::KeyFace] {
+  fn() {
+    if !stands() {
+      return None
+    }
+    guard mobile_tokens::key_face_ctx.get(face) is Some(said) else { return None }
+    let role = mobile_tokens::key_role_ctx.get(face)
+    let th = mobile_tokens::theme(face)
+    let tall = match face.laid_size_told() {
+      Some(size) => size.1
+      None => 0.0
+    }
+    match said(th, mobile_tokens::KeyAsk::{ role, ground: ground(th), tall, down: down() }) {
+      Some(cast) if cast.tone is Some(_) && role != mobile_tokens::KeyRole::Close => Some(mobile_tokens::KeyFace::{ ..cast, tone: None })
+      cast => cast
+    }
+  }
+}
+
+///| The shades inside `face` its subtree's face casts it with (`KeyFace::inner`, followed): none where no face is said.
+fn pressable_key_shaded(face : view::View, faced : () -> Option[mobile_tokens::KeyFace]) -> Unit {
+  let _ = face.inset_shadows(view::Live::By(fn() {
+    match faced() {
+      Some(cast) => inset_shadows_of(cast.inner)
+      None => []
+    }
+  }))
 }
 
 ///| `face`'s ground `rest` (followed), turned to `pressed` (the theme's `press` laid over it, unless said) as the target

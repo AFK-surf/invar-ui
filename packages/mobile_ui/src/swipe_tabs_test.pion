@@ -886,3 +886,78 @@ test "swipe tabs: tabs come and go, a finger down, along and up, tabs pressed an
   debug_assert(let_go >= 5, "let go of at rest \{let_go} times")
   t.dispose()
 }
+
+test "swipe tabs: the chosen tab's capsule is cast in its subtree's key face with room in the row that scrolls it across for the shades round it: none of them cut, the tabs and the pages where they stood with no face said; in a row shared alike and one that scrolls, light and dark, iOS and Android" {
+  for dark in [false, true] {
+    for android in [false, true] {
+      for scrolls in [false, true] {
+        let p = mobile_tokens::MobilePreset::default().with_finish(.Tactile3D).with_dark(dark)
+        let th = mobile_tokens::Theme::from_preset(p)
+        let reach = if android { 48.0 } else { 44.0 }
+        let places : Array[(Double, Double, Double, Double)] = []
+        for faced in [false, true] {
+          let t = ui::Tester::tree(fn(root : view::View) {
+            let _ = root.box(fn(pg : view::View) -> Unit {
+              mobile_tokens::provide_preset(pg, fn() { p })
+              mobile_tokens::provide_platform(pg, if android { mobile_tokens::MobilePlatform::Android } else { mobile_tokens::MobilePlatform::Ios })
+              mobile_tokens::provide_safe_area(pg, 59.0, 34.0)
+              if faced {
+                // (a soft shade down 2 of blur 4 and a hairline round the key: drawn 2 over the capsule and 6 under it)
+                mobile_tokens::provide_key_face(pg, fn(_th, _ask) {
+                  let shade = mobile_tokens::with_alpha(mobile_tokens::grey(0.0), 0.2)
+                  Some(mobile_tokens::KeyFace::{
+                    tone: None,
+                    inner: [],
+                    outer: [
+                      mobile_tokens::DropShadowLayer::{ dx: 0.0, dy: 2.0, blur: 4.0, spread: 0.0, ink: shade },
+                      mobile_tokens::DropShadowLayer::{ dx: 0.0, dy: 0.0, blur: 0.0, spread: 0.5, ink: shade },
+                    ],
+                    sink: 1.5,
+                  })
+                })
+              }
+              let _ = pg.fill().padding(view::Live::Is((0.0, 59.0, 0.0, 0.0))).ground(view::Live::By(fn() { mobile_tokens::theme(pg).canvas }))
+              let _ = SwipeTabs(pg, tabs=fn() { ["Icons", "Emoji"] }, selected=fn() { 0 }, on_select=fn(_i) { () }, scrolls~, page=fn(v : view::View, i : Int) {
+                let _ = Label(v, text=fn() { "Page \{i}" }, style=mobile_tokens::TextStyle::Title2)
+              })
+            })
+          }, w=390.0, h=852.0, platform=if android { 2 } else { 1 }, dark~)
+          let _ = t.frames(3, ms=16.0)
+          let tree = match ui::view_tree() { Some(tr) => tr; None => abort("no tree") }
+          let drawn = t.drawn()
+          let mut found : Option[view::Drawn] = None
+          for d in drawn {
+            if found is None && (d.h - 44.0).abs() < 0.01 && (d.radius - 22.0).abs() < 0.01 && d.ground == th.pill && d.alpha > 0.5 && d.y < 200.0 {
+              found = Some(d)
+            }
+          }
+          guard found is Some(pill) else { abort("no capsule drawn") }
+          let round = tree.shadows_of(pill.id)
+          debug_assert(round.length() == (if faced { 2 } else { 0 }), "faced=\{faced}: the capsule's shades its face's, none with none said: \{round.length()}")
+          // (the row that scrolls the capsule across cuts at its own box: the shades stand whole inside it)
+          let mut cuts : Option[view::Drawn] = None
+          for d in drawn {
+            if d.clips && tree.is_scroller(d.id) && tree.holds(d.id, pill.id) && d.h < 100.0 {
+              cuts = Some(d)
+            }
+          }
+          guard cuts is Some(row) else { abort("no row that scrolls across") }
+          debug_assert(row.y <= pill.y - 2.0 && row.y + row.h >= pill.y + pill.h + 6.0, "room for the shades round it: the row cuts \{row.y}..\{row.y + row.h}, the capsule \{pill.y}..\{pill.y + pill.h}")
+          for f in mobile_audit::mobile_native_faults(t, android~) {
+            debug_assert(!f.starts_with("shadow: "), "faced=\{faced} scrolls=\{scrolls}: \{f}")
+          }
+          // (drawn into, never laid out: the tabs at the safe area's top, as tall as a finger's reach, the pages under them)
+          let tab = swipe_tabs_test_tab(t, "Icons")
+          let title = swipe_tabs_test_title(t, 0)
+          debug_assert(swipe_tabs_test_near(tab.1, 59.0) && swipe_tabs_test_near(tab.3, reach), "the tabs where they stand: \{tab.1} \{tab.3}")
+          debug_assert(swipe_tabs_test_near(pill.y, 59.0 + (reach - 44.0) / 2.0), "the capsule in the middle of them: \{pill.y}")
+          debug_assert(swipe_tabs_test_near(title.1, 59.0 + reach + mobile_tokens::swipe_tabs_gap), "the pages under the row and its gap: \{title.1}")
+          places.push((pill.x, pill.y, tab.0, title.1))
+          mobile_audit::assert_idle_quiet(t, label="faced capsule")
+          t.dispose()
+        }
+        debug_assert(places[0] == places[1], "cast or not, all of it where it stood")
+      }
+    }
+  }
+}

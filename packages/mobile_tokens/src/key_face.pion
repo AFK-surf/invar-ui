@@ -1,0 +1,60 @@
+///| The face a product casts its tactile keys in (`MobileFinish::Tactile3D`), said once for a subtree: every key the
+///| library draws there (a `Button`, a round button, a chip, a tile, the × of a sheet's head or of a tray) stands as
+///| the product's own keys beside it do, none of them told one by one. With none said, a key stands on its lip
+///| (`lip_ink`, `lip_at`) as it always has.
+
+import "ui_context"
+import "view"
+
+///| What a key is there for, where a face tells its keys apart: `Close`, the one that puts away what it stands on (the
+///| × of a sheet's head, of a card's or of a tray's); `Neutral`, every other.
+#derive(Eq)
+pub enum KeyRole {
+  Neutral
+  Close
+}
+
+///| A key as a face is asked to cast it: its `role`, the ground it stands on of its own (`ground`, `0xRRGGBBAA`), how
+///| tall it is laid out (`tall`, `0` before it is) and how far it is pressed (`down`: `0` at rest, `1` all the way).
+pub struct KeyAsk {
+  pub role : KeyRole
+  pub ground : Int64
+  pub tall : Double
+  pub down : Double
+}
+
+///| How a key is cast: `inner`, the shades inside its outline (a light along its upper edge, a shade in its foot), and
+///| `outer`, those it casts round it in its lip's place, each first-lowest; `sink`, how far down it goes pressed all
+///| the way (`down` times it, on the compositor). `tone`: the solid tone the quiet or floating round key that closes
+///| (`KeyRole::Close`) is cast in, its glyph that tone's own words (`tone_fill`, `tone_on_color`); `None` leaves it the
+///| ground it has, and every other key keeps its own whatever is said here, with the shades said for it. One answer
+///| casts all of a key: its ground, its shades, its sink and its glyph are never of two. Paint and a place alone: a
+///| face never lays a key out again.
+pub struct KeyFace {
+  pub tone : Option[Tone]
+  pub inner : Array[InsetShadowLayer]
+  pub outer : Array[DropShadowLayer]
+  pub sink : Double
+}
+
+///| The face a subtree's tactile keys are cast in: the nearest `provide_key_face` above it, else none (the lip).
+pub let key_face_ctx : ui_context::Context[Option[(Theme, KeyAsk) -> Option[KeyFace]]] = ui_context::Context::new(fn() { None }, broadcast=true)
+
+///| `v`'s subtree casts its tactile keys as `face` says of each (followed: asked again as the look turns, as what it
+///| reads changes and on every frame of a press, so it only works a face out). It is asked of the ground a key has of
+///| its own, never of one it toned itself, and of the press as it stands. `None` from it leaves that key on its lip.
+///| Nothing of it is drawn in a look that is not `MobileFinish::Tactile3D`, nor on a key drawn of glass. A key goes by
+///| the face of where it hangs: what opens over a page and is hung on another place goes on with that one's. Call
+///| before `v` holds anything.
+pub fn provide_key_face(v : view::View, face : (Theme, KeyAsk) -> Option[KeyFace]) -> Unit {
+  key_face_ctx.provide_is(v, Some(face))
+}
+
+///| What the keys of a subtree are there for: the nearest `provide_key_role` above them, else `Neutral`.
+pub let key_role_ctx : ui_context::Context[KeyRole] = ui_context::Context::new(fn() { KeyRole::Neutral })
+
+///| The keys `v` holds are `role`'s (an app's own key that closes or takes away, told to its face as the library's ×
+///| are). Call before `v` holds anything.
+pub fn provide_key_role(v : view::View, role : KeyRole) -> Unit {
+  key_role_ctx.provide_is(v, role)
+}

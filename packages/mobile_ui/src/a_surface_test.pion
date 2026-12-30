@@ -1760,3 +1760,150 @@ test "a_surface: bare-canvas fallback helpers and nested Well Cut resolve agains
   debug_assert(got_nested_cut == oled.pill && got_nested_cut != mobile_tokens::well_oled, "Cut on Sheet -> Well -> Well resolves to elevated outer Well #2A2C30")
   t.dispose()
 }
+
+///| A well a product may sink its fields in: white in light and near black in dark, a dark line inside its edge, shaded
+///| under its upper one.
+fn a_surface_test_well(th : mobile_tokens::Theme) -> Option[mobile_tokens::FieldWell] {
+  Some(mobile_tokens::FieldWell::{
+    fill: mobile_tokens::grey(if th.dark { 0.13 } else { 1.0 }),
+    line: (0.5, mobile_tokens::with_alpha(mobile_tokens::grey(0.0), 0.3)),
+    inner: [mobile_tokens::InsetShadowLayer::{ dx: 0.0, dy: 1.5, blur: 3.0, spread: 0.0, ink: mobile_tokens::with_alpha(mobile_tokens::grey(0.0), 0.2) }],
+  })
+}
+
+test "a_surface: a field's well (surface_field) is the Well surface to the point where no well is said, or where the one said leaves the look its own; a product's well gives it its fill, its line and its shade, corners and place kept; in the library's own look and a crisp one, light and dark" {
+  for dark in [false, true] {
+    for crisp in [false, true] {
+      let p = (if crisp { mobile_tokens::MobilePreset::default().with_edge(.Crisp) } else { mobile_tokens::MobilePreset::default() }).with_dark(dark)
+      let th = mobile_tokens::Theme::from_preset(p)
+      let nodes : Array[view::View] = []
+      let one = fn(col : view::View, field : Bool) {
+        let _ = col.box(fn(v : view::View) -> Unit {
+          nodes.push(v)
+          let _ = v.fixed(200.0, 44.0)
+          if field {
+            let _ = surface_field(v)
+          } else {
+            let _ = surface(v, SurfaceKind::Well, radius=SurfaceRadius::R(mobile_tokens::field_r))
+          }
+        })
+      }
+      let t = ui::Tester::tree(fn(root : view::View) {
+        mobile_tokens::provide_preset(root, fn() { p })
+        let _ = root.box(fn(col : view::View) -> Unit {
+          let _ = col.fill().gap(view::Live::Is(mobile_tokens::sp_12)).padding(view::Live::Is((20.0, 80.0, 20.0, 0.0))).ground(view::Live::By(fn() { mobile_tokens::theme(col).canvas }))
+          one(col, false)
+          one(col, true)
+          let _ = col.box(fn(own : view::View) -> Unit {
+            mobile_tokens::provide_field_well(own, a_surface_test_well)
+            one(own, true)
+          })
+          let _ = col.box(fn(left : view::View) -> Unit {
+            mobile_tokens::provide_field_well(left, fn(_now) { None })
+            one(left, true)
+          })
+        })
+      }, w=393.0, h=500.0, platform=1, dark~)
+      let _ = t.frames(3, ms=16.0)
+      let tree = match ui::view_tree() { Some(tr) => tr; None => abort("no tree") }
+      let drawn : Array[view::Drawn] = []
+      for v in nodes {
+        for d in t.drawn() {
+          if d.id == v.id() {
+            drawn.push(d)
+          }
+        }
+      }
+      debug_assert(drawn.length() == 4, "four wells drawn: \{drawn.length()}")
+      let (well, plain, own, left) = (drawn[0], drawn[1], drawn[2], drawn[3])
+      debug_assert((well.edge.0 > 0.0) == crisp, "a crisp look's line round the look's own well, none in the library's own")
+      for same in [plain, left] {
+        debug_assert(same.ground == well.ground && same.edge == well.edge && same.radius == well.radius && same.shadow == well.shadow, "the Well surface to the point: \{same.ground} \{well.ground}")
+        debug_assert(tree.inset_shadows_of(same.id).length() == 0, "nothing inside it")
+      }
+      let said = match a_surface_test_well(th) { Some(w) => w; None => abort("a well") }
+      debug_assert(own.ground == said.fill && own.ground != well.ground && own.edge == said.line, "the product's fill and line: \{own.ground} \{own.edge.0}")
+      let inside = tree.inset_shadows_of(own.id)
+      debug_assert(inside.length() == 1 && inside[0].dy == 1.5 && inside[0].blur == 3.0 && inside[0].color == said.inner[0].ink, "its shade inside it")
+      debug_assert(own.radius == well.radius && own.w == well.w && own.h == well.h, "corners and size kept")
+      mobile_audit::assert_idle_quiet(t, label="field wells")
+      t.dispose()
+    }
+  }
+}
+
+test "a_surface: a product's well never lines a field standing in a card: in a crisp look the card keeps its line and the field in it takes none, its fill and its shade the well's all the same; a field on the page takes the well's line; iOS and Android, light and dark" {
+  for dark in [false, true] {
+    for android in [false, true] {
+      let th = mobile_tokens::Theme::from_preset(mobile_tokens::MobilePreset::default().with_edge(.Crisp).with_dark(dark))
+      let said = match a_surface_test_well(th) { Some(w) => w; None => abort("a well") }
+      let nodes : Array[view::View] = []
+      let t = a_surface_test_preset(fn() { mobile_tokens::MobilePreset::default().with_edge(.Crisp).with_dark(dark) }, fn(page) {
+        mobile_tokens::provide_field_well(page, a_surface_test_well)
+        let _ = Surface(page, kind=SurfaceKind::Well, children=fn(card) {
+          nodes.push(card)
+          let _ = card.padding(view::Live::Is((16.0, 16.0, 16.0, 16.0))).height(view::Live::Is(Some(120.0)))
+          nodes.push(TextField(card, field=ui::Field::new(), placeholder=fn() { "Name" }))
+        })
+        nodes.push(TextField(page, field=ui::Field::new(), placeholder=fn() { "City" }))
+      }, android~)
+      let tree = match ui::view_tree() { Some(tr) => tr; None => abort("no tree") }
+      let card = a_surface_test_find(t, "the card", fn(d) { d.id == nodes[0].id() })
+      let held = a_surface_test_find(t, "the field in it", fn(d) { d.id == nodes[1].id() })
+      let free = a_surface_test_find(t, "the field on the page", fn(d) { d.id == nodes[2].id() })
+      debug_assert(card.edge.0 == 2.0 && held.edge.0 == 0.0, "one line, the card's: \{card.edge.0} round it, \{held.edge.0} round the field in it")
+      debug_assert(held.ground == said.fill && tree.inset_shadows_of(held.id).length() == 1, "the field in it keeps the well's fill and shade: \{held.ground}")
+      debug_assert(free.edge == said.line && free.ground == said.fill && tree.inset_shadows_of(free.id).length() == 1, "on the page: the well's line, fill and shade: \{free.edge.0}")
+      debug_assert(held.h == free.h, "one field, laid out alike")
+      t.dispose()
+    }
+  }
+}
+
+test "a_surface: a field goes by the well of where it hangs: hung on another place, let go and hung back, its fill, line and shade are that place's at once, nothing laid out, and the well it left is asked no more" {
+  let th = mobile_tokens::Theme::of(false)
+  let said = match a_surface_test_well(th) { Some(w) => w; None => abort("a well") }
+  let nodes : Array[view::View] = []
+  let live = signals::signal(true)
+  let t = a_surface_test_preset(fn() { mobile_tokens::MobilePreset::default() }, fn(page) {
+    nodes.push(page.box(fn(a : view::View) -> Unit {
+      mobile_tokens::provide_field_well(a, fn(now) { if live.get() { a_surface_test_well(now) } else { None } })
+      let _ = a.fixed(10.0, 10.0)
+    }))
+    nodes.push(page.box(fn(b : view::View) -> Unit {
+      mobile_tokens::provide_field_well(b, fn(_now) { None })
+      let _ = b.fixed(10.0, 10.0)
+    }))
+    let hung = page.box(fn(over : view::View) -> Unit {
+      let _ = over.inherit_context_from(nodes[0])
+    })
+    nodes.push(hung)
+    nodes.push(TextField(hung, field=ui::Field::new(), placeholder=fn() { "Hung" }))
+  })
+  let tree = match ui::view_tree() { Some(tr) => tr; None => abort("no tree") }
+  let first = a_surface_test_find(t, "the field", fn(d) { d.id == nodes[3].id() })
+  for step in 0..<4 {
+    if step == 1 {
+      let _ = nodes[2].inherit_context_from(nodes[1])
+    } else if step == 2 {
+      let _ = nodes[2].clear_context_origin()
+    } else if step == 3 {
+      let _ = nodes[2].inherit_context_from(nodes[0])
+    }
+    let _ = t.frame(ms=16.0)
+    let laid = t.frame_perf().tree_laid
+    let _ = t.frames(3, ms=16.0)
+    let field = a_surface_test_find(t, "the field", fn(d) { d.id == nodes[3].id() })
+    let inside = tree.inset_shadows_of(field.id).length()
+    if step == 0 || step == 3 {
+      debug_assert(field.ground == said.fill && field.edge == said.line && inside == 1, "step \{step}: the well of where it hangs: \{field.ground} \{inside}")
+      debug_assert(live.watched(), "and that well followed")
+    } else {
+      debug_assert(field.ground == th.well && field.edge.0 == 0.0 && inside == 0, "step \{step}: the look's own well: \{field.ground} \{inside}")
+      debug_assert(!live.watched(), "step \{step}: the well it left asked no more")
+    }
+    debug_assert(laid == 0 && field.y == first.y && field.h == first.h, "step \{step}: paint alone: \{laid}")
+  }
+  t.dispose()
+  debug_assert(!live.watched(), "nothing of it left")
+}

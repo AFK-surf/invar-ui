@@ -83,10 +83,12 @@ pub fn icon_button_haptic(kind : IconButtonKind) -> Haptic {
 }
 
 ///| The line round a quiet or a floating `disc` and its lip where the look lines its keys (`key_lined`, followed), in any
-///| other look its `kind`'s own rim and a step down of its ground; none of either where it is drawn of glass (`off`).
-fn icon_button_lined(disc : view::View, by : view::View, kind : SurfaceKind, off : () -> Bool) -> Unit {
+///| other look its `kind`'s own rim and a step down of its ground; none of either where it is drawn of glass. `cast`:
+///| the key's one cast (`pressable_key_cast`), whose tone is a solid ground with no line round it.
+fn icon_button_lined(disc : view::View, by : view::View, kind : SurfaceKind, cast : PressableKeyCast) -> Unit {
+  let toned = fn() { pressable_key_tone(cast) is Some(_) }
   surface_line(disc, fn(th) {
-    if off() {
+    if (cast.muted)() || toned() {
       (0.0, 0L)
     } else if key_lined(th) {
       key_quiet_edge(th)
@@ -94,14 +96,37 @@ fn icon_button_lined(disc : view::View, by : view::View, kind : SurfaceKind, off
       surface_rim(th, kind)
     }
   })
-  pressable_key_lip(
+  let _ = pressable_key_sunk(
     disc,
     by~,
-    fn(th) { if kind == SurfaceKind::Pill { key_quiet_fill(disc, th) } else { pressable_fill(disc, kind) } },
-    edge_by=key_quiet_edge,
-    off~,
+    cast,
+    fn(th) { icon_button_own(disc, kind, th) },
+    edge_by=fn(th) { if toned() { (0.0, 0L) } else { key_quiet_edge(th) } },
     fallback=fn(th) { if kind == SurfaceKind::Floating { th.shadow_layers(mobile_tokens::ShadowStep::Lg) } else { [] } },
   )
+}
+
+///| A keyed quiet or floating `disc`'s own ground in `th`: a quiet key's (`key_quiet_fill`), or the floating surface's.
+fn icon_button_own(disc : view::View, kind : SurfaceKind, th : mobile_tokens::Theme) -> Int64 {
+  if kind == SurfaceKind::Pill { key_quiet_fill(disc, th) } else { pressable_fill(disc, kind) }
+}
+
+///| The tone a round key is cast in now (`pressable_key_tone`), none for one with no cast of its own (an accent's, a
+///| plain one).
+fn icon_button_tone(cast : Option[PressableKeyCast]) -> Option[mobile_tokens::Tone] {
+  match cast {
+    Some(c) => pressable_key_tone(c)
+    None => None
+  }
+}
+
+///| A keyed quiet or floating `disc`'s ground in `th`: the solid ground of the tone `cast` casts it in
+///| (`pressable_key_tone`, `mobile_tokens::tone_fill`), else its own (`icon_button_own`).
+fn icon_button_ground(disc : view::View, kind : SurfaceKind, th : mobile_tokens::Theme, cast : PressableKeyCast) -> Int64 {
+  match pressable_key_tone(cast) {
+    Some(t) => mobile_tokens::tone_fill(th, t)
+    None => icon_button_own(disc, kind, th)
+  }
 }
 
 ///| A round icon button called `label`, `icon` drawn in a disc of `tier` (`size` and `glyph` only for the main actions
@@ -140,6 +165,40 @@ pub fn IconButton(
   turn? : IconTurn,
   round~ : Bool = false,
 ) -> view::View {
+  icon_button_of(parent, mobile_tokens::KeyRole::Neutral, icon, label, on_press, kind, tier, size, glyph, badge, disabled, loading, selected, label_by, figure, haptic, turn, round)
+}
+
+///| The × that puts away what it stands on (a sheet's, a dialog's, a card's, a tray's): the quiet `IconButton` called
+///| `label` (`label_by` as `IconButton`'s), told to its subtree's key face as the one key that does
+///| (`mobile_tokens::KeyRole::Close`). In a subtree that says no face it is that `IconButton` to the point.
+#render_thread
+fn icon_button_close(parent : view::View, label : () -> String, on_press : () -> Unit, tier~ : RoundTier = RoundTier::Regular, label_by? : () -> String) -> view::View {
+  icon_button_of(parent, mobile_tokens::KeyRole::Close, Some(invar_icons::close()), label, on_press, IconButtonKind::Quiet, tier, None, None, None, fn() { false }, fn() { false }, None, label_by, None, None, None, false)
+}
+
+///| `IconButton`, its key `role`'s where that is not `Neutral` (`mobile_tokens::provide_key_role`: one an app said
+///| round it stands).
+#render_thread
+fn icon_button_of(
+  parent : view::View,
+  role : mobile_tokens::KeyRole,
+  icon : Option[invar_icons::Icon],
+  label : () -> String,
+  on_press : () -> Unit,
+  kind : IconButtonKind,
+  tier : RoundTier,
+  size : Option[Double],
+  glyph : Option[Double],
+  badge : Option[() -> Bool],
+  disabled : () -> Bool,
+  loading : () -> Bool,
+  selected : Option[() -> Bool],
+  label_by : Option[() -> String],
+  figure : Option[(view::View, Double, Ink) -> Unit],
+  haptic : Option[Haptic],
+  turn : Option[IconTurn],
+  round : Bool,
+) -> view::View {
   debug_assert(selected is None || kind != IconButtonKind::Accent, "IconButton: an accent disc is a commit, never on or off: a `selected` one is `Quiet`, `Floating` or `Plain`")
   let told_on = match (selected, turn, label_by) {
     (Some(on), _, _) | (None, Some(Heart(on)), None) | (None, Some(Bookmark(on)), None) => Some(on)
@@ -160,6 +219,9 @@ pub fn IconButton(
   let group_held = if capsuled { icon_group_held.untracked(parent) } else { None }
   parent.box(fn(node : view::View) -> Unit {
     mobile_tokens::provide_dynamic_type_role(node, mobile_tokens::DynamicTypeRole::Chrome)
+    if role != mobile_tokens::KeyRole::Neutral {
+      mobile_tokens::provide_key_role(node, role)
+    }
     let disabled = pressable_followed(node, disabled)
     // (one that never is at work has no node more for it)
     let works = pressable_input(node, loading)
@@ -208,21 +270,37 @@ pub fn IconButton(
         let glassy = fn() { liquid_drawn(disc) }
         let washed = fn(th : mobile_tokens::Theme, base : Int64) -> Int64 { mobile_tokens::over(base, th.press) }
         let veil = fn(th : mobile_tokens::Theme) -> Double { mobile_tokens::liquid_press_veil(th.dark) }
+        // (a quiet or a floating key's one cast, made of its own ground before it is drawn: its ground and its glyph
+        // follow the tone its subtree's face casts it in (`KeyFace::tone`: a sheet's × in the danger's, where an app's
+        // face says so), its shades and its sink the same answer's)
+        let cast = match kind {
+          Floating if keyed => Some(pressable_key_cast(disc, by=b, fn(th) { icon_button_own(disc, SurfaceKind::Floating, th) }, off=glassy))
+          Quiet if keyed => Some(pressable_key_cast(disc, by=b, fn(th) { icon_button_own(disc, SurfaceKind::Pill, th) }, off=glassy))
+          _ => None
+        }
         match kind {
           Floating => {
             let _ = surface_drawn(disc, SurfaceKind::Floating, radius=corner, liquid=LiquidLook::sheet(pressed=b), lift_shown=fn() {
               if keyed && key_lined(mobile_tokens::theme(disc)) { 0.0 } else { 1.0 }
             })
-            liquid_press(disc, by=b, rest=fn(_th) { pressable_fill(disc, SurfaceKind::Floating) }, pressed=washed, veil~)
-            if keyed {
-              icon_button_lined(disc, b, SurfaceKind::Floating, glassy)
+            match cast {
+              Some(cast) => {
+                surface_tone_by(disc, fn() { pressable_key_tone(cast) })
+                liquid_press(disc, by=b, rest=fn(th) { icon_button_ground(disc, SurfaceKind::Floating, th, cast) }, pressed=washed, veil~)
+                icon_button_lined(disc, b, SurfaceKind::Floating, cast)
+              }
+              None => liquid_press(disc, by=b, rest=fn(_th) { pressable_fill(disc, SurfaceKind::Floating) }, pressed=washed, veil~)
             }
           }
           Quiet => {
             let _ = surface(disc, SurfaceKind::Pill, radius=corner, liquid=LiquidLook::sheet(pressed=b))
-            liquid_press(disc, by=b, rest=fn(th) { if keyed { key_quiet_fill(disc, th) } else { pressable_fill(disc, SurfaceKind::Pill) } }, pressed=washed, veil~)
-            if keyed {
-              icon_button_lined(disc, b, SurfaceKind::Pill, glassy)
+            match cast {
+              Some(cast) => {
+                surface_tone_by(disc, fn() { pressable_key_tone(cast) })
+                liquid_press(disc, by=b, rest=fn(th) { icon_button_ground(disc, SurfaceKind::Pill, th, cast) }, pressed=washed, veil~)
+                icon_button_lined(disc, b, SurfaceKind::Pill, cast)
+              }
+              None => liquid_press(disc, by=b, rest=fn(_th) { pressable_fill(disc, SurfaceKind::Pill) }, pressed=washed, veil~)
             }
           }
           Plain =>
@@ -274,9 +352,10 @@ pub fn IconButton(
             if kind != IconButtonKind::OnMedia && liquid_drawn(disc) {
               return mobile_tokens::with_alpha(th.floating, 0.0)
             }
-            match kind {
-              Plain => if in_group { th.floating } else { th.canvas }
-              Floating | Quiet | Accent | OnMedia => rest_ground(disc, kind, th)
+            match (kind, icon_button_tone(cast)) {
+              (Plain, _) => if in_group { th.floating } else { th.canvas }
+              (_, Some(t)) => mobile_tokens::tone_fill(th, t)
+              _ => rest_ground(disc, kind, th)
             }
           })
         }

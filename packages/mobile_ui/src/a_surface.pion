@@ -24,7 +24,7 @@
 ///| again; `r_sheet`, the display's corners and a capsule (`Capsule`: never an `R` of half a height) never move.
 ///|
 ///| A surface drawn in a tone (`tone`: `SurfaceTone::Tinted` a wash of it, `Solid` its ground) turns every word and
-///| glyph it holds to read on it (`ink_on`, `surface_tone_here`). `SurfaceTone::Wash` lays a soft wash of the tone at
+///| glyph it holds to read on it (`ink_on`, `surface_tone_now`). `SurfaceTone::Wash` lays a soft wash of the tone at
 ///| its head going down into its own fill at its foot (`mobile_tokens::surface_wash`, the one gradient a surface draws,
 ///| inside its corners, followed as the look turns: nothing laid out again).
 ///|
@@ -329,12 +329,24 @@ let surface_place_ctx : ui_context::Context[SurfacePlace] = ui_context::Context:
 let surface_on_glass_ctx : ui_context::Context[Bool] = ui_context::Context::new(fn() { false })
 
 ///| The tone the surface a node stands on is drawn in (`SurfaceTone::Kind`: its kind's own). Said only where a tone is
-///| (and again by a surface of its own kind's fill inside one), so a screen with none pays nothing to read it.
-let surface_tone_ctx : ui_context::Context[mobile_tokens::SurfaceTone] = ui_context::Context::new(fn() { mobile_tokens::SurfaceTone::Kind })
+///| (and again by a surface of its own kind's fill inside one, and by a round key a face may tone), so a screen with
+///| none pays nothing to read it. All that is written on a toned card reads it, as it reads the theme.
+let surface_tone_ctx : ui_context::Context[mobile_tokens::SurfaceTone] = ui_context::Context::new(
+  fn() { mobile_tokens::SurfaceTone::Kind },
+  same=fn(a : mobile_tokens::SurfaceTone, b : mobile_tokens::SurfaceTone) -> Bool { a == b },
+  broadcast=true,
+)
 
 ///| The tone the surface `v` stands on is drawn in (untracked, structural).
 pub fn surface_tone_here(v : view::View) -> mobile_tokens::SurfaceTone {
   surface_tone_ctx.untracked(v)
+}
+
+///| The tone the surface `v` stands on is drawn in now (followed): what is drawn on it by that tone (the ink of its
+///| words and glyphs, `ink_on`) goes on with a tone that comes and goes while it stands (`surface_tone_by`: a key
+///| toned by its subtree's face only once it is laid out, or as a signal of the app's says).
+fn surface_tone_now(v : view::View) -> mobile_tokens::SurfaceTone {
+  surface_tone_ctx.get(v)
 }
 
 ///| What `v` holds reads as on its kind's own fill again, whatever tone the surface round it is drawn in: a control
@@ -388,6 +400,42 @@ fn surface_in_well(v : view::View) -> Bool {
 ///| The declared surface `v` stands on, or `None` if undeclared (untracked, structural).
 fn surface_on_now(v : view::View) -> Option[SurfaceKind] {
   surface_place_ctx.untracked(v).on
+}
+
+///| The well a field is sunk in in `th` where `sunk` (a subtree's `mobile_tokens::provide_field_well`) says one for it.
+fn surface_sunk(th : mobile_tokens::Theme, sunk : Option[(mobile_tokens::Theme) -> Option[mobile_tokens::FieldWell]]) -> Option[mobile_tokens::FieldWell] {
+  match sunk {
+    Some(f) => f(th)
+    None => None
+  }
+}
+
+///| A field's filled ground on `v`: the `Well` surface with a field's corners (`radius`, where not `field_r`; `drawn_by`
+///| as `surface`'s), or, where its subtree sinks its fields in a well of its own (`mobile_tokens::provide_field_well`,
+///| followed with where the field hangs: one in what opens over a page and is hung on another goes on with that one's
+///| well), that well's fill and shades in the place of the look's own, and its line where a field may have one (never
+///| round a field standing in a card: no box in a box): paint alone, nothing laid out again. With none said it is drawn
+///| as `surface(v, SurfaceKind::Well, …)` to the point.
+fn surface_field(v : view::View, radius~ : SurfaceRadius = SurfaceRadius::R(mobile_tokens::field_r), drawn_by? : () -> view::GroundShape) -> view::View {
+  surface_drawn(v, SurfaceKind::Well, radius~, drawn_by?=drawn_by, sunk=fn(th) {
+    match mobile_tokens::field_well_ctx.get(v) {
+      Some(well) => well(th)
+      None => None
+    }
+  })
+}
+
+///| What `v` holds reads on the solid ground of the tone `tone` says while it says one (followed where what it reads
+///| is; `None`: on its kind's own fill again): a key cast in a tone by its subtree's face (`pressable_key_tone`), its
+///| glyph going on with the tone as it comes and goes (`surface_tone_now`). Call after `v` is drawn as a surface and
+///| before it holds anything.
+fn surface_tone_by(v : view::View, tone : () -> Option[mobile_tokens::Tone]) -> Unit {
+  surface_tone_ctx.provide_by(v, fn() {
+    match tone() {
+      Some(t) => mobile_tokens::SurfaceTone::Solid(t)
+      None => mobile_tokens::SurfaceTone::Kind
+    }
+  })
 }
 
 ///| `v` drawn as a surface of `kind`: its fill (`fill_by`, followed: another than its kind's, as a switch's track
@@ -502,7 +550,8 @@ fn surface_shadow_layers(th : mobile_tokens::Theme, up : SurfaceLift) -> Array[m
 ///| alone (a row lifted out of its well, whole all along, its shadow coming as it rises). `part_of`: `v` is a piece of
 ///| the surface of its own kind it stands on (a well's row lifted out of it): what stands round it stays what stands
 ///| round that one, so a cut in it shows what a cut in that one shows. Its own fill must cover what it passes, even on glass.
-///| `shadow_by`: a shadow that turns as the thing is held or lifted.
+///| `shadow_by`: a shadow that turns as the thing is held or lifted. `sunk`: a field's well as a product sinks its own
+///| (`surface_field`), followed: its fill, its line and its shades where it says them, the kind's own where it says none.
 fn surface_drawn(
   v : view::View,
   kind : SurfaceKind,
@@ -520,6 +569,7 @@ fn surface_drawn(
   liquid? : LiquidLook,
   tone~ : mobile_tokens::SurfaceTone = mobile_tokens::SurfaceTone::Kind,
   lip~ : SurfaceLip = SurfaceLip::KindLip,
+  sunk? : (mobile_tokens::Theme) -> Option[mobile_tokens::FieldWell],
 ) -> view::View {
   let prev = surface_place_ctx.untracked(v)
   let held_on = prev.on
@@ -537,7 +587,7 @@ fn surface_drawn(
   // (a card standing on what is not one keeps a crisp look's line round it)
   let lined = kind == SurfaceKind::Well && on != SurfaceKind::Well && !part_of && fill_by is None && !(tone is Solid(_))
   // (fast path: static solid surface with no fade, custom fill, tone or liquid look — single closure, zero glass lookup)
-  let solid_fast = liquid is None && fill_by is None && shown is None && tone == mobile_tokens::SurfaceTone::Kind
+  let solid_fast = liquid is None && fill_by is None && shown is None && tone == mobile_tokens::SurfaceTone::Kind && sunk is None
   let solid_fill = if solid_fast && !flat_glass {
     let _ = v.ground(view::Live::By(fn() { surface_fill_in(mobile_tokens::theme(v), kind, on, held_under, part_of=is_part) }))
     None
@@ -557,7 +607,9 @@ fn surface_drawn(
         Some(f) => f()
         None => {
           let th = mobile_tokens::theme(v)
-          if flat_glass && surface_on_glass_round(v) && liquid_drawn(v) {
+          if surface_sunk(th, sunk) is Some(well) {
+            well.fill
+          } else if flat_glass && surface_on_glass_round(v) && liquid_drawn(v) {
             mobile_tokens::liquid_pill_on_glass(th.dark)
           } else {
             let base = surface_fill_in(th, kind, on, held_under, part_of=is_part)
@@ -608,12 +660,20 @@ fn surface_drawn(
         }
       }
     }))
-  } else if lined {
+  } else if lined || sunk is Some(_) {
     // (a crisp look's line round a card standing on what is not one: none in the library's own look, none round a card
-    // in a tone's solid ground, its own colour its edge)
+    // in a tone's solid ground, its own colour its edge; a field's well as its product sinks it, that well's own line,
+    // and none of either round what stands in a card: whether there may be a line is asked before whose it is)
     let has_liquid = liquid is Some(_)
     let _ = v.edge(view::Live::By(fn() {
-      let (w, c) = mobile_tokens::edge_crisp(mobile_tokens::theme(v))
+      if !lined {
+        return (0.0, 0L)
+      }
+      let th = mobile_tokens::theme(v)
+      if surface_sunk(th, sunk) is Some(well) {
+        return well.line
+      }
+      let (w, c) = mobile_tokens::edge_crisp(th)
       if w <= 0.0 || ((has_liquid || surface_on_glass_round(v)) && liquid_drawn(v)) {
         (0.0, 0L)
       } else {
@@ -621,6 +681,14 @@ fn surface_drawn(
           Some(f) => (w, mobile_tokens::with_alpha(c, f()))
           None => (w, c)
         }
+      }
+    }))
+  }
+  if sunk is Some(_) {
+    let _ = v.inset_shadows(view::Live::By(fn() {
+      match surface_sunk(mobile_tokens::theme(v), sunk) {
+        Some(well) => inset_shadows_of(well.inner)
+        None => []
       }
     }))
   }

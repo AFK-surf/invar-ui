@@ -1250,10 +1250,10 @@ pub fn SheetHead(
           .row(view::Live::Is(true))
           .lines_up(view::Live::Is(Some(view::Along::Middle)))
           .lies_along(view::Live::Is(view::Lies::Start))
-          let _ = IconButton(lead, icon=invar_icons::close(), label=fn() { words_here(h).common.close }, on_press=close, kind=IconButtonKind::Quiet, tier~)
+          let _ = icon_button_close(lead, fn() { words_here(h).common.close }, close, tier~)
         })
       } else {
-        let _ = IconButton(p, icon=invar_icons::close(), label=fn() { words_here(h).common.close }, on_press=close, kind=IconButtonKind::Quiet, tier~)
+        let _ = icon_button_close(p, fn() { words_here(h).common.close }, close, tier~)
       }
     })
     let _ = h.box(fn(mid : view::View) -> Unit {

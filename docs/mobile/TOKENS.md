@@ -353,6 +353,33 @@ pill's grey on `#D6D6D6`. Pressed, the key goes `lip_press` 3 down and the lip i
 (`lip_at(k)` = 4 - 3k), so its foot stays where it stood; the key does not shrink. Drawn as a shadow and an
 offset: nothing is laid out for it. Plain buttons (`Emphasis::Plain`), round buttons, a `FAB`, chips and rows have none.
 
+**A product's own key face** (`provide_key_face`, `KeyFace`, `KeyAsk`): a product whose tactile keys are cast
+otherwise than on that lip (a gel key lit from above, say) says so once for a subtree, and every key the library draws
+there stands as the product's own beside it, none told one by one: `mobile_tokens::provide_key_face(v, fn(th, ask) { … })`
+is asked for each key (`ask.ground` its own ground, `ask.tall` its height, `ask.down` how far it is pressed) and
+answers the shades inside it (`inner`), those round it in the lip's place (`outer`) and how far it goes down (`sink`),
+or `None` to leave that key on its lip. A face tells the key that closes from every other by `ask.role`
+(`KeyRole::Close`: the × of a `SheetHead`, of a `FloatingCardHead`, of a whole `TrayPane`, of a dialog; an app's own
+through `provide_key_role`), and may cast that one in a solid tone (`tone`: its ground `tone_fill`, its glyph
+`tone_on_color`, going on with the tone as it comes and goes); a `Neutral` key keeps its ground whatever tone is said
+of it, with the shades said for it. One answer casts all of a key: the face is asked of the ground the key has of its
+own (never of a tone it gave itself) and of the press as it stands, and the key's ground, shades, sink and glyph are
+all of that answer; `None` gives them all back together. A key goes by the face of where it hangs: what opens over a
+page and is hung on another place goes on with that one's face, none rebuilt. The chosen tab's capsule of a
+`SwipeTabs` keeps `swipe_tabs_shade_up` 4 over it and `swipe_tabs_shade_down` 8 under it for the shades round it,
+drawn into and never laid out; a face reaching farther is cut there (`mobile_audit`: `shadow:`). Paint and a place
+alone, nothing laid out; nothing of it in a look that is not `Tactile3D`, nor on glass. With none said every key is to
+the pixel what it was.
+
+**A product's own field well** (`provide_field_well`, `FieldWell`): the same for the filled ground of a `TextField`,
+a `TextArea`, a `PasswordField`, a `TokenField` and a `SearchField` in a page:
+`mobile_tokens::provide_field_well(v, fn(th) { … })` answers its `fill`, the `line` inside its outline and the shades
+inside it (`inner`), or `None` for the look's own. It is asked in every look, the library's own too: a well meant for
+one look answers `None` in the others. The line is drawn where a field may have one, round a field on a page or a
+sheet; a field standing in a card keeps the fill and the shades and takes no line (no box in a box, in any look). Its
+corners, its size and the inks of what is written stay the look's; a floating search capsule is no well and stays as
+it is. A field goes by the well of where it hangs, as a key by its face.
+
 ## Type
 
 Apple's HIG text styles, the titles a step quieter than Apple's. Dynamic Type scales the size and the line box

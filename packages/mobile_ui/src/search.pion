@@ -160,7 +160,11 @@ pub fn SearchField(
       }
       // (floating, a capsule as the composer is; in a page, a field's corners)
       let r = if floating { mobile_tokens::r_capsule(h) } else { mobile_tokens::field_r }
-      let _ = surface(c, if floating { SurfaceKind::Floating } else { SurfaceKind::Well }, radius=if floating { SurfaceRadius::Half(h) } else { SurfaceRadius::R(r) }, radius_by?=if floating { Some(fn() { tall() / 2.0 }) } else { None }, drawn_by=drawn, liquid?=if floating { Some(LiquidLook::sheet()) } else { None })
+      if floating {
+        let _ = surface(c, SurfaceKind::Floating, radius=SurfaceRadius::Half(h), radius_by=fn() { tall() / 2.0 }, drawn_by=drawn, liquid=LiquidLook::sheet())
+      } else {
+        let _ = surface_field(c, radius=SurfaceRadius::R(r), drawn_by=drawn)
+      }
       m_field_ground(c, field, disabled)
       let _ = Glyph(c, name=invar_icons::search(), size=icon, ink=if floating { Ink::Primary } else { Ink::Secondary })
       let _ = c.box(fn(slot : view::View) -> Unit {
