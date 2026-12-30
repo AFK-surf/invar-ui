@@ -1,3 +1,8 @@
+import "invar_audit"
+import "signals"
+import "ui"
+import "view"
+
 ///| `text` as a paragraph with nothing set apart.
 fn lines_near_test_plain(text : String) -> Array[MdSpan] {
   [MdSpan::{ text, bold: false, italic: false, strike: false, code: false, link: "" }]
@@ -14,4 +19,155 @@ test "lines_near: one line where the words fit or the room is not known, each wo
   debug_assert(of("iiiiiiiiiiiiiiiiiiii", 50.0) == 1.0 && of("WWWWWWWWWWWWWWWWWWWW", 50.0) == 4.0, "narrow letters and wide ones")
   let wide = "把打开的几项从头到尾再读一遍以后才能放心地关上它"
   debug_assert(of(wide, 100.0) == 3.0, "\{of(wide, 100.0)} lines of 24 wide letters, 10 to a line")
+}
+
+test "laid_wide: zero until either the column or a layout ancestor has a positive width" {
+  let room = signals::ref_new(fn() { -1.0 })
+  let t = ui::Tester::tree(fn(root : view::View) {
+    let _ = root.box(fn(col : view::View) {
+      let _ = col.width(view::Live::Is(Some(160.0)))
+      room.v = laid_wide(col)
+      debug_assert(signals::untracked(room.v) == 0.0, "before any box was placed")
+    })
+  }, w=300.0, h=400.0)
+  invar_audit::walk_on(t, 1)
+  debug_assert((room.v)() == 160.0, "the first measured width")
+  t.dispose()
+}
+
+test "laid_wide: a spacer keeps the last positive width until rows give the column its own" {
+  for platform in 0..<4 {
+    lines_near_test_spacer(platform, None)
+    for pad in [0.0, 7.0, 13.0, 24.0] {
+      lines_near_test_spacer(platform, Some(pad))
+    }
+  }
+}
+
+test "laid_wide: a spacer present from the first frame uses the space inside the padding" {
+  for platform in 0..<4 {
+    lines_near_test_spacer(platform, None, first=true)
+    for pad in [0.0, 7.0, 13.0, 24.0] {
+      lines_near_test_spacer(platform, Some(pad), first=true)
+    }
+  }
+}
+
+test "laid_wide: a box placed before its column may be empty or hold a narrow mark" {
+  for platform in 0..<4 {
+    for pad in [0.0, 13.0, 24.0] {
+      for mark in [0.0, 40.0] {
+        lines_near_test_spacer(platform, Some(pad), mark~)
+      }
+    }
+  }
+}
+
+///| Put the column directly in the row or in a box that shrinks to its padding offscreen.
+fn lines_near_test_spacer(platform : Int, padding : Option[Double], first~ : Bool = false, mark? : Double) -> Unit {
+  let sc = view::Scroll::new()
+  let show = signals::signal(first)
+  let parent_w = signals::signal(300.0)
+  let width : signals::Signal[Option[Double]] = signals::signal(None)
+  let made = signals::ref_new(0)
+  let size = signals::ref_new(fn() { (0.0, 0.0, 0.0) })
+  let shell_w = signals::ref_new(fn() { 0.0 })
+  let words = "A paragraph of many words in the column below the fold. A paragraph of many words in the column below the fold. A paragraph of many words in the column below the fold."
+  let spans = lines_near_test_plain(words)
+  let column = fn(col : view::View) {
+    let _ = col.shrink(1.0).min_width(0.0).max_width(300.0).width(view::Live::By(fn() { width.get() }))
+    let wide = laid_wide(col)
+    size.v = fn() {
+      let (_, _, w, h) = col.placed_now()
+      (w, h, wide())
+    }
+    rows_near(col, fn() { [0, 1] }, fn(i) { i }, tall=fn() {
+      let lines = lines_near(spans, size=14.0, room=wide())
+      fn(_i) { lines * 17.0 }
+    }, fn(slot, _i) {
+      made.v += 1
+      let _ = slot.words(view::Live::Is(words))
+    })
+  }
+  let t = ui::Tester::tree(fn(root : view::View) {
+    rows_near_test_scrolls(root, sc, fn(p : view::View) {
+      rows_near_test_box(p, "top", fn() { 1400.0 })
+      let _ = p.box(fn(line : view::View) {
+        let _ = line.row(true).align_items(view::Along::Start).shrink(0.0).width(view::Live::By(fn() { Some(parent_w.get()) }))
+        line.show(fn() { mark is Some(_) || show.get() }, fn(at : view::View) {
+          if padding is Some(pad) {
+            let _ = at.box(fn(shell : view::View) {
+              let _ = shell.shrink(1.0).min_width(0.0).max_width(300.0).padding((pad, 10.0, pad, 10.0))
+              shell_w.v = fn() { shell.placed_now().2 }
+              if mark is Some(w) {
+                if w > 0.0 {
+                  shell.show(fn() { !show.get() }, fn(m : view::View) {
+                    let _ = m.width(w).height(16.0)
+                  })
+                }
+                shell.show(fn() { show.get() }, fn(m : view::View) { let _ = m.box(column) }, contents=true)
+              } else {
+                let _ = shell.box(column)
+              }
+            })
+          } else {
+            let _ = at.box(column)
+          }
+        }, contents=true)
+      })
+      rows_near_test_box(p, "below", fn() { 700.0 })
+    })
+  }, w=300.0, h=400.0, scroll_each_limit=0, platform~)
+  if !first { invar_audit::walk_on(t, 3) }
+  let sides = 2.0 * padding.unwrap_or(0.0)
+  if mark is Some(w) {
+    debug_assert((shell_w.v)() == sides + w, "the box before the column")
+  }
+  let available = 300.0 - sides
+  let estimate = 34.0 * lines_near(spans, size=14.0, room=available)
+  let rest = if padding is Some(_) { 1720.0 } else { 1700.0 }
+  let check = fn(actual : Double, room : Double, h : Double) {
+    invar_audit::walk_on(t, 1)
+    let (w, tall, guess) = (size.v)()
+    if padding is Some(pad) && w == 0.0 {
+      debug_assert((shell_w.v)() == 2.0 * pad, "empty shell with sides of \{pad}")
+    }
+    debug_assert(w == actual && guess == room && tall == h && made.v == 0, "platform \{platform}, box \{w} by \{tall}, estimate by \{guess}, made \{made.v}")
+    debug_assert(sc.most() == rest + h, "scroll range \{sc.most()}")
+    debug_assert(invar_audit::host_frames_over(t, 48.0) == 0, "another frame for the spacer")
+  }
+  show.set(true)
+  check(0.0, available, estimate)
+  parent_w.set(225.0)
+  check(0.0, available, estimate)
+  parent_w.set(300.0)
+  check(0.0, available, estimate)
+  width.set(Some(160.0))
+  check(160.0, 160.0, 306.0)
+  width.set(Some(210.0))
+  check(210.0, 210.0, 204.0)
+  width.set(Some(0.0))
+  check(0.0, 210.0, 204.0)
+  width.set(None)
+  check(0.0, 210.0, 204.0)
+  if padding is None {
+    parent_w.set(210.0)
+    width.set(Some(160.0))
+    check(160.0, 160.0, 306.0)
+    parent_w.set(300.0)
+    check(160.0, 160.0, 306.0)
+    width.set(Some(260.0))
+    check(260.0, 260.0, 170.0)
+    width.set(Some(0.0))
+    check(0.0, 260.0, 170.0)
+    width.set(Some(210.0))
+    check(210.0, 210.0, 204.0)
+  }
+  sc.put(1340.0)
+  invar_audit::walk_on(t, 1)
+  let (w, h, guess) = (size.v)()
+  let measured = if padding is None { w == 210.0 } else { w > 0.0 && w != 210.0 }
+  debug_assert(made.v == 2 && measured && guess == w, "measured width \{w}, estimate by \{guess}, made \{made.v}")
+  debug_assert(h != 204.0 && sc.most() == rest + h, "measured rows \{h}, scroll range \{sc.most()}")
+  t.dispose()
 }
