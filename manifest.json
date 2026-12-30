@@ -1,18 +1,18 @@
 {
   "deltas": {},
   "host": {
-    "u": "./host.d2d9c738a1f9.js",
-    "gz": "./host.d2d9c738a1f9.js.gzb",
-    "b": 614574,
-    "gzB": 200105,
-    "h": "d2d9c738a1f9"
+    "u": "./host.9c498adb62a7.js",
+    "gz": "./host.9c498adb62a7.js.gzb",
+    "b": 617931,
+    "gzB": 201059,
+    "h": "9c498adb62a7"
   },
   "webgpu": {
-    "u": "./host_webgpu.d0eb545bf5ed.js",
-    "gz": "./host_webgpu.d0eb545bf5ed.js.gzb",
-    "b": 397005,
-    "gzB": 108413,
-    "h": "d0eb545bf5ed"
+    "u": "./host_webgpu.ffbc91030f63.js",
+    "gz": "./host_webgpu.ffbc91030f63.js.gzb",
+    "b": 399998,
+    "gzB": 109276,
+    "h": "ffbc91030f63"
   },
   "rt": {
     "u": "./pion_wasm_rt_web.8addef145c9f.mjs",
@@ -22,19 +22,19 @@
     "h": "8addef145c9f"
   },
   "bridge": {
-    "u": "./pion_host_bridge.dbd6165c94b7.mjs",
-    "gz": "./pion_host_bridge.dbd6165c94b7.mjs.gzb",
-    "b": 92414,
-    "gzB": 25990,
-    "h": "dbd6165c94b7"
+    "u": "./pion_host_bridge.90abb3494fa6.mjs",
+    "gz": "./pion_host_bridge.90abb3494fa6.mjs.gzb",
+    "b": 92435,
+    "gzB": 26002,
+    "h": "90abb3494fa6"
   },
   "wasm": {
-    "u": "./invar_playground.961eda3c1c96.wasm",
-    "gz": "./invar_playground.961eda3c1c96.wasm.gzb",
-    "b": 12115189,
-    "gzB": 4808462,
-    "h": "961eda3c1c96",
-    "sha": "961eda3c1c9658ab6b80c25a7b29ee2196316367ca4b847fe094a8db32aca42c"
+    "u": "./invar_playground.419c796f07a4.wasm",
+    "gz": "./invar_playground.419c796f07a4.wasm.gzb",
+    "b": 12163718,
+    "gzB": 4823156,
+    "h": "419c796f07a4",
+    "sha": "419c796f07a49fa48016e7e331a3c44d65df41f83269a085504ef6077de85583"
   },
   "deltaMod": {
     "u": "./wasm_delta.d3ed9c44e25e.mjs",
@@ -121,7 +121,7 @@
           "1440": "c21dae0174fe",
           "1920": "92476082dd66",
           "2560": "6e37065236e2",
-          "390": "0b72907a89bb",
+          "390": "91a720d511fa",
           "430": "b2f44c442d77",
           "820": "c9fbe2c03d11"
         }
@@ -170,7 +170,7 @@
           "1440": "22fc342b27ce",
           "1920": "36d83dfea88e",
           "2560": "349e0e76f404",
-          "390": "9d9cc2e9869b",
+          "390": "c845a0760f09",
           "820": "ef1198e00c01"
         }
       },
