@@ -315,7 +315,7 @@ pub fn TextField(
       }
     }
     match style {
-      Filled => { let _ = surface(r, SurfaceKind::Well, radius=SurfaceRadius::R(mobile_tokens::field_r)) }
+      Filled => { let _ = surface_field(r) }
       InRow =>
       if surface_in_well(parent) {
         separated_over(r, inset=SeparatorInset::Text, tone=SeparatorTone::Cut)
@@ -409,7 +409,7 @@ pub fn TextArea(
     }
     let pad_y = match style {
       Filled => {
-        let _ = surface(a, SurfaceKind::Well, radius=SurfaceRadius::R(mobile_tokens::field_r))
+        let _ = surface_field(a)
         mobile_tokens::area_pad_y
       }
       InRow => {

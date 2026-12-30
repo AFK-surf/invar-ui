@@ -359,14 +359,51 @@ fn audit_bounds(tree : view::Tree, clips : Array[view::Drawn], id : view::NodeId
 ///| cut there reads as the row's own edge, not a shadow sliced off.
 let audit_shadow_sigmas : Double = 1.0
 
+///| How far past its box the shadows of `d` are seen, at its start, over it, at its end and under it (`None`: it casts
+///| none): its one shadow (`Drawn::shadow`, its blur a sigma) and every layer of those it casts in layers
+///| (`Tree::shadows_of`: a look's shadow steps, a key's own face; a layer's blur a CSS radius, half of it the sigma),
+///| each `audit_shadow_sigmas` sigma and its spread out, moved as it is. A layer of no blur (a lip, a hairline) is no
+///| shadow to cut.
+fn audit_shadow_reach(tree : view::Tree, d : view::Drawn) -> Option[(Double, Double, Double, Double)] {
+  let layers : Array[(Double, Double, Double, Double)] = []
+  let (blur, dy, ink) = d.shadow
+  if blur > 0.0 && (ink & 0xFFL) != 0L {
+    layers.push((0.0, dy, audit_shadow_sigmas * blur, 0.0))
+  }
+  for s in tree.shadows_of(d.id) {
+    if s.blur > 0.0 && (s.color & 0xFFL) != 0L {
+      layers.push((s.dx, s.dy, audit_shadow_sigmas * s.blur / 2.0, s.spread))
+    }
+  }
+  if layers.length() == 0 {
+    return None
+  }
+  let (dx, dy, soft, spread) = layers[0]
+  let mut before = soft + spread - dx
+  let mut over = soft + spread - dy
+  let mut after = soft + spread + dx
+  let mut under = soft + spread + dy
+  for i in 1..<layers.length() {
+    let (dx, dy, soft, spread) = layers[i]
+    before = before.max(soft + spread - dx)
+    over = over.max(soft + spread - dy)
+    after = after.max(soft + spread + dx)
+    under = under.max(soft + spread + dy)
+  }
+  Some((before, over, after, under))
+}
+
 ///| Shadows cut by what scrolls across and clips round them: a ground with a shadow (`blur` its sigma, `dy` how far
-///| down) in a row that scrolls across, its shadow reaching past the row's top or foot (`audit_shadow_sigmas` sigma
-///| out, moved by `dy`), where the row cuts what it holds. Across a column that scrolls up and down, its sides alike.
+///| down; one shadow or several in layers, `audit_shadow_reach`) in a row that scrolls across, its shadow reaching
+///| past the row's top or foot (`audit_shadow_sigmas` sigma out, moved by `dy`), where the row cuts what it holds.
+///| Across a column that scrolls up and down, its sides alike.
 fn shadow_cut_faults(t : ui::Tester, drawn : Array[view::Drawn]) -> Array[String] {
   let out : Array[String] = []
   guard ui::view_tree() is Some(tree) else { return out }
   let scrollers = invar_audit::align_scrollers(tree, drawn)
   let (sw, _) = t.size()
+  // (worked out once a node, the first time a row that cuts is met)
+  let reaches : Array[Option[(Double, Double, Double, Double)]] = []
   for s in drawn {
     if !tree.is_scroller(s.id) || !s.clips || s.w <= 0.0 {
       continue
@@ -394,19 +431,24 @@ fn shadow_cut_faults(t : ui::Tester, drawn : Array[view::Drawn]) -> Array[String
       let i = bounds.owners[k]
       i >= 0 && !invar_audit::align_scrolled(tree, scrollers, Some(drawn[i].id), inner, !across)
     }
-    for d in drawn {
-      let (blur, dy, ink) = d.shadow
-      if d.id == s.id || !(blur > 0.0) || (ink & 0xFFL) == 0L || d.alpha <= 0.01 || !tree.holds(s.id, d.id) {
+    if reaches.length() == 0 {
+      for d in drawn {
+        reaches.push(audit_shadow_reach(tree, d))
+      }
+    }
+    for k in 0..<drawn.length() {
+      let d = drawn[k]
+      guard reaches[k] is Some((before, over, after, under)) else { continue }
+      if d.id == s.id || d.alpha <= 0.01 || !tree.holds(s.id, d.id) {
         continue
       }
       // (only what stands in the scroller's box along the way it scrolls: what is scrolled out of sight is not seen cut)
-      let reach = audit_shadow_sigmas * blur
       if across {
         if d.x + d.w <= bounds.x0 || d.x >= bounds.x1 {
           continue
         }
-        let top = d.y + dy - reach
-        let foot = d.y + d.h + dy + reach
+        let top = d.y - over
+        let foot = d.y + d.h + under
         if (told(1, d.id) && top < bounds.y0 - 0.5) || (told(3, d.id) && foot > bounds.y1 + 0.5) {
           out.push(
             "\{invar_audit::named(tree, d)} casts a shadow from \{top} to \{foot}, cut by the row scrolling across within (\{bounds.x0}, \{bounds.y0}) \{width}×\{sh}: leave it room above and below",
@@ -416,8 +458,8 @@ fn shadow_cut_faults(t : ui::Tester, drawn : Array[view::Drawn]) -> Array[String
         if d.y + d.h <= bounds.y0 || d.y >= bounds.y1 {
           continue
         }
-        let start = d.x - reach
-        let end = d.x + d.w + reach
+        let start = d.x - before
+        let end = d.x + d.w + after
         // (a side the column shares with the window cuts nothing the screen's own edge would not)
         let cut_start = told(0, d.id) && bounds.x0 > 0.5 && start < bounds.x0 - 0.5
         let cut_end = told(2, d.id) && bounds.x1 < sw - 0.5 && end > bounds.x1 + 0.5

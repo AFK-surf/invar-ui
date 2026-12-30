@@ -86,7 +86,7 @@ pub fn ink_on(v : view::View, ink : Ink) -> Int64 {
     Some(c) => c
     None => {
       let th = mobile_tokens::theme(v)
-      match surface_tone_here(v) {
+      match surface_tone_now(v) {
         mobile_tokens::SurfaceTone::Solid(t) => {
           let on = mobile_tokens::tone_on_color(th, t)
           match ink {

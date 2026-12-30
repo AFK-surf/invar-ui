@@ -722,7 +722,7 @@ fn dialog_card(
       head.show(fn() { close() is Some(_) }, at_once=true, contents=true, fn(slot : view::View) -> Unit {
         let _ = slot.box(fn(x : view::View) -> Unit {
           let _ = x.shrink(view::Live::Is(0.0)).margin(view::Live::Is((mobile_tokens::dialog_close_gap, 0.0, 0.0, 0.0)))
-          let _ = IconButton(x, icon=invar_icons::close(), label=fn() { "" }, label_by=fn() { close().unwrap_or("") }, on_press=cancel, kind=IconButtonKind::Quiet, tier=RoundTier::Compact)
+          let _ = icon_button_close(x, fn() { "" }, cancel, tier=RoundTier::Compact, label_by=fn() { close().unwrap_or("") })
         })
       })
     })

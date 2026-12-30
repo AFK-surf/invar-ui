@@ -43,6 +43,12 @@ The rules below are of two kinds; tell them apart before changing anything.
   as said above `brand_declared_least`), its words' ink apart from its fill (`brand_ink`), its tones (`BrandTones`), a
   switch's tint (`SwitchTint`), whether rows are ruled (`row_dividers`) and how heavy its figures and titles stand
   (`DisplayWeight`, `w_black` for those alone).
+  Two things a look's choices do not reach are a product's to say for a subtree, each a recipe read by the atoms alone
+  and never an argument of a component: how its tactile keys are cast (`provide_key_face`: the shades inside and round
+  a key in its lip's place, the key that closes told from the others by `KeyRole` and alone given a tone; one answer
+  for all of a key, asked of its own ground and the press as it stands) and the well its fields are sunk in
+  (`provide_field_well`: fill, line and the shade inside; its line only where Layer A lets a field have one). Both
+  are followed with where a key or a field hangs. With neither said nothing is drawn otherwise.
   Each is a product's opt-in: the rules below that name a capsule button, a borderless field, a floating tab bar or the
   four weights say the library's own look, and a look that turns them keeps every Layer A rule. What a component draws comes of the theme by role
   (`ButtonStyle`, `SurfaceTone`, `Theme::corner`, `motion_feel_ctx`), never a colour, a radius or a spring of its own:

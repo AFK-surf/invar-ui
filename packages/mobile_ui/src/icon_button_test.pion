@@ -577,8 +577,8 @@ test "icon group: a plain button held swells the whole capsule as a lone round b
 }
 
 ///| The ground a key at `label` is drawn in: the largest rounded box filled inside its target.
-fn icon_button_test_key(t : ui::Tester, label : String) -> view::Drawn {
-  let (x, y, w, h) = t.all(view::Role::Button, label=label)[0].rect
+fn icon_button_test_key(t : ui::Tester, label : String, nth~ : Int = 0) -> view::Drawn {
+  let (x, y, w, h) = t.all(view::Role::Button, label=label)[nth].rect
   let mut best : Option[view::Drawn] = None
   for d in t.drawn() {
     if (d.ground & 0xFFL) > 0L && d.words.length() == 0 && d.w >= 24.0 && d.x >= x - 0.5 && d.y >= y - 0.5 && d.x + d.w <= x + w + 0.5 && d.y + d.h <= y + h + mobile_tokens::lip_press + 0.5 {
@@ -749,4 +749,350 @@ test "icon button: loading fades a spinner in for its glyph, never an empty disc
     }
   }
   t.dispose()
+}
+
+///| A face a product may say for its keys: two shades inside a key and two round it, a pressed one going `1.5` down
+///| under a shadow that draws in; the key that closes cast in the danger's tone; a key in the accent's own fill left on
+///| its lip.
+fn icon_button_test_face(th : mobile_tokens::Theme, ask : mobile_tokens::KeyAsk) -> Option[mobile_tokens::KeyFace] {
+  if (ask.ground | 0xFFL) == (th.accent_fill | 0xFFL) {
+    return None
+  }
+  let light = mobile_tokens::with_alpha(mobile_tokens::grey(1.0), 0.6)
+  let shade = mobile_tokens::with_alpha(mobile_tokens::grey(0.0), 0.2)
+  Some(mobile_tokens::KeyFace::{
+    tone: if ask.role == mobile_tokens::KeyRole::Close { Some(mobile_tokens::Tone::Danger) } else { None },
+    inner: [
+      mobile_tokens::InsetShadowLayer::{ dx: 0.0, dy: -0.3 * ask.tall, blur: 0.5 * ask.tall, spread: 0.0, ink: shade },
+      mobile_tokens::InsetShadowLayer::{ dx: 0.0, dy: 1.0, blur: 0.0, spread: 0.0, ink: light },
+    ],
+    outer: [
+      mobile_tokens::DropShadowLayer::{ dx: 0.0, dy: 2.0 - ask.down, blur: 4.0, spread: 0.0, ink: shade },
+      mobile_tokens::DropShadowLayer::{ dx: 0.0, dy: 0.0, blur: 0.0, spread: 0.5, ink: shade },
+    ],
+    sink: 1.5,
+  })
+}
+
+///| A column of what `body` puts in it in the look `p`, its keys cast in `icon_button_test_face` where `faced`, every
+///| key the face is asked for kept in `asks`.
+fn icon_button_test_faced(p : mobile_tokens::MobilePreset, faced : Bool, body : (view::View) -> Unit, asks~ : Array[mobile_tokens::KeyAsk] = []) -> ui::Tester {
+  ui::Tester::tree(fn(root : view::View) {
+    mobile_tokens::provide_preset(root, fn() { p })
+    if faced {
+      mobile_tokens::provide_key_face(root, fn(th : mobile_tokens::Theme, ask : mobile_tokens::KeyAsk) -> Option[mobile_tokens::KeyFace] {
+        asks.push(ask)
+        icon_button_test_face(th, ask)
+      })
+    }
+    let _ = root.box(fn(col : view::View) -> Unit {
+      let _ = col.fill().gap(view::Live::Is(mobile_tokens::sp_12)).padding(view::Live::Is((16.0, 80.0, 16.0, 0.0))).ground(view::Live::By(fn() { mobile_tokens::theme(col).canvas }))
+      body(col)
+    })
+  }, w=393.0, h=500.0, platform=1, dark=p.dark)
+}
+
+///| What is drawn round `key` and inside it: its shadows and the shades in its ground.
+fn icon_button_test_shades(key : view::Drawn) -> (Array[paint::DropShadow], Array[paint::InsetShadow]) {
+  match ui::view_tree() {
+    Some(tr) => (tr.shadows_of(key.id), tr.inset_shadows_of(key.id))
+    None => abort("no tree")
+  }
+}
+
+///| The ink of the glyph drawn on `key`.
+fn icon_button_test_glyph(t : ui::Tester, key : view::Drawn) -> Int64 {
+  for d in t.drawn() {
+    if d.shapes.length() > 0 && d.x >= key.x && d.y >= key.y && d.x + d.w <= key.x + key.w && d.y + d.h <= key.y + key.h {
+      return d.tint
+    }
+  }
+  abort("no glyph on the key")
+}
+
+///| Three round keys and a sheet's head: its × and its ✓.
+fn icon_button_test_keys(col : view::View) -> Unit {
+  let _ = col.box(fn(r : view::View) -> Unit {
+    let _ = r.row(view::Live::Is(true)).gap(view::Live::Is(mobile_tokens::sp_12))
+    let _ = IconButton(r, icon=invar_icons::play_filled(), label=fn() { "Accent" }, on_press=fn() { () }, kind=IconButtonKind::Accent)
+    let _ = IconButton(r, icon=invar_icons::search(), label=fn() { "Quiet" }, on_press=fn() { () }, kind=IconButtonKind::Quiet)
+    let _ = IconButton(r, icon=invar_icons::menu(), label=fn() { "Floating" }, on_press=fn() { () })
+  })
+  let _ = SheetHead(col, title=fn() { "Appearance" }, on_close=fn() { () }, confirm=(fn() { "Done" }, fn() { () }))
+}
+
+test "icon button: with no key face said a sheet's × is the quiet key beside it, each key on the look's lip alone; a key face said for a subtree casts its tactile keys in the lip's place (its shades inside and round each, laid out as before), asked for each key's role, ground and height; the × that closes is cast in the tone it says, its glyph that tone's words, every other key keeps its ground; a key the face leaves stays on its lip, and a look that is not tactile draws none of it" {
+  for dark in [false, true] {
+    for tactile in [true, false] {
+      let p = (if tactile { mobile_tokens::MobilePreset::playful_tactile(0x58CC02FFL) } else { mobile_tokens::MobilePreset::default() }).with_dark(dark)
+      let th = mobile_tokens::Theme::from_preset(p)
+      // (the same keys with no face said: what each is laid out and drawn as without one)
+      let plain = icon_button_test_faced(p, false, icon_button_test_keys)
+      let _ = plain.frames(3, ms=16.0)
+      let was : Array[(String, view::Drawn, Int, Int64)] = []
+      for label in ["Accent", "Quiet", "Floating", "Close", "Done"] {
+        let key = icon_button_test_key(plain, label)
+        let (round, inside) = icon_button_test_shades(key)
+        let lips : Array[paint::DropShadow] = []
+        for s in round {
+          if s.blur == 0.0 {
+            lips.push(s)
+          }
+        }
+        debug_assert(inside.length() == 0 && lips.length() == (if tactile { 1 } else { 0 }), "\{label}, no face said: on the look's lip alone, nothing inside it: \{lips.length()}")
+        if tactile {
+          let edge = if label == "Accent" || label == "Done" { (0.0, 0L) } else { mobile_tokens::edge_crisp(th) }
+          debug_assert(lips[0].dy == mobile_tokens::lip_depth && lips[0].color == mobile_tokens::lip_for_surface(th, key.ground, edge), "\{label}: its lip the look's")
+        }
+        was.push((label, key, round.length(), icon_button_test_glyph(plain, key)))
+      }
+      // (with no face said the × is the quiet key beside it to the point)
+      let (quiet, close) = (was[1].1, was[3].1)
+      debug_assert(close.ground == quiet.ground && close.edge == quiet.edge && close.radius == quiet.radius && close.w == quiet.w, "no face said: the × a quiet key as any other: \{close.ground} \{quiet.ground}")
+      debug_assert(was[3].3 == was[1].3 && was[1].3 == th.ink, "its glyph in the same ink")
+      mobile_audit::assert_idle_quiet(plain, label="no face")
+      plain.dispose()
+      let asks : Array[mobile_tokens::KeyAsk] = []
+      let t = icon_button_test_faced(p, true, icon_button_test_keys, asks~)
+      let _ = t.frames(3, ms=16.0)
+      let danger = mobile_tokens::tone_fill(th, mobile_tokens::Tone::Danger)
+      for row in was {
+        let (label, before, shadows, ink) = row
+        let key = icon_button_test_key(t, label)
+        let (round, inside) = icon_button_test_shades(key)
+        debug_assert(key.x == before.x && key.y == before.y && key.w == before.w && key.h == before.h && key.radius == before.radius, "\{label}: laid out as it was")
+        let closes = label == "Close"
+        let left = label == "Accent" || label == "Done"
+        if !tactile || left {
+          // (not a tactile look, or the accent's own key the face leaves: as with none said)
+          debug_assert(key.ground == before.ground && key.edge == before.edge && round.length() == shadows && inside.length() == 0, "\{label}: as with no face said")
+        } else {
+          debug_assert(round.length() == 2 && round[0].dy == 2.0 && round[0].blur == 4.0 && round[1].spread == 0.5, "\{label}: the face's shades round it, no lip: \{round.length()}")
+          debug_assert(inside.length() == 2 && inside[0].dy == -0.3 * key.h && inside[0].blur == 0.5 * key.h && inside[1].dy == 1.0, "\{label}: the face's shades inside it, by its own height")
+          if closes {
+            debug_assert(key.ground == danger && key.edge.0 == 0.0, "the × cast in the danger's tone, no line round it: \{key.ground}")
+            debug_assert(icon_button_test_glyph(t, key) == mobile_tokens::tone_on_color(th, mobile_tokens::Tone::Danger), "its glyph that tone's words")
+          } else {
+            debug_assert(key.ground == before.ground && key.edge == before.edge && key.ground != danger, "\{label}: its own ground and line kept")
+            debug_assert(icon_button_test_glyph(t, key) == ink, "\{label}: its glyph in the ink it had")
+          }
+        }
+      }
+      if tactile {
+        let mut close_asked = false
+        let mut neutral_asked = false
+        for ask in asks {
+          debug_assert(ask.down == 0.0, "at rest")
+          if ask.role == mobile_tokens::KeyRole::Close {
+            close_asked = true
+          } else if ask.tall == mobile_tokens::round_btn && ask.ground == was[1].1.ground {
+            neutral_asked = true
+          }
+        }
+        debug_assert(close_asked && neutral_asked, "asked for the × as the key that closes, for the quiet one by its ground and height")
+        // (held: down as far as the face says under a shadow that draws in, on the compositor; back up, and at rest)
+        let rest = icon_button_test_key(t, "Quiet")
+        let (x, y) = (rest.x + rest.w / 2.0, rest.y + rest.h / 2.0)
+        let _ = mobile_audit::assert_motion_composited(t, during=fn() { t.touch(0, x, y) }, frames=40, exempt=0, label="faced key down")
+        let held = icon_button_test_key(t, "Quiet")
+        debug_assert((held.y - rest.y - 1.5).abs() < 0.05 && held.w == rest.w, "down as far as the face says, never smaller: \{held.y - rest.y}")
+        debug_assert((icon_button_test_shades(held).0[0].dy - 1.0).abs() < 0.05, "its shadow drawn in")
+        t.touch(2, x, y)
+        let _ = t.frames(60, ms=8.0)
+        debug_assert((icon_button_test_key(t, "Quiet").y - rest.y).abs() < 0.05, "back up")
+        mobile_audit::assert_mobile_native(t, label="faced keys dark=\{dark}")
+      } else {
+        debug_assert(asks.length() == 0, "the face never asked in a look that is not tactile: \{asks.length()}")
+        debug_assert(icon_button_test_key(t, "Close").ground != danger, "no tone in a look that is not tactile")
+      }
+      mobile_audit::assert_idle_quiet(t, label="faced keys")
+      t.dispose()
+    }
+  }
+}
+
+///| A face of one shade inside a key and none round it, in `tone`, the key going down `1.5`.
+fn icon_button_test_cast(tone : Option[mobile_tokens::Tone]) -> mobile_tokens::KeyFace {
+  mobile_tokens::KeyFace::{
+    tone,
+    inner: [mobile_tokens::InsetShadowLayer::{ dx: 0.0, dy: 1.0, blur: 2.0, spread: 0.0, ink: mobile_tokens::with_alpha(mobile_tokens::grey(0.0), 0.25) }],
+    outer: [],
+    sink: 1.5,
+  }
+}
+
+///| A tactile page 393 wide in `p` holding what `body` puts in it, the face `face` said at its root.
+fn icon_button_test_page(p : mobile_tokens::MobilePreset, face : (mobile_tokens::Theme, mobile_tokens::KeyAsk) -> Option[mobile_tokens::KeyFace], body : (view::View) -> Unit, android~ : Bool = false) -> ui::Tester {
+  let t = ui::Tester::tree(fn(root : view::View) {
+    mobile_tokens::provide_preset(root, fn() { p })
+    mobile_tokens::provide_platform(root, if android { mobile_tokens::MobilePlatform::Android } else { mobile_tokens::MobilePlatform::Ios })
+    mobile_tokens::provide_key_face(root, face)
+    let _ = root.box(fn(col : view::View) -> Unit {
+      let _ = col.fill().gap(view::Live::Is(mobile_tokens::sp_12)).padding(view::Live::Is((16.0, 80.0, 16.0, 0.0))).ground(view::Live::By(fn() { mobile_tokens::theme(col).canvas }))
+      body(col)
+    })
+  }, w=393.0, h=500.0, platform=if android { 2 } else { 1 }, dark=p.dark)
+  let _ = t.frames(3, ms=16.0)
+  t
+}
+
+test "icon button: one answer of its face casts all of a key: a tone said only once the key is laid out, or as a signal says, is its ground's and its glyph's together, coming and going; the face is asked of the key's own ground and never of the tone it gave it, so its shades and its sink come with the tone; a face that answers only as the key is held gives ground, shades and sink at once; a tone said of a key that does not close is left out, its shades kept; light and dark, iOS and Android" {
+  for dark in [false, true] {
+    for android in [false, true] {
+      let p = mobile_tokens::MobilePreset::default().with_finish(.Tactile3D).with_dark(dark)
+      let th = mobile_tokens::Theme::from_preset(p)
+      let danger = mobile_tokens::tone_fill(th, mobile_tokens::Tone::Danger)
+      let head = fn(col : view::View) {
+        let _ = SheetHead(col, title=fn() { "Settings" }, on_close=fn() { () })
+        let _ = IconButton(col, icon=invar_icons::menu(), label=fn() { "Menu" }, kind=IconButtonKind::Quiet, on_press=fn() { () })
+      }
+      // (a tone the face says only of a key already laid out: its ground and its glyph are of the one answer)
+      let t = icon_button_test_page(p, fn(_th, ask) {
+        if ask.role == mobile_tokens::KeyRole::Close && ask.tall > 0.0 { Some(icon_button_test_cast(Some(mobile_tokens::Tone::Ink))) } else { None }
+      }, head, android~)
+      let key = icon_button_test_key(t, "Close")
+      let glyph = icon_button_test_glyph(t, key)
+      debug_assert(key.ground == mobile_tokens::tone_fill(th, mobile_tokens::Tone::Ink), "the × in the tone said once it is laid out: \{key.ground}")
+      debug_assert(glyph == mobile_tokens::tone_on_color(th, mobile_tokens::Tone::Ink), "its glyph that tone's words, Lc \{mobile_tokens::apca_min(glyph, key.ground)}")
+      debug_assert(icon_button_test_shades(key).1.length() == 1, "and that answer's shade inside it")
+      mobile_audit::assert_mobile_native(t, label="toned by height dark=\{dark}", android~)
+      mobile_audit::assert_idle_quiet(t, label="toned by height")
+      t.dispose()
+      // (a tone a signal of the app turns on and off: ground, glyph and shade come and go together, nothing laid out)
+      let on = signals::signal(false)
+      let t = icon_button_test_page(p, fn(_th, ask) {
+        if ask.role == mobile_tokens::KeyRole::Close && on.get() { Some(icon_button_test_cast(Some(mobile_tokens::Tone::Danger))) } else { None }
+      }, head, android~)
+      let rest = icon_button_test_key(t, "Close")
+      let ink = icon_button_test_glyph(t, rest)
+      debug_assert(rest.ground != danger && ink == th.ink && icon_button_test_shades(rest).1.length() == 0, "not said yet: the quiet key it is")
+      for turn in [true, false, true] {
+        on.set(turn)
+        let _ = t.frame(ms=16.0)
+        let laid = t.frame_perf().tree_laid
+        let _ = t.frames(2, ms=16.0)
+        let now = icon_button_test_key(t, "Close")
+        let now_ink = icon_button_test_glyph(t, now)
+        if turn {
+          debug_assert(now.ground == danger && now_ink == mobile_tokens::tone_on_color(th, mobile_tokens::Tone::Danger) && icon_button_test_shades(now).1.length() == 1, "said: ground, glyph and shade together: \{now.ground} \{now_ink}")
+        } else {
+          debug_assert(now.ground == rest.ground && now_ink == ink && icon_button_test_shades(now).1.length() == 0, "taken back: all of them together: \{now.ground} \{now_ink}")
+        }
+        debug_assert(laid == 0 && now.x == rest.x && now.y == rest.y && now.w == rest.w, "paint alone: \{laid}")
+      }
+      mobile_audit::assert_idle_quiet(t, label="toned by a signal")
+      t.dispose()
+      // (a face that tones every key whose ground is not the tone's already: asked of the key's own ground alone, so
+      // the shade and the sink it says stay with the tone)
+      let asks : Array[mobile_tokens::KeyAsk] = []
+      let t = icon_button_test_page(p, fn(_th, ask) {
+        asks.push(ask)
+        if ask.role == mobile_tokens::KeyRole::Close && ask.ground != danger { Some(icon_button_test_cast(Some(mobile_tokens::Tone::Danger))) } else { None }
+      }, head, android~)
+      let key = icon_button_test_key(t, "Close")
+      debug_assert(key.ground == danger && icon_button_test_shades(key).1.length() == 1, "toned, with the shade said beside the tone: \{key.ground} \{icon_button_test_shades(key).1.length()}")
+      let (x, y) = (key.x + key.w / 2.0, key.y + key.h / 2.0)
+      let _ = mobile_audit::assert_motion_composited(t, during=fn() { t.touch(0, x, y) }, frames=40, exempt=0, label="toned key down")
+      let held = icon_button_test_key(t, "Close")
+      debug_assert((held.y - key.y - 1.5).abs() < 0.05 && icon_button_test_shades(held).1.length() == 1, "held: down as far as the face says, its shade kept: \{held.y - key.y}")
+      t.touch(2, x, y)
+      mobile_audit::walk_on(t, 60)
+      let mut pressed = false
+      for ask in asks {
+        debug_assert(ask.ground != danger, "never asked of the tone it gave the key")
+        if ask.role == mobile_tokens::KeyRole::Close && ask.down > 0.5 {
+          pressed = true
+        }
+      }
+      debug_assert(pressed, "asked of the press as it stands")
+      mobile_audit::assert_idle_quiet(t, label="toned by its ground")
+      t.dispose()
+      // (a face that answers only past half the press: tone, shade and sink come at once, and go at once)
+      let t = icon_button_test_page(p, fn(_th, ask) {
+        if ask.role == mobile_tokens::KeyRole::Close && ask.down > 0.5 { Some(icon_button_test_cast(Some(mobile_tokens::Tone::Danger))) } else { None }
+      }, head, android~)
+      let rest = icon_button_test_key(t, "Close")
+      debug_assert(rest.ground != danger && icon_button_test_shades(rest).1.length() == 0, "at rest: the quiet key on its lip")
+      let (x, y) = (rest.x + rest.w / 2.0, rest.y + rest.h / 2.0)
+      t.touch(0, x, y)
+      mobile_audit::walk_on(t, 60)
+      let held = icon_button_test_key(t, "Close")
+      debug_assert(icon_button_test_shades(held).1.length() == 1 && (held.y - rest.y - 1.5).abs() < 0.05, "held: the face's shade and its sink: \{held.y - rest.y}")
+      debug_assert(((held.ground >> 24) & 0xFFL) > ((held.ground >> 16) & 0xFFL) + 40L, "and its tone under the press, a red and no grey: \{held.ground}")
+      t.touch(2, x, y)
+      mobile_audit::walk_on(t, 60)
+      let back = icon_button_test_key(t, "Close")
+      debug_assert(back.ground == rest.ground && icon_button_test_shades(back).1.length() == 0 && (back.y - rest.y).abs() < 0.05, "let go: all of it back together")
+      t.dispose()
+      // (a tone said of every key: the one that closes takes it, any other keeps its ground with the shade said)
+      let t = icon_button_test_page(p, fn(_th, _ask) { Some(icon_button_test_cast(Some(mobile_tokens::Tone::Danger))) }, head, android~)
+      let menu = icon_button_test_key(t, "Menu")
+      debug_assert(icon_button_test_key(t, "Close").ground == danger, "the × toned")
+      debug_assert(menu.ground != danger && icon_button_test_glyph(t, menu) == th.ink, "a key that does not close keeps its ground and its ink: \{menu.ground}")
+      debug_assert(icon_button_test_shades(menu).1.length() == 1, "with the shade said for it")
+      mobile_audit::assert_idle_quiet(t, label="a tone for every key")
+      t.dispose()
+    }
+  }
+}
+
+test "icon button: a key goes by the face and the role of where it hangs: hung on another place, let go and hung back, its ground, glyph and shades are that place's at once, nothing laid out, and the face it left is asked no more" {
+  let p = mobile_tokens::MobilePreset::default().with_finish(.Tactile3D)
+  let th = mobile_tokens::Theme::from_preset(p)
+  let danger = mobile_tokens::tone_fill(th, mobile_tokens::Tone::Danger)
+  let nodes : Array[view::View] = []
+  let live = signals::signal(true)
+  let t = ui::Tester::tree(fn(root : view::View) {
+    mobile_tokens::provide_preset(root, fn() { p })
+    let _ = root.box(fn(col : view::View) -> Unit {
+      let _ = col.fill().gap(view::Live::Is(mobile_tokens::sp_12)).padding(view::Live::Is((16.0, 80.0, 16.0, 0.0))).ground(view::Live::By(fn() { mobile_tokens::theme(col).canvas }))
+      // (a place whose keys close and are cast in the danger's tone, and one that says no face at all)
+      nodes.push(col.box(fn(a : view::View) -> Unit {
+        mobile_tokens::provide_key_face(a, fn(_th, ask) {
+          if live.get() && ask.role == mobile_tokens::KeyRole::Close { Some(icon_button_test_cast(Some(mobile_tokens::Tone::Danger))) } else { None }
+        })
+        mobile_tokens::provide_key_role(a, mobile_tokens::KeyRole::Close)
+        let _ = a.fixed(10.0, 10.0)
+      }))
+      nodes.push(col.box(fn(b : view::View) -> Unit {
+        mobile_tokens::provide_key_face(b, fn(_th, _ask) { None })
+        let _ = b.fixed(10.0, 10.0)
+      }))
+      nodes.push(col.box(fn(over : view::View) -> Unit {
+        let _ = over.inherit_context_from(nodes[0])
+        let _ = IconButton(over, icon=invar_icons::close(), label=fn() { "Hung" }, kind=IconButtonKind::Quiet, on_press=fn() { () })
+      }))
+      let _ = IconButton(col, icon=invar_icons::close(), label=fn() { "Beside" }, kind=IconButtonKind::Quiet, on_press=fn() { () })
+    })
+  }, w=393.0, h=500.0, platform=1)
+  let _ = t.frames(3, ms=16.0)
+  let beside = icon_button_test_key(t, "Beside")
+  let ink = icon_button_test_glyph(t, beside)
+  let first = icon_button_test_key(t, "Hung")
+  for step in 0..<4 {
+    if step == 1 {
+      let _ = nodes[2].inherit_context_from(nodes[1])
+    } else if step == 2 {
+      let _ = nodes[2].clear_context_origin()
+    } else if step == 3 {
+      let _ = nodes[2].inherit_context_from(nodes[0])
+    }
+    let _ = t.frame(ms=16.0)
+    let laid = t.frame_perf().tree_laid
+    let _ = t.frames(3, ms=16.0)
+    let key = icon_button_test_key(t, "Hung")
+    let inside = icon_button_test_shades(key).1.length()
+    let glyph = icon_button_test_glyph(t, key)
+    if step == 0 || step == 3 {
+      debug_assert(key.ground == danger && inside == 1 && glyph == mobile_tokens::tone_on_color(th, mobile_tokens::Tone::Danger), "step \{step}: the face and the role of where it hangs: \{key.ground} \{inside}")
+      debug_assert(live.watched(), "and that face followed")
+    } else {
+      debug_assert(key.ground == beside.ground && inside == 0 && glyph == ink, "step \{step}: as a key with no face said: \{key.ground} \{inside}")
+      debug_assert(!live.watched(), "step \{step}: the face it left asked no more")
+    }
+    debug_assert(laid == 0 && key.x == first.x && key.y == first.y && key.w == first.w, "step \{step}: paint alone: \{laid}")
+  }
+  mobile_audit::assert_idle_quiet(t, label="hung keys")
+  t.dispose()
+  debug_assert(!live.watched(), "nothing of it left")
 }

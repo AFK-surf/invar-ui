@@ -28,6 +28,19 @@ pub struct DropShadowLayer {
   pub ink : Int64
 }
 
+///| One shade drawn inside a box's outline, over its ground and under what it holds: its offset, its blur radius (CSS's),
+///| how far it comes in from the outline all round (`spread`; under `0`, the hole it is cast round is that much wider
+///| than the box) and its colour. What a look casts a body with from inside: the light along an upper edge, the shade
+///| of a well under it.
+#derive(Eq)
+pub struct InsetShadowLayer {
+  pub dx : Double
+  pub dy : Double
+  pub blur : Double
+  pub spread : Double
+  pub ink : Int64
+}
+
 ///| A step of the shadow ladder (`Xs` … `X3l`).
 #derive(Eq)
 pub enum ShadowStep {

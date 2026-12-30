@@ -1,5 +1,6 @@
 import "collections"
 import "mobile_tokens"
+import "paint"
 import "text"
 import "ui"
 import "view"
@@ -87,6 +88,48 @@ test "audit: a raised card's shadow cut by a row scrolling across is said; room 
     let _ = t.frames(2, ms=16.0)
     let faults = shadow_cut_faults(t, t.drawn())
     debug_assert(if cut { faults.length() > 0 } else { faults.length() == 0 }, "room \{room}: \{faults.join(" | ")}")
+    t.dispose()
+  }
+}
+
+test "audit: shadows cast in layers are held to the row that cuts them as one shadow is: each layer by its blur, its spread and where it is moved; room for all of them passes, too little above or below is said" {
+  // (a layer's blur is a CSS radius, half of it the sigma: one down 2 of blur 8 reaches 2 over the card and 6 under it,
+  // one of blur 2 spread 2 reaches 3 all round: 3 over and 6 under together. A lip of no blur is no shadow to cut)
+  for c in [(3.0, 6.0, false), (1.0, 6.0, true), (3.0, 4.0, true), (0.0, 0.0, true)] {
+    let (over, under, cut) = c
+    let t = ui::Tester::tree(w=390.0, h=844.0, platform=1, fn(root : view::View) {
+      let _ = root.box(fn(page : view::View) -> Unit {
+        let _ = page.fill().ground(view::Live::Is(0xF2F2F7FFL)).padding(view::Live::Is((0.0, 120.0, 0.0, 0.0)))
+        // (a row as tall as what it holds: it cuts at the foot of its own room too)
+        let _ = ui::scroll_row(page, bar=false, fill=false, fn(row : view::View) -> Unit {
+          let _ = row.row(view::Live::Is(true)).gap(view::Live::Is(12.0)).padding(view::Live::Is((20.0, over, 20.0, under)))
+          for _ in 0..<6 {
+            let _ = row.box(fn(card : view::View) -> Unit {
+              let _ = card
+              .fixed(140.0, 44.0)
+              .radius(view::Live::Is(22.0))
+              .ground(view::Live::Is(0xFFFFFFFFL))
+              .shadows(view::Live::Is([
+                paint::drop_shadow(color=0x0000003FL, dy=2.0, blur=8.0),
+                paint::drop_shadow(color=0x0000003FL, blur=2.0, spread=2.0),
+                paint::drop_shadow(color=0x0000003FL, dy=12.0),
+              ]))
+            })
+          }
+        }).fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+      })
+    })
+    let _ = t.frames(2, ms=16.0)
+    let drawn = t.drawn()
+    let mut layered = 0
+    for d in drawn {
+      if d.w == 140.0 && d.h == 44.0 && d.shadow.0 == 0.0 {
+        layered = layered + 1
+      }
+    }
+    debug_assert(layered == 6, "the cards cast in layers alone, no one shadow of theirs: \{layered}")
+    let faults = shadow_cut_faults(t, drawn)
+    debug_assert(if cut { faults.length() > 0 } else { faults.length() == 0 }, "room \{over} over, \{under} under: \{faults.join(" | ")}")
     t.dispose()
   }
 }

@@ -2189,3 +2189,45 @@ test "a_pressable: a button, a chip and a banner's action are pressed where they
     t.dispose()
   }
 }
+
+test "a_pressable: what stands still on its lip (key_stands) and a chosen capsule with none (key_faced) are cast in a subtree's key face at rest; with none said the first keeps its lip and the second takes nothing; nothing in a look that is not tactile" {
+  for tactile in [true, false] {
+    for faced in [false, true] {
+      let p = if tactile { mobile_tokens::MobilePreset::playful_tactile(0x58CC02FFL) } else { mobile_tokens::MobilePreset::default() }
+      let th = mobile_tokens::Theme::from_preset(p)
+      let still : signals::Ref[Option[view::View]] = signals::ref_new(None)
+      let pill : signals::Ref[Option[view::View]] = signals::ref_new(None)
+      let asks : Array[mobile_tokens::KeyAsk] = []
+      let t = icon_button_test_faced(p, faced, fn(col) {
+        let _ = col.box(fn(v : view::View) -> Unit {
+          still.v = Some(v)
+          let _ = v.fixed(120.0, 44.0).ground(view::Live::By(fn() { mobile_tokens::theme(v).pill }))
+          key_stands(v, fn(now) { now.pill })
+        })
+        let _ = col.box(fn(v : view::View) -> Unit {
+          pill.v = Some(v)
+          let _ = v.fixed(120.0, 36.0).ground(view::Live::By(fn() { mobile_tokens::theme(v).well }))
+          key_faced(v, fn(now) { now.well })
+        })
+      }, asks~)
+      let _ = t.frames(3, ms=16.0)
+      let a = icon_button_test_shades(a_pressable_test_drawn(t, a_pressable_test_node(still)))
+      let b = icon_button_test_shades(a_pressable_test_drawn(t, a_pressable_test_node(pill)))
+      if tactile && faced {
+        debug_assert(a.0.length() == 2 && a.1.length() == 2 && a.1[0].blur == 22.0, "what stands still cast in the face, by its height: \{a.0.length()} \{a.1.length()}")
+        debug_assert(b.0.length() == 2 && b.1.length() == 2 && b.1[0].blur == 18.0, "the capsule too: \{b.0.length()} \{b.1.length()}")
+        for ask in asks {
+          debug_assert(ask.down == 0.0 && ask.role == mobile_tokens::KeyRole::Neutral && (ask.ground == th.pill || ask.ground == th.well), "asked at rest, as any other key, by its ground")
+        }
+      } else {
+        debug_assert(a.1.length() == 0 && b.1.length() == 0 && b.0.length() == 0, "nothing inside either, nothing round the capsule")
+        debug_assert(a.0.length() == (if tactile { 1 } else { 0 }), "what stands still on the look's lip alone")
+        if tactile {
+          debug_assert(a.0[0].dy == mobile_tokens::lip_depth && a.0[0].color == mobile_tokens::lip_for_surface(th, th.pill, (0.0, 0L)), "the lip it always stood on")
+        }
+      }
+      mobile_audit::assert_idle_quiet(t, label="still keys")
+      t.dispose()
+    }
+  }
+}

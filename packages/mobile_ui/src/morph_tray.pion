@@ -561,7 +561,7 @@ pub fn FloatingCardHead(
         Some(f) => {
           let _ = h.box(fn(x : view::View) -> Unit {
             let _ = x.shrink(view::Live::Is(0.0)).margin(view::Live::Is((mobile_tokens::dialog_close_gap, 0.0, 0.0, 0.0)))
-            let _ = IconButton(x, icon=invar_icons::close(), label=fn() { words_here(x).common.close }, kind=IconButtonKind::Quiet, on_press=f, tier=RoundTier::Compact)
+            let _ = icon_button_close(x, fn() { words_here(x).common.close }, f, tier=RoundTier::Compact)
           })
         }
         None => ()
@@ -627,7 +627,7 @@ pub fn TrayPane(
         let _ = h.row(view::Live::Is(true)).fills_across(view::Live::Is(true))
         match close {
           Some(f) => {
-            let _ = IconButton(h, icon=invar_icons::close(), label=fn() { words_here(h).common.close }, kind=IconButtonKind::Quiet, on_press=f)
+            let _ = icon_button_close(h, fn() { words_here(h).common.close }, f)
           }
           None => ()
         }

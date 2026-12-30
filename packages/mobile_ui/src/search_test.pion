@@ -1215,3 +1215,50 @@ test "search: a compact field takes the caret from a press over and under its ca
     }
   }
 }
+
+test "search: in a page the capsule is sunk in the well its subtree says for its fields (fill, line and shade inside), where it stood; a floating one stays the floating capsule; iOS and Android" {
+  for dark in [false, true] {
+    for android in [false, true] {
+      let th = mobile_tokens::Theme::of(dark)
+      let said = match a_surface_test_well(th) { Some(w) => w; None => abort("a well") }
+      for floating in [false, true] {
+        let places : Array[(Double, Double, Double, Double)] = []
+        for sunk in [false, true] {
+          let t = ui::Tester::tree(fn(root : view::View) {
+            let _ = root.box(fn(p : view::View) -> Unit {
+              mobile_tokens::provide_theme(p, fn() { dark })
+              mobile_tokens::provide_platform(p, if android { mobile_tokens::MobilePlatform::Android } else { mobile_tokens::MobilePlatform::Ios })
+              if sunk {
+                mobile_tokens::provide_field_well(p, a_surface_test_well)
+              }
+              let _ = p.fill().padding(view::Live::Is((20.0, 16.0, 20.0, 0.0))).ground(view::Live::By(fn() { mobile_tokens::theme(p).canvas }))
+              let _ = SearchField(p, field=ui::Field::new(), floating=floating)
+            })
+          }, w=393.0, h=852.0, platform=if android { 2 } else { 1 }, dark=dark)
+          settle(t)
+          let ground = if floating { th.floating } else if sunk { said.fill } else { th.well }
+          let h = if floating { mobile_tokens::composer_h } else { 44.0 }
+          places.push(search_test_capsule(t, ground, h~))
+          let tree = match ui::view_tree() { Some(tr) => tr; None => abort("no tree") }
+          let mut seen = 0
+          for d in t.drawn() {
+            if d.ground == ground && (d.h - h).abs() < 0.01 && d.w > h {
+              seen = seen + 1
+              let inside = tree.inset_shadows_of(d.id).length()
+              if sunk && !floating {
+                debug_assert(d.edge == said.line && inside == 1, "the product's line and shade: \{d.edge.0} \{inside}")
+              } else {
+                debug_assert(inside == 0, "nothing inside it")
+              }
+            }
+          }
+          debug_assert(seen > 0, "android=\{android}: the capsule drawn")
+          mobile_audit::assert_mobile_native(t, label="search sunk=\{sunk} floating=\{floating} android=\{android}", android~)
+          mobile_audit::assert_idle_quiet(t, label="search sunk")
+          t.dispose()
+        }
+        debug_assert(places[0] == places[1], "where it stood")
+      }
+    }
+  }
+}

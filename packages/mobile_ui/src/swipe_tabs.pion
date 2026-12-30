@@ -445,7 +445,11 @@ pub fn SwipeTabs(
       let sc = view::Scroll::across()
       let bar_w = signals::signal(0.0)
       let vp = ui::scroll_row(head, scroll=sc, fill=false, bar=false, fn(row : view::View) -> Unit {
-        let _ = row.padding(view::Live::Is((mobile_tokens::swipe_tabs_x, 0.0, mobile_tokens::swipe_tabs_x, 0.0))).grow(view::Live::Is(1.0))
+        // (room above and below for the shades a key face casts round the chosen tab's capsule, which the scroller would
+        // cut; given back by `vp`'s margins, so the row takes its tabs' height in its column)
+        let _ = row
+        .padding(view::Live::Is((mobile_tokens::swipe_tabs_x, mobile_tokens::swipe_tabs_shade_up, mobile_tokens::swipe_tabs_x, mobile_tokens::swipe_tabs_shade_down)))
+        .grow(view::Live::Is(1.0))
         let geometry = swipe_tabs_row(row, tabs, pill, selected, choose, label, !scrolls, disabled)
         places.v = geometry
         // (the chosen tab in sight, brought there as its page comes to rest)
@@ -458,7 +462,10 @@ pub fn SwipeTabs(
         })
       })
       let _ = base_sized(vp, fn(w, _h) { bar_w.set(w) })
-      let _ = vp.fills_across(view::Live::Is(true)).shrink(view::Live::Is(0.0))
+      let _ = vp
+      .fills_across(view::Live::Is(true))
+      .shrink(view::Live::Is(0.0))
+      .margin(view::Live::Is((0.0, -mobile_tokens::swipe_tabs_shade_up, 0.0, -mobile_tokens::swipe_tabs_shade_down)))
     })
     // (the pages)
     let _ = b.box(fn(pager : view::View) -> Unit {
@@ -657,6 +664,7 @@ fn swipe_tabs_row(
           view::GroundShape::{ dx: 0.0, dy: 0.0, dw: capsule.shown(pill, starts, ws).1 - w * share(), dh: 0.0, corners: None }
         }
         let _ = surface(pill, SurfaceKind::Pill, radius=SurfaceRadius::Half(mobile_tokens::swipe_tabs_pill_h), drawn_by=stretch)
+        key_faced(pill, fn(_th) { pressable_fill(pill, SurfaceKind::Pill) })
         let _ = pill.height(view::Live::Is(Some(mobile_tokens::swipe_tabs_pill_h))).width_share(view::Live::By(share))
       })
     })
