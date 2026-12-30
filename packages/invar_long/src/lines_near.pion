@@ -70,24 +70,40 @@ pub fn lines_near(spans : Array[MdSpan], size~ : Double, room~ : Double) -> Doub
   lines.to_double()
 }
 
-///| How wide `v` was laid out last (followed, told only as that is otherwise); before it was, how wide the nearest that
-///| holds it and was laid out is, so what is guessed by it is near from the start (`0`: none was, and `lines_near` takes all
-///| words to fit).
+///| Estimate lines by the last positive width of `v`. Even an explicit zero keeps that estimate until the next
+///| positive measurement. Before the first one, use the space inside a settled ancestor, allowing for padding and
+///| width limits along the way. Return zero if no such space is known.
 #render_thread
 pub fn laid_wide(v : view::View) -> () -> Double {
-  let wide = signals::computed(fn(_was) {
-    match v.laid_size_told() {
-      Some((w, _)) => w
-      None => {
-        let mut wide = 0.0
-        let mut by = v.layout_parent()
-        while by is Some(over) && wide <= 0.0 {
-          wide = over.placed_now().2
-          by = over.layout_parent()
-        }
-        wide
+  let wide = signals::computed(fn(was : Option[Double]) -> Double {
+    if v.laid_size_told() is Some((w, _)) && w > 0.0 {
+      return w
+    }
+    // A column holding only a spacer can leave its parent just as wide as its padding.
+    if was is Some(prev) && prev > 0.0 {
+      return prev
+    }
+    let mut cap = match v.tree.laid_facts(v.id()) {
+      Some(f) if f.max_w.is_finite() => f.max_w.max(0.0)
+      _ => Double::from_bits(0x7ff0000000000000L)
+    }
+    let mut padding = 0.0
+    let mut by = v.layout_parent()
+    while by is Some(over) {
+      by = over.layout_parent()
+      guard over.tree.laid_facts(over.id()) is Some(f) else { continue }
+      padding = padding + f.pad.0 + f.pad.2
+      if f.max_w.is_finite() {
+        cap = cap.min((f.max_w - padding).max(0.0))
+      }
+      // A box sized by its contents may still be only as wide as a placeholder.
+      let grows_across = f.grow > 0.0 && by is Some(parent) && parent.tree.laid_facts(parent.id()) is Some(p) && p.row
+      if by is None || f.width_points || f.width_share || grows_across {
+        let room = (over.placed_now().2 - padding).min(cap)
+        if room > 0.0 { return room }
       }
     }
+    0.0
   })
   fn() { wide.get() }
 }
