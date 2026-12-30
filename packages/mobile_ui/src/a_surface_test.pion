@@ -1860,6 +1860,193 @@ test "a_surface: a product's well never lines a field standing in a card: in a c
   }
 }
 
+///| A plate a product may cast its panels in: lighter at its head than the look's ground and a shade deeper at its
+///| foot, a dark line inside its edge, a light inside that: all round the plate that floats, along the head of the one
+///| at the screen's foot.
+fn a_surface_test_plate(th : mobile_tokens::Theme, ask : mobile_tokens::PanelAsk) -> Option[mobile_tokens::PanelFace] {
+  let round = ask.kind == mobile_tokens::PanelKind::Floating
+  Some(mobile_tokens::PanelFace::{
+    fill: (mobile_tokens::over(ask.ground, mobile_tokens::with_alpha(mobile_tokens::grey(1.0), 0.5)), mobile_tokens::over(ask.ground, mobile_tokens::with_alpha(mobile_tokens::grey(0.0), 0.1))),
+    line: (0.5, mobile_tokens::with_alpha(mobile_tokens::grey(0.0), 0.3)),
+    inner: [mobile_tokens::InsetShadowLayer::{ dx: 0.0, dy: if round { 0.0 } else { 1.5 }, blur: 0.0, spread: if round { 1.5 } else { 0.0 }, ink: mobile_tokens::with_alpha(mobile_tokens::grey(1.0), if th.dark { 0.2 } else { 1.0 }) }],
+  })
+}
+
+test "a_surface: a panel's plate (a Sheet, a Dialog) is its kind's own to the point where no face is said, or where the one said leaves the look its own; a product's face gives it its ground from head to foot, its line and its shade, asked as the plate at the foot or the floating one, corners and size kept; no other kind and no plate in a tone takes it; light and dark" {
+  for dark in [false, true] {
+    let p = mobile_tokens::MobilePreset::default().with_dark(dark)
+    let th = mobile_tokens::Theme::from_preset(p)
+    let asks : Array[mobile_tokens::PanelAsk] = []
+    let nodes : Array[view::View] = []
+    let one = fn(col : view::View, kind : SurfaceKind, toned : Bool) {
+      let _ = col.box(fn(v : view::View) -> Unit {
+        nodes.push(v)
+        let _ = v.fixed(200.0, 60.0)
+        if toned {
+          let _ = surface(v, kind, tone=mobile_tokens::SurfaceTone::Solid(mobile_tokens::Tone::Accent))
+        } else {
+          let _ = surface(v, kind)
+        }
+      })
+    }
+    // (a sheet's plate, a floating card's, a floating key's ground and a card in a tone)
+    let four = fn(col : view::View) {
+      let _ = col.gap(view::Live::Is(mobile_tokens::sp_8))
+      one(col, SurfaceKind::Sheet, false)
+      one(col, SurfaceKind::Dialog, false)
+      one(col, SurfaceKind::Floating, false)
+      one(col, SurfaceKind::Dialog, true)
+    }
+    let t = ui::Tester::tree(fn(root : view::View) {
+      mobile_tokens::provide_preset(root, fn() { p })
+      let _ = root.box(fn(col : view::View) -> Unit {
+        let _ = col.fill().gap(view::Live::Is(mobile_tokens::sp_8)).padding(view::Live::Is((20.0, 60.0, 20.0, 0.0))).ground(view::Live::By(fn() { mobile_tokens::theme(col).canvas }))
+        let _ = col.box(fn(plain : view::View) -> Unit { four(plain) })
+        let _ = col.box(fn(own : view::View) -> Unit {
+          mobile_tokens::provide_panel_face(own, fn(now : mobile_tokens::Theme, ask : mobile_tokens::PanelAsk) -> Option[mobile_tokens::PanelFace] {
+            asks.push(ask)
+            a_surface_test_plate(now, ask)
+          })
+          four(own)
+        })
+        let _ = col.box(fn(left : view::View) -> Unit {
+          mobile_tokens::provide_panel_face(left, fn(_now : mobile_tokens::Theme, _ask : mobile_tokens::PanelAsk) -> Option[mobile_tokens::PanelFace] { None })
+          four(left)
+        })
+      })
+    }, w=393.0, h=1000.0, platform=1, dark~)
+    let _ = t.frames(3, ms=16.0)
+    let tree = match ui::view_tree() { Some(tr) => tr; None => abort("no tree") }
+    let drawn : Array[view::Drawn] = []
+    for v in nodes {
+      for d in t.drawn() {
+        if d.id == v.id() {
+          drawn.push(d)
+        }
+      }
+    }
+    debug_assert(drawn.length() == 12, "twelve grounds drawn: \{drawn.length()}")
+    for i in 0..<4 {
+      let (plain, left) = (drawn[i], drawn[8 + i])
+      debug_assert(left.ground == plain.ground && left.edge == plain.edge && left.corners == plain.corners && left.radius == plain.radius && left.shadow == plain.shadow, "\{i}: its kind's own to the point: \{left.ground} \{plain.ground}")
+      for same in [plain, left] {
+        debug_assert(tree.gradient_of(same.id) is None && tree.inset_shadows_of(same.id).length() == 0, "\{i}: one flat ground, nothing inside it")
+      }
+    }
+    for i in 0..<2 {
+      let (plain, own) = (drawn[i], drawn[4 + i])
+      let kind = if i == 0 { mobile_tokens::PanelKind::Sheet } else { mobile_tokens::PanelKind::Floating }
+      let said = match a_surface_test_plate(th, mobile_tokens::PanelAsk::{ kind, ground: plain.ground }) { Some(f) => f; None => abort("a plate") }
+      let want_edge = if said.line.0 > 0.0 { (said.line.0, mobile_tokens::over(said.fill.1, said.line.1)) } else { said.line }
+      debug_assert(said.fill.0 != said.fill.1 && own.ground == 0L && own.edge == want_edge, "\{i}: clear ground under gradient and pre-composited line: \{own.ground} \{own.edge.0}")
+      match tree.gradient_of(own.id) {
+        Some(g) => debug_assert(g.from == said.fill.0 && g.to == said.fill.1, "\{i}: from its head's colour into its foot's")
+        None => abort("no ground from head to foot")
+      }
+      let inside = tree.inset_shadows_of(own.id)
+      debug_assert(inside.length() == 1 && inside[0].color == said.inner[0].ink && inside[0].dy == said.inner[0].dy && inside[0].spread == said.inner[0].spread, "\{i}: its shade inside it, the one of its kind of plate")
+      debug_assert(own.corners == plain.corners && own.radius == plain.radius && own.w == plain.w && own.h == plain.h && own.shadow == plain.shadow, "\{i}: corners, size and shadow kept")
+      let mut asked = false
+      for ask in asks {
+        asked = asked || (ask.kind == kind && ask.ground == plain.ground)
+      }
+      debug_assert(asked, "\{i}: asked with the ground the look gives it")
+    }
+    for i in 2..<4 {
+      let (plain, own) = (drawn[i], drawn[4 + i])
+      debug_assert(own.ground == plain.ground && own.edge == plain.edge && tree.gradient_of(own.id) is None && tree.inset_shadows_of(own.id).length() == 0, "\{i}: no panel's plate, or one in a tone: as it was")
+    }
+    mobile_audit::assert_idle_quiet(t, label="panel plates")
+    t.dispose()
+  }
+}
+
+///| How many grounds `t` draws from the head's colour of `said` into its foot's, its first shade inside them.
+fn a_surface_test_cast(t : ui::Tester, said : mobile_tokens::PanelFace) -> Int {
+  let tree = match ui::view_tree() { Some(tr) => tr; None => abort("no tree") }
+  let mut n = 0
+  for d in t.drawn() {
+    match tree.gradient_of(d.id) {
+      Some(g) => {
+        let inside = tree.inset_shadows_of(d.id)
+        if g.from == said.fill.0 && g.to == said.fill.1 && d.ground == 0L && inside.length() == 1 && inside[0].dy == said.inner[0].dy && inside[0].spread == said.inner[0].spread {
+          n = n + 1
+        }
+      }
+      None => ()
+    }
+  }
+  n
+}
+
+test "a_surface: what opens over a page is cast in the panel face said at the page's root: a sheet's plate as the one at the foot, a tray's and an alert's as the floating one; with none said none of them is" {
+  let th = mobile_tokens::Theme::of(false)
+  let said = fn(kind : mobile_tokens::PanelKind, ground : Int64) -> mobile_tokens::PanelFace {
+    match a_surface_test_plate(th, mobile_tokens::PanelAsk::{ kind, ground }) { Some(f) => f; None => abort("a plate") }
+  }
+  let at_foot = said(mobile_tokens::PanelKind::Sheet, surface_fill(th, SurfaceKind::Sheet))
+  let floating = said(mobile_tokens::PanelKind::Floating, surface_fill(th, SurfaceKind::Dialog))
+  for faced in [false, true] {
+    for which in ["sheet", "tray", "alert"] {
+      let sheet = SheetHost::new()
+      let tray = TrayHost::new()
+      let alert = AlertHost::new()
+      let t = ui::Tester::tree(fn(root : view::View) {
+        let _ = root.box(fn(p : view::View) -> Unit {
+          mobile_tokens::provide_theme(p, fn() { false })
+          mobile_tokens::provide_safe_area(p, 59.0, 34.0)
+          if faced {
+            mobile_tokens::provide_panel_face(p, a_surface_test_plate)
+          }
+          let _ = p.fill().ground(view::Live::By(fn() { mobile_tokens::theme(p).canvas }))
+          let _ = Body(p, text=fn() { "A page" })
+          let _ = Sheet(p, host=sheet, head=fn(hd : view::View) {
+            let _ = SheetHead(hd, title=fn() { "A sheet" }, on_close=fn() { sheet.close() }, confirm=(fn() { "Done" }, fn() { () }))
+          }, content=fn(c : view::View) {
+            let _ = Body(c, text=fn() { "What it holds" })
+          })
+          let _ = MorphTray(p, host=tray)
+          let _ = Alert(p, host=alert)
+        })
+      }, w=393.0, h=852.0, platform=1)
+      let _ = t.frame(ms=16.0)
+      if which == "sheet" {
+        sheet.open(detent=Detent::Medium)
+      } else if which == "tray" {
+        tray.open(TrayStep::new("step", said=fn() { "A step" }, build=fn(pane, h) {
+          let _ = TrayPane(pane, title=fn() { "A step" }, close=fn() { h.close() }, children=fn(b) {
+            let _ = Body(b, text=fn() { "What it holds" })
+          })
+        }))
+      } else {
+        alert.show(title=fn() { "An alert" }, message=fn() { "What it asks" }, actions=fn() { [AlertAction::new("OK", on_press=fn() { () }, preferred=true)] })
+      }
+      mobile_audit::walk_on(t, 90)
+      let want = if which == "sheet" { at_foot } else { floating }
+      if which == "tray" {
+        let tree = match ui::view_tree() { Some(tr) => tr; None => abort("no tree") }
+        let want_fill = surface_panel_solid_fill(want, surface_fill(th, SurfaceKind::Dialog))
+        let mut solid_n = 0
+        let mut rim_n = 0
+        for d in t.drawn() {
+          if d.ground == want_fill && d.w > 300.0 {
+            solid_n = solid_n + 1
+          }
+          let ins = tree.inset_shadows_of(d.id)
+          if ins.length() == 1 && ins[0].color == want.inner[0].ink && ins[0].dy == want.inner[0].dy && ins[0].spread == want.inner[0].spread {
+            rim_n = rim_n + 1
+          }
+        }
+        debug_assert((solid_n >= 1) == faced && rim_n == (if faced { 1 } else { 0 }), "tray, a face said \{faced}: solid=\{solid_n}, rim=\{rim_n}")
+      } else {
+        let n = a_surface_test_cast(t, want)
+        debug_assert(n == (if faced { 1 } else { 0 }), "\{which}, a face said \{faced}: \{n} plate cast in it")
+      }
+      t.dispose()
+    }
+  }
+}
+
 test "a_surface: a field goes by the well of where it hangs: hung on another place, let go and hung back, its fill, line and shade are that place's at once, nothing laid out, and the well it left is asked no more" {
   let th = mobile_tokens::Theme::of(false)
   let said = match a_surface_test_well(th) { Some(w) => w; None => abort("a well") }
@@ -1906,4 +2093,349 @@ test "a_surface: a field goes by the well of where it hangs: hung on another pla
   }
   t.dispose()
   debug_assert(!live.watched(), "nothing of it left")
+}
+
+test "a_surface: a panel's plate goes by the face of where it hangs: hung on another place, let go and hung back, its ground from head to foot, its line and its shade are that place's at once, nothing laid out, and the face it left is asked no more" {
+  let th = mobile_tokens::Theme::of(false)
+  let nodes : Array[view::View] = []
+  let asks : Array[mobile_tokens::PanelAsk] = []
+  let live = signals::signal(true)
+  let t = a_surface_test_preset(fn() { mobile_tokens::MobilePreset::default() }, fn(page) {
+    nodes.push(page.box(fn(a : view::View) -> Unit {
+      mobile_tokens::provide_panel_face(a, fn(now : mobile_tokens::Theme, ask : mobile_tokens::PanelAsk) -> Option[mobile_tokens::PanelFace] {
+        asks.push(ask)
+        if live.get() { a_surface_test_plate(now, ask) } else { None }
+      })
+      let _ = a.fixed(10.0, 10.0)
+    }))
+    nodes.push(page.box(fn(b : view::View) -> Unit {
+      mobile_tokens::provide_panel_face(b, fn(_now : mobile_tokens::Theme, _ask : mobile_tokens::PanelAsk) -> Option[mobile_tokens::PanelFace] { None })
+      let _ = b.fixed(10.0, 10.0)
+    }))
+    let hung = page.box(fn(over : view::View) -> Unit {
+      let _ = over.inherit_context_from(nodes[0])
+    })
+    nodes.push(hung)
+    nodes.push(hung.box(fn(v : view::View) -> Unit {
+      let _ = v.fixed(200.0, 60.0)
+      let _ = surface(v, SurfaceKind::Dialog)
+    }))
+  })
+  let tree = match ui::view_tree() { Some(tr) => tr; None => abort("no tree") }
+  let first = a_surface_test_find(t, "the plate", fn(d) { d.id == nodes[3].id() })
+  debug_assert(asks.length() > 0 && asks[asks.length() - 1].kind == mobile_tokens::PanelKind::Floating, "asked as the plate that floats: \{asks.length()}")
+  let said = match a_surface_test_plate(th, asks[asks.length() - 1]) { Some(f) => f; None => abort("a plate") }
+  for step in 0..<4 {
+    if step == 1 {
+      let _ = nodes[2].inherit_context_from(nodes[1])
+    } else if step == 2 {
+      let _ = nodes[2].clear_context_origin()
+    } else if step == 3 {
+      let _ = nodes[2].inherit_context_from(nodes[0])
+    }
+    let _ = t.frame(ms=16.0)
+    let laid = t.frame_perf().tree_laid
+    let _ = t.frames(3, ms=16.0)
+    let plate = a_surface_test_find(t, "the plate", fn(d) { d.id == nodes[3].id() })
+    let inside = tree.inset_shadows_of(plate.id).length()
+    if step == 0 || step == 3 {
+      let want_edge = if said.line.0 > 0.0 { (said.line.0, mobile_tokens::over(said.fill.1, said.line.1)) } else { said.line }
+      debug_assert(plate.ground == 0L && plate.edge == want_edge && inside == 1 && tree.gradient_of(plate.id) is Some(_), "step \{step}: the face of where it hangs: \{plate.ground} \{inside}")
+      debug_assert(live.watched(), "and that face followed")
+    } else {
+      debug_assert(plate.ground == asks[asks.length() - 1].ground && inside == 0 && tree.gradient_of(plate.id) is None, "step \{step}: the look's own plate: \{plate.ground} \{inside}")
+      debug_assert(!live.watched(), "step \{step}: the face it left asked no more")
+    }
+    debug_assert(laid == 0 && plate.y == first.y && plate.h == first.h, "step \{step}: paint alone: \{laid}")
+  }
+  t.dispose()
+  debug_assert(!live.watched(), "nothing of it left")
+}
+
+test "a_surface: a fading gradient panel plate composites once, preserves caller layers when no face applies, and non-panels short-circuit panel_face_ctx" {
+  // 1. Fading a gradient panel plate (`shown < 1.0`) clears ground so only the gradient composites inside, while
+  //    keeping child content opaque and `tree_laid == 0`; at `shown == 1.0` the foot ground stays intact.
+  for kind in [SurfaceKind::Sheet, SurfaceKind::Dialog] {
+    let k = signals::signal(1.0)
+    let plate_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+    let t = a_surface_test_preset(fn() { mobile_tokens::MobilePreset::default() }, fn(p) {
+      mobile_tokens::provide_panel_face(p, a_surface_test_plate)
+      let _ = p.box(fn(v : view::View) -> Unit {
+        plate_ref.v = Some(v)
+        let _ = surface(v.fixed(260.0, 90.0), kind, shown=fn() { k.get() })
+        let _ = Body(v, text=fn() { "Panel body" })
+      })
+    })
+    let id = match plate_ref.v { Some(v) => v.id(); None => abort("no plate") }
+    let tree = match ui::view_tree() { Some(tr) => tr; None => abort("no tree") }
+    let th = mobile_tokens::Theme::light()
+    let pkind = if kind == SurfaceKind::Sheet { mobile_tokens::PanelKind::Sheet } else { mobile_tokens::PanelKind::Floating }
+    let face = match a_surface_test_plate(th, mobile_tokens::PanelAsk::{ kind: pkind, ground: surface_fill(th, kind) }) { Some(f) => f; None => abort("no face") }
+    for kv in [1.0, 0.5, 0.25, 0.0, 1.0] {
+      k.set(kv)
+      let _ = t.frame(ms=16.0)
+      debug_assert(t.frame_perf().tree_laid == 0, "shown=\{kv}: paint only")
+      let d = a_surface_test_find(t, "plate", fn(x) { x.id == id })
+      let want_edge = if face.line.0 > 0.0 {
+        (face.line.0, mobile_tokens::with_alpha(mobile_tokens::over(face.fill.1, face.line.1), kv))
+      } else {
+        (face.line.0, mobile_tokens::with_alpha(face.line.1, kv))
+      }
+      debug_assert(d.ground == 0L && d.edge == want_edge, "shown=\{kv}: ground \{d.ground}, edge \{d.edge.1} != \{want_edge.1}")
+      match tree.gradient_of(id) {
+        Some(g) => debug_assert(g.from == mobile_tokens::with_alpha(face.fill.0, kv) && g.to == mobile_tokens::with_alpha(face.fill.1, kv), "shown=\{kv}: gradient alpha")
+        None => abort("shown=\{kv}: missing gradient")
+      }
+      debug_assert(morph_tray_test_alpha(t, "Panel body") > 0.999, "shown=\{kv}: child stays opaque")
+    }
+    t.dispose()
+  }
+
+  // 2. Caller-bound gradient and inset_shadows before `surface(v, Sheet/Dialog)` are preserved when no face applies
+  //    or callback returns `None`, switch cleanly when hung on a faced parent, and restore when detached.
+  for kind in [SurfaceKind::Sheet, SurfaceKind::Dialog] {
+    let nodes : Array[view::View] = []
+    let t = a_surface_test_preset(fn() { mobile_tokens::MobilePreset::default() }, fn(p) {
+      let plain_src = p.box(fn(a : view::View) -> Unit {
+        mobile_tokens::provide_panel_face(a, fn(_th, _ask) { None })
+        let _ = a.fixed(2.0, 2.0)
+      })
+      let faced_src = p.box(fn(b : view::View) -> Unit {
+        mobile_tokens::provide_panel_face(b, a_surface_test_plate)
+        let _ = b.fixed(2.0, 2.0)
+      })
+      let hung = p.box(fn(h : view::View) -> Unit {
+        let _ = h.inherit_context_from(plain_src)
+        let _ = h.box(fn(v : view::View) -> Unit {
+          let _ = v.fixed(240.0, 80.0)
+          .gradient(view::Live::Is(Some(paint::linear_gradient(from=mobile_tokens::grey(0.2), to=mobile_tokens::grey(0.8)))))
+          .inset_shadows(view::Live::Is([paint::inset_shadow(color=mobile_tokens::grey(1.0), dx=0.0, dy=1.0, blur=2.0, spread=0.0)]))
+          let _ = surface(v, kind)
+          nodes.push(v)
+        })
+      })
+      nodes.push(plain_src)
+      nodes.push(faced_src)
+      nodes.push(hung)
+    })
+    let tree = match ui::view_tree() { Some(tr) => tr; None => abort("no tree") }
+    let vid = nodes[0].id()
+    let check_caller = fn(tag : String) {
+      match tree.gradient_of(vid) {
+        Some(g) => debug_assert(g.from == mobile_tokens::grey(0.2) && g.to == mobile_tokens::grey(0.8), "\{tag}: caller gradient")
+        None => abort("\{tag}: caller gradient lost")
+      }
+      debug_assert(tree.inset_shadows_of(vid).length() == 1 && tree.inset_shadows_of(vid)[0].blur == 2.0, "\{tag}: caller inset")
+    }
+    check_caller("initial none")
+    let _ = nodes[3].inherit_context_from(nodes[2])
+    let _ = t.frame(ms=16.0)
+    debug_assert(t.frame_perf().tree_laid == 0, "attach faced: laid == 0")
+    debug_assert(tree.inset_shadows_of(vid).length() == 1 && tree.inset_shadows_of(vid)[0].blur == 0.0, "faced inset applied")
+    let _ = nodes[3].clear_context_origin()
+    let _ = t.frame(ms=16.0)
+    debug_assert(t.frame_perf().tree_laid == 0, "detach faced: laid == 0")
+    check_caller("restored after detach")
+    t.dispose()
+  }
+
+  // 3. Non-panel kinds short-circuit `surface_panel_face_of` before reading `panel_face_ctx` (0 extra reruns).
+  for kind in [SurfaceKind::Canvas, SurfaceKind::Floating, SurfaceKind::Menu, SurfaceKind::Well, SurfaceKind::Pill, SurfaceKind::Raised, SurfaceKind::Knob] {
+    let root_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+    let calls : Array[mobile_tokens::PanelAsk] = []
+    let reads : Array[Bool] = []
+    let face = fn(th : mobile_tokens::Theme, ask : mobile_tokens::PanelAsk) -> Option[mobile_tokens::PanelFace] {
+      calls.push(ask)
+      a_surface_test_plate(th, ask)
+    }
+    let t = a_surface_test_preset(fn() { mobile_tokens::MobilePreset::default() }, fn(p) {
+      root_ref.v = Some(p)
+      mobile_tokens::provide_panel_face(p, face)
+      let _ = p.box(fn(v : view::View) -> Unit {
+        let _ = surface(v.fixed(180.0, 48.0), kind)
+        let _ = v.box(fn(c : view::View) -> Unit {
+          let _ = c.fixed(16.0, 16.0).ground(view::Live::By(fn() {
+            let b = surface_panel_face_of(c, kind) is Some(_)
+            reads.push(b)
+            if b { mobile_tokens::grey(0.1) } else { mobile_tokens::grey(0.9) }
+          }))
+        })
+      })
+    })
+    let root = match root_ref.v { Some(r) => r; None => abort("no root") }
+    let before = reads.length()
+    mobile_tokens::panel_face_ctx.provide_is(root, None)
+    let _ = t.frame(ms=16.0)
+    mobile_tokens::provide_panel_face(root, face)
+    let _ = t.frame(ms=16.0)
+    debug_assert(calls.length() == 0 && reads.length() == before, "non-panel must not subscribe to panel_face_ctx")
+    t.dispose()
+  }
+}
+
+test "a_surface: surface_panel_backing returns opaque solid midpoint for faced panels and theme ground otherwise" {
+  let top = 0xF9F9FFFFL
+  let bot = 0xE7E7F0FFL
+  let want_mid = mobile_tokens::lerp_color(top, bot, 0.5) | 0xFFL
+  let flat_face = fn(_th : mobile_tokens::Theme, _ask : mobile_tokens::PanelAsk) -> Option[mobile_tokens::PanelFace] {
+    Some(mobile_tokens::PanelFace::{ fill: (top, bot), line: (0.0, 0L), inner: [] })
+  }
+  for faced in [false, true] {
+    let sub_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+    let t = a_surface_test_preset(fn() { mobile_tokens::MobilePreset::default() }, fn(p) {
+      if faced {
+        mobile_tokens::provide_panel_face(p, flat_face)
+      }
+      let _ = p.box(fn(v : view::View) -> Unit {
+        let _ = surface(v.fixed(260.0, 90.0), SurfaceKind::Dialog)
+        let _ = v.box(fn(sub : view::View) -> Unit {
+          sub_ref.v = Some(sub)
+          let _ = sub.fixed(180.0, 48.0)
+        })
+      })
+    })
+    let sub = match sub_ref.v { Some(s) => s; None => abort("no sub") }
+    let got = signals::untracked(fn() { surface_panel_backing(sub, SurfaceKind::Dialog) })
+    let base = signals::untracked(fn() { surface_fill(mobile_tokens::theme(sub), SurfaceKind::Dialog) })
+    if faced {
+      debug_assert(got == want_mid, "faced backing got \{got}, want \{want_mid}")
+    } else {
+      debug_assert(got == base, "plain backing got \{got}, want \{base}")
+    }
+    t.dispose()
+  }
+}
+
+test "a_surface: unactivated panel_face leaves caller Live::By gradient and inset_shadows live and watched" {
+  for kind in [SurfaceKind::Sheet, SurfaceKind::Dialog] {
+    let shift = signals::signal(false)
+    let plate_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+    let c0 = mobile_tokens::grey(0.2)
+    let c1 = mobile_tokens::grey(0.6)
+    let tail = mobile_tokens::grey(0.9)
+    let t = a_surface_test_preset(fn() { mobile_tokens::MobilePreset::default() }, fn(p) {
+      mobile_tokens::provide_panel_face(p, fn(_th, _ask) { None })
+      let _ = p.box(fn(v : view::View) -> Unit {
+        plate_ref.v = Some(v)
+        let _ = v.fixed(240.0, 80.0)
+        .gradient(view::Live::By(fn() { Some(paint::linear_gradient(from=if shift.get() { c1 } else { c0 }, to=tail)) }))
+        .inset_shadows(view::Live::By(fn() { [paint::inset_shadow(color=if shift.get() { c1 } else { c0 }, dx=0.0, dy=1.0, blur=2.0, spread=0.0)] }))
+        let _ = surface(v, kind)
+      })
+    })
+    let id = match plate_ref.v { Some(v) => v.id(); None => abort("no plate") }
+    let tree = match ui::view_tree() { Some(tr) => tr; None => abort("no tree") }
+    debug_assert(shift.watched(), "caller signal stays watched")
+    shift.set(true)
+    let _ = t.frame(ms=16.0)
+    match tree.gradient_of(id) {
+      Some(g) => debug_assert(g.from == c1, "caller live gradient updated: \{g.from}")
+      None => abort("missing caller live gradient")
+    }
+    let ins = tree.inset_shadows_of(id)
+    debug_assert(ins.length() == 1 && ins[0].color == c1, "caller live inset shadow updated")
+    t.dispose()
+    debug_assert(!shift.watched(), "released on dispose")
+  }
+}
+
+test "a_surface: first-build active panel_face snapshots pre-existing static gradient and inset_shadows and restores them on None" {
+  for kind in [SurfaceKind::Sheet, SurfaceKind::Dialog] {
+    let enabled = signals::signal(true)
+    let plate_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+    let c0 = mobile_tokens::grey(0.25)
+    let c1 = mobile_tokens::grey(0.75)
+    let t = a_surface_test_preset(fn() { mobile_tokens::MobilePreset::default() }, fn(p) {
+      mobile_tokens::provide_panel_face(p, fn(th, ask) { if enabled.get() { a_surface_test_plate(th, ask) } else { None } })
+      let _ = p.box(fn(v : view::View) -> Unit {
+        plate_ref.v = Some(v)
+        let _ = v.fixed(240.0, 80.0)
+        .gradient(view::Live::Is(Some(paint::linear_gradient(from=c0, to=c1))))
+        .inset_shadows(view::Live::Is([paint::inset_shadow(color=c0, dx=0.0, dy=1.0, blur=2.0, spread=0.0)]))
+        let _ = surface(v, kind)
+      })
+    })
+    let id = match plate_ref.v { Some(v) => v.id(); None => abort("no plate") }
+    let tree = match ui::view_tree() { Some(tr) => tr; None => abort("no tree") }
+    enabled.set(false)
+    let _ = t.frames(3, ms=16.0)
+    match tree.gradient_of(id) {
+      Some(g) => debug_assert(g.from == c0 && g.to == c1, "restored first-build static gradient")
+      None => abort("lost first-build static gradient")
+    }
+    let ins = tree.inset_shadows_of(id)
+    debug_assert(ins.length() == 1 && ins[0].color == c0, "restored first-build static inset shadow")
+    t.dispose()
+    debug_assert(!enabled.watched(), "released on dispose")
+  }
+}
+
+test "a_surface: gradient panel plate edge is continuous across shown 1.0 to 0.9999 and 0.5 while invar_audit recognizes it as a ground" {
+  for kind in [SurfaceKind::Sheet, SurfaceKind::Dialog] {
+    let k = signals::signal(1.0)
+    let plate_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+    let t = a_surface_test_preset(fn() { mobile_tokens::MobilePreset::default() }, fn(p) {
+      mobile_tokens::provide_panel_face(p, a_surface_test_plate)
+      let _ = p.box(fn(v : view::View) -> Unit {
+        plate_ref.v = Some(v)
+        let _ = surface(v.fixed(260.0, 90.0), kind, shown=fn() { k.get() })
+      })
+    })
+    let id = match plate_ref.v { Some(v) => v.id(); None => abort("no plate") }
+    let _ = t.frame(ms=16.0)
+    let d1 = a_surface_test_find(t, "k1", fn(x) { x.id == id })
+    debug_assert(d1.ground == 0L, "k=1 gradient plate has clear ground")
+    k.set(0.9999)
+    let _ = t.frame(ms=16.0)
+    let d9999 = a_surface_test_find(t, "k9999", fn(x) { x.id == id })
+    debug_assert(d9999.ground == 0L && d9999.edge == d1.edge, "k=1.0 -> 0.9999 edge continuous: \{d1.edge.1} vs \{d9999.edge.1}")
+    k.set(0.5)
+    let _ = t.frame(ms=16.0)
+    let d5 = a_surface_test_find(t, "k05", fn(x) { x.id == id })
+    debug_assert(d5.ground == 0L && d5.edge == (d1.edge.0, mobile_tokens::with_alpha(d1.edge.1, 0.5)), "k=0.5 edge scales pre-composited line")
+    t.dispose()
+  }
+}
+
+test "a_surface: surface_panel_backing ignores panel_face on LiquidGlass and returns surface_fill" {
+  let sub_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+  let face = fn(_th : mobile_tokens::Theme, _ask : mobile_tokens::PanelAsk) -> Option[mobile_tokens::PanelFace] {
+    Some(mobile_tokens::PanelFace::{ fill: (0xF9F9FFFFL, 0xE7E7F0FFL), line: (0.0, 0L), inner: [] })
+  }
+  let t = a_surface_test_preset(fn() { mobile_tokens::MobilePreset::default().with_material(.LiquidGlass) }, fn(p) {
+    mobile_tokens::provide_panel_face(p, face)
+    let _ = p.box(fn(v : view::View) -> Unit {
+      sub_ref.v = Some(v)
+      let _ = v.fixed(180.0, 48.0)
+    })
+  })
+  let sub = match sub_ref.v { Some(s) => s; None => abort("no sub") }
+  let got = signals::untracked(fn() { surface_panel_backing(sub, SurfaceKind::Dialog) })
+  let want = signals::untracked(fn() { surface_fill(mobile_tokens::theme(sub), SurfaceKind::Dialog) })
+  debug_assert(got == want, "LiquidGlass backing must ignore panel_face: got \{got}, want \{want}")
+  t.dispose()
+}
+
+test "a_surface: surface_panel_solid_fill composites translucent fills over ground instead of forcing opaque white" {
+  let ground = 0x18181CFFL
+  let translucent = 0xFFFFFF80L
+  let plate = mobile_tokens::PanelFace::{ fill: (translucent, translucent), line: (0.0, 0L), inner: [] }
+  let got = surface_panel_solid_fill(plate, ground)
+  let want = mobile_tokens::over(ground, translucent) | 0xFFL
+  debug_assert(got == want && got != 0xFFFFFFFFL, "translucent solid fill must composite over ground: got \{got}, want \{want}")
+  // Also verify via surface_panel_backing in Dark Solid theme.
+  let sub_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+  let t = a_surface_test_preset(fn() { mobile_tokens::MobilePreset::default().with_dark(true) }, fn(p) {
+    mobile_tokens::provide_panel_face(p, fn(_th, _ask) { Some(plate) })
+    let _ = p.box(fn(v : view::View) -> Unit {
+      sub_ref.v = Some(v)
+      let _ = v.fixed(180.0, 48.0)
+    })
+  })
+  let sub = match sub_ref.v { Some(s) => s; None => abort("no sub") }
+  let th_ground = signals::untracked(fn() { surface_fill(mobile_tokens::theme(sub), SurfaceKind::Dialog) })
+  let backed = signals::untracked(fn() { surface_panel_backing(sub, SurfaceKind::Dialog) })
+  let want_backed = mobile_tokens::over(th_ground, translucent) | 0xFFL
+  debug_assert(backed == want_backed && backed != 0xFFFFFFFFL, "backing must composite translucent fill over theme ground: got \{backed}, want \{want_backed}")
+  t.dispose()
 }

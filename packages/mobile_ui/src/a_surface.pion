@@ -39,6 +39,8 @@
 
 import "mobile_tokens"
 import "paint"
+import "signals"
+import "ui"
 import "ui_context"
 import "view"
 
@@ -410,6 +412,80 @@ fn surface_sunk(th : mobile_tokens::Theme, sunk : Option[(mobile_tokens::Theme) 
   }
 }
 
+///| Which of a product's panels a surface of `kind` is the plate of (`mobile_tokens::PanelKind`): a `Sheet` the one that
+///| rises from the screen's foot, a `Dialog` the one that floats off its sides; any other is no panel's plate.
+fn surface_panel_of(kind : SurfaceKind) -> Option[mobile_tokens::PanelKind] {
+  match kind {
+    Sheet => Some(mobile_tokens::PanelKind::Sheet)
+    Dialog => Some(mobile_tokens::PanelKind::Floating)
+    _ => None
+  }
+}
+
+///| Opaque solid fill for a cast panel plate: uses `fill.1` when flat, or the midpoint between `fill.0` and `fill.1`
+///| when a vertical gradient was supplied, composited over `ground` (used by multi-step cards like `MorphTray` so step
+///| crossfades wipe cleanly with the exact same solid ground).
+fn surface_panel_solid_fill(plate : mobile_tokens::PanelFace, ground : Int64) -> Int64 {
+  let c = if plate.fill.0 == plate.fill.1 { plate.fill.1 } else { mobile_tokens::lerp_color(plate.fill.0, plate.fill.1, 0.5) }
+  mobile_tokens::over(ground, c) | 0xFFL
+}
+
+///| The active panel face for a surface of `kind` at `v` (followed; `None` for non-panel kinds without subscribing to
+///| `panel_face_ctx`).
+fn surface_panel_face_of(v : view::View, kind : SurfaceKind) -> Option[mobile_tokens::PanelFace] {
+  match surface_panel_of(kind) {
+    Some(p) =>
+    match mobile_tokens::panel_face_ctx.get(v) {
+      Some(f) => {
+        let th = mobile_tokens::theme(v)
+        f(th, mobile_tokens::PanelAsk::{ kind: p, ground: surface_fill(th, kind) })
+      }
+      None => None
+    }
+    None => None
+  }
+}
+
+///| The opaque solid backing colour for a panel of `kind` at `v` (used by `MorphTray`'s `step_crossfade` `fill_by`).
+fn surface_panel_backing(v : view::View, kind : SurfaceKind) -> Int64 {
+  let th = mobile_tokens::theme(v)
+  let ground = surface_fill(th, kind)
+  if liquid_drawn(v) {
+    return ground
+  }
+  match surface_panel_face_of(v, kind) {
+    Some(plate) => surface_panel_solid_fill(plate, ground)
+    None => ground
+  }
+}
+
+///| Binds a cast panel face's rim and inset bevels onto a non-interactive overlay node (`MorphTray`'s `rim` sibling
+///| after its `card`) so a step crossfade's solid backing never covers them; draws nothing when no panel face applies
+///| or on liquid glass.
+fn surface_panel_rim(v : view::View, kind : SurfaceKind) -> Unit {
+  let _ = v
+  .edge(view::Live::By(fn() {
+    if liquid_drawn(v) {
+      (0.0, 0L)
+    } else {
+      match surface_panel_face_of(v, kind) {
+        Some(plate) => plate.line
+        None => (0.0, 0L)
+      }
+    }
+  }))
+  .inset_shadows(view::Live::By(fn() {
+    if liquid_drawn(v) {
+      []
+    } else {
+      match surface_panel_face_of(v, kind) {
+        Some(plate) => inset_shadows_of(plate.inner)
+        None => []
+      }
+    }
+  }))
+}
+
 ///| A field's filled ground on `v`: the `Well` surface with a field's corners (`radius`, where not `field_r`; `drawn_by`
 ///| as `surface`'s), or, where its subtree sinks its fields in a well of its own (`mobile_tokens::provide_field_well`,
 ///| followed with where the field hangs: one in what opens over a page and is hung on another goes on with that one's
@@ -552,6 +628,11 @@ fn surface_shadow_layers(th : mobile_tokens::Theme, up : SurfaceLift) -> Array[m
 ///| round that one, so a cut in it shows what a cut in that one shows. Its own fill must cover what it passes, even on glass.
 ///| `shadow_by`: a shadow that turns as the thing is held or lifted. `sunk`: a field's well as a product sinks its own
 ///| (`surface_field`), followed: its fill, its line and its shades where it says them, the kind's own where it says none.
+///|
+///| A panel's plate (`surface_panel_of`: a `Sheet`, a `Dialog`) in its kind's own fill is cast as its subtree's panel
+///| face says (`mobile_tokens::provide_panel_face`, followed with where it hangs): its ground from
+///| head to foot, its line and its shades in the place of the kind's fill and rim, drawn with its ground wherever that
+///| is drawn (`drawn_by`, `corners_by`). Paint alone, and none of it on glass. With none said nothing is otherwise.
 fn surface_drawn(
   v : view::View,
   kind : SurfaceKind,
@@ -570,6 +651,8 @@ fn surface_drawn(
   tone~ : mobile_tokens::SurfaceTone = mobile_tokens::SurfaceTone::Kind,
   lip~ : SurfaceLip = SurfaceLip::KindLip,
   sunk? : (mobile_tokens::Theme) -> Option[mobile_tokens::FieldWell],
+  flat_panel~ : Bool = false,
+  panel_chrome~ : Bool = true,
 ) -> view::View {
   let prev = surface_place_ctx.untracked(v)
   let held_on = prev.on
@@ -580,14 +663,36 @@ fn surface_drawn(
   // (only a plain well or pill lets the glass show. A piece that goes over other content must cover it, and a
   // surface in a tone keeps the ground its words are drawn for. Both `on_glass` and the material are followed at draw time)
   let flat_glass = !part_of && tone == mobile_tokens::SurfaceTone::Kind && liquid is None && fill_by is None && (kind == SurfaceKind::Well || kind == SurfaceKind::Pill)
+  // (a panel's plate is cast in the face of where it hangs, followed, so one opened over a page and hung on another
+  // place goes on with that one's; a plate in a tone or a fill said for it keeps that)
+  let panel = match surface_panel_of(kind) {
+    Some(p) if tone == mobile_tokens::SurfaceTone::Kind && fill_by is None => Some(p)
+    _ => None
+  }
+  let faced = fn(th : mobile_tokens::Theme) -> Option[mobile_tokens::PanelFace] {
+    match panel {
+      Some(p) => {
+        match mobile_tokens::panel_face_ctx.get(v) {
+          Some(f) => {
+            if liquid is Some(_) && liquid_drawn(v) {
+              return None
+            }
+            f(th, mobile_tokens::PanelAsk::{ kind: p, ground: surface_fill_in(th, kind, on, held_under, part_of=is_part) })
+          }
+          None => None
+        }
+      }
+      None => None
+    }
+  }
   surface_covers(v, kind)
   if tells {
     surface_tells_at(v, prev, kind, radius~, part_of~, flat_on_glass=flat_glass, liquid?=liquid, tone~)
   }
   // (a card standing on what is not one keeps a crisp look's line round it)
   let lined = kind == SurfaceKind::Well && on != SurfaceKind::Well && !part_of && fill_by is None && !(tone is Solid(_))
-  // (fast path: static solid surface with no fade, custom fill, tone or liquid look — single closure, zero glass lookup)
-  let solid_fast = liquid is None && fill_by is None && shown is None && tone == mobile_tokens::SurfaceTone::Kind && sunk is None
+  // (fast path: static solid surface with no fade, custom fill, tone or liquid look, and no panel's plate — single closure, zero glass lookup)
+  let solid_fast = liquid is None && fill_by is None && shown is None && tone == mobile_tokens::SurfaceTone::Kind && sunk is None && panel is None
   let solid_fill = if solid_fast && !flat_glass {
     let _ = v.ground(view::Live::By(fn() { surface_fill_in(mobile_tokens::theme(v), kind, on, held_under, part_of=is_part) }))
     None
@@ -603,12 +708,26 @@ fn surface_drawn(
     None
   } else {
     let compute_solid = fn() -> Int64 {
+      let k = match shown {
+        Some(f) => f()
+        None => 1.0
+      }
       let c = match fill_by {
         Some(f) => f()
         None => {
           let th = mobile_tokens::theme(v)
           if surface_sunk(th, sunk) is Some(well) {
             well.fill
+          } else if faced(th) is Some(plate) {
+            if flat_panel {
+              surface_panel_solid_fill(plate, surface_fill_in(th, kind, on, held_under, part_of=is_part))
+            } else if plate.fill.0 != plate.fill.1 {
+              // (a gradient plate paints its own interior once via `View::gradient`, so leave ground clear to avoid
+              // double-compositing when fading or translucent and to keep edges continuous across `shown == 1.0`)
+              0L
+            } else {
+              plate.fill.1
+            }
           } else if flat_glass && surface_on_glass_round(v) && liquid_drawn(v) {
             mobile_tokens::liquid_pill_on_glass(th.dark)
           } else {
@@ -621,10 +740,7 @@ fn surface_drawn(
           }
         }
       }
-      match shown {
-        Some(f) => mobile_tokens::with_alpha(c, f())
-        None => c
-      }
+      if shown is Some(_) { mobile_tokens::with_alpha(c, k) } else { c }
     }
     match liquid {
       Some(look) => {
@@ -653,7 +769,21 @@ fn surface_drawn(
       if has_liquid && liquid_drawn(v) {
         (0.0, 0L)
       } else {
-        let (w, c) = surface_rim(mobile_tokens::theme(v), kind)
+        let th = mobile_tokens::theme(v)
+        let (w, c) = match faced(th) {
+          Some(plate) =>
+          if !panel_chrome {
+            (0.0, 0L)
+          } else {
+            let (lw, lc) = plate.line
+            if !flat_panel && plate.fill.0 != plate.fill.1 && lw > 0.0 {
+              (lw, mobile_tokens::over(plate.fill.1, lc))
+            } else {
+              (lw, lc)
+            }
+          }
+          None => surface_rim(th, kind)
+        }
         match shown {
           Some(f) => (w, mobile_tokens::with_alpha(c, f()))
           None => (w, c)
@@ -691,6 +821,66 @@ fn surface_drawn(
         None => []
       }
     }))
+  }
+  if panel is Some(_) && (!flat_panel || panel_chrome) {
+    // (a cast plate: its ground from its head's colour into its foot's, and its shades inside its outline; faded with
+    // its fill, and none where the face says none for this look. Bound lazily on first active face so a caller's own
+    // gradient and inset shadows bound before `surface(v, ...)` stay untouched when no face applies; once a face
+    // activates, `surface` owns both slots on `v` alongside `ground`/`edge` and restores only the pre-existing static
+    // snapshot if the face later returns `None` — a caller that needs a live `Live::By` gradient or inset shadow to
+    // survive a dynamic panel face places it on an inner node.)
+    let fade = fn() -> Double {
+      match shown {
+        Some(f) => f()
+        None => 1.0
+      }
+    }
+    let bound = ui::ref_new(false)
+    let bind_plate = fn() {
+      if bound.v {
+        return
+      }
+      bound.v = true
+      if !flat_panel {
+        let prev_grad = v.tree.gradient_of(v.id())
+        let _ = v.gradient(view::Live::By(fn() {
+          match faced(mobile_tokens::theme(v)) {
+            Some(plate) =>
+            if plate.fill.0 != plate.fill.1 {
+              let k = fade()
+              Some(paint::linear_gradient(from=mobile_tokens::with_alpha(plate.fill.0, k), to=mobile_tokens::with_alpha(plate.fill.1, k)))
+            } else {
+              None
+            }
+            None => prev_grad
+          }
+        }))
+      }
+      if panel_chrome {
+        let prev_insets = v.tree.inset_shadows_of(v.id()).copy()
+        let _ = v.inset_shadows(view::Live::By(fn() {
+          match faced(mobile_tokens::theme(v)) {
+            Some(plate) => {
+              if shown is None {
+                return inset_shadows_of(plate.inner)
+              }
+              let k = fade()
+              let inner : Array[mobile_tokens::InsetShadowLayer] = Array::with_capacity(plate.inner.length())
+              for d in plate.inner {
+                inner.push(mobile_tokens::InsetShadowLayer::{ ..d, ink: mobile_tokens::with_alpha(d.ink, k) })
+              }
+              inset_shadows_of(inner)
+            }
+            None => prev_insets
+          }
+        }))
+      }
+    }
+    v.reacts(fn() { faced(mobile_tokens::theme(v)) is Some(_) }, at_start=true, fn(has_face : Bool) {
+      if has_face {
+        bind_plate()
+      }
+    })
   }
   // (a tone's wash from its head into its own fill at its foot)
   match tone {

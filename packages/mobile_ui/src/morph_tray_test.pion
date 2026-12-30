@@ -1477,3 +1477,248 @@ test "morph tray: a card's head and a whole pane tell the key face their × as t
     t.dispose()
   }
 }
+
+test "morph tray: a panel face casts the tray in a solid fill with an overlay rim above step crossfades across 3 steps and fast back+push" {
+  let top = 0xF9F9FFFFL
+  let bot = 0xE7E7F0FFL
+  let want_fill = mobile_tokens::lerp_color(top, bot, 0.5) | 0xFFL
+  let rim_ink = 0xFFFFFFFFL
+  let face = fn(_th : mobile_tokens::Theme, _ask : mobile_tokens::PanelAsk) -> Option[mobile_tokens::PanelFace] {
+    Some(
+      mobile_tokens::PanelFace::{
+        fill: (top, bot),
+        line: (0.5, 0x00000018L),
+        inner: [
+          mobile_tokens::InsetShadowLayer::{ ink: rim_ink, dx: 0.0, dy: 1.5, blur: 0.0, spread: 0.0 },
+          mobile_tokens::InsetShadowLayer::{ ink: 0x00000014L, dx: 0.0, dy: -0.5, blur: 0.0, spread: 0.0 },
+        ],
+      },
+    )
+  }
+  for hz in [60.0, 120.0, 240.0] {
+    let dt = 1000.0 / hz
+    let host = TrayHost::new()
+    let log : Array[String] = []
+    let root_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+    let t = ui::Tester::tree(fn(root : view::View) {
+      root_ref.v = Some(root)
+      let _ = root.box(fn(frame : view::View) -> Unit {
+        mobile_tokens::provide_theme(frame, fn() { false })
+        mobile_tokens::provide_platform(frame, mobile_tokens::MobilePlatform::Ios)
+        mobile_tokens::provide_safe_area(frame, 59.0, 34.0)
+        mobile_tokens::provide_panel_face(frame, face)
+        let _ = frame.fill().clip().ground(view::Live::By(fn() { mobile_tokens::theme(frame).canvas }))
+        let _ = frame.box(fn(page : view::View) -> Unit {
+          let _ = page.fill().padding(view::Live::Is((16.0, 80.0, 16.0, 0.0)))
+          let _ = Body(page, text=fn() { "Your items" })
+        })
+        let _ = MorphTray(frame, host~)
+      })
+    }, w=393.0, h=852.0, platform=1)
+    let tree = match root_ref.v { Some(r) => r.tree; None => abort("no root") }
+    t.set_frame_period(dt)
+    let _ = t.frames(3, ms=dt)
+    host.open(morph_tray_test_menu(log))
+    mobile_audit::walk_on(t, 90)
+    // Verify plate uses opaque solid fill, and overlay rim sits AFTER card with intact inset bevels.
+    let check_layers = fn(stage : String) {
+      let drawn = t.drawn()
+      let mut plate_idx = -1
+      let mut rim_idx = -1
+      let mut backing_idx = -1
+      let mut vis_titles = 0
+      for i = 0; i < drawn.length(); i = i + 1 {
+        let d = drawn[i]
+        if d.ground == want_fill && d.w > 300.0 && d.h > 100.0 {
+          if plate_idx < 0 { plate_idx = i } else { backing_idx = i }
+        }
+        if d.ground == 0L && d.edge.0 == 0.5 && tree.inset_shadows_of(d.id).length() == 2 && d.w > 300.0 {
+          rim_idx = i
+        }
+        if (d.words == "New item" || d.words == "Follow one" || d.words == "Bring one in" || d.words == "Confirm step") && d.alpha > 0.01 {
+          vis_titles = vis_titles + 1
+        }
+      }
+      debug_assert(plate_idx >= 0, "\{stage} (\{hz}Hz): solid plate not found")
+      debug_assert(rim_idx > plate_idx, "\{stage} (\{hz}Hz): overlay rim must draw after plate (plate=\{plate_idx}, rim=\{rim_idx})")
+      if backing_idx >= 0 {
+        debug_assert(rim_idx > backing_idx, "\{stage} (\{hz}Hz): overlay rim must draw after step backing (backing=\{backing_idx}, rim=\{rim_idx})")
+      }
+      debug_assert(vis_titles >= 1, "\{stage} (\{hz}Hz): blank frame (0 visible step titles)")
+    }
+    check_layers("open")
+    let confirm_step = fn() {
+      TrayStep::new("confirm", said=fn() { "Confirm step" }, build=fn(p, h) {
+        let _ = p.padding(view::Live::Is((24.0, 24.0, 24.0, 24.0))).gap(view::Live::Is(12.0))
+        let _ = Title(p, text=fn() { "Confirm step" })
+        let _ = Body(p, text=fn() { "Ready to finish." })
+        let _ = Button(p, label=fn() { "Back" }, on_press=fn() { h.back() })
+      })
+    }
+    let n = (hz / 30.0).to_int()
+    // 3-step transition: menu -> short -> confirm, plus fast mid-flight back() + push(page).
+    host.push(morph_tray_test_short())
+    for f = 0; f < n; f = f + 1 {
+      let _ = t.frame(ms=dt)
+      if f >= 2 { debug_assert(t.frame_perf().tree_laid == 0, "step1 (\{hz}Hz) f=\{f}: laid == 0") }
+      check_layers("step1")
+    }
+    host.push(confirm_step())
+    for f = 0; f < n; f = f + 1 {
+      let _ = t.frame(ms=dt)
+      if f >= 2 { debug_assert(t.frame_perf().tree_laid == 0, "step2 (\{hz}Hz) f=\{f}: laid == 0") }
+      check_layers("step2")
+    }
+    // Fast mid-flight back + push to 3rd distinct step
+    host.back()
+    for f = 0; f < n; f = f + 1 {
+      let _ = t.frame(ms=dt)
+      if f >= 2 { debug_assert(t.frame_perf().tree_laid == 0, "fast_back (\{hz}Hz) f=\{f}: laid == 0") }
+      check_layers("fast_back")
+    }
+    host.push(morph_tray_test_page())
+    for f = 0; f < n * 2; f = f + 1 {
+      let _ = t.frame(ms=dt)
+      if f >= 2 { debug_assert(t.frame_perf().tree_laid == 0, "fast_push (\{hz}Hz) f=\{f}: laid == 0") }
+      check_layers("fast_push")
+    }
+    mobile_audit::walk_on(t, 120)
+    check_layers("settled")
+    mobile_audit::assert_mobile_native(t)
+    mobile_audit::assert_idle_quiet(t, label="faced morph tray \{hz}Hz")
+    t.dispose()
+  }
+}
+
+test "morph tray: default and LiquidGlass trays do not mount a rim overlay node" {
+  let face = fn(_th : mobile_tokens::Theme, _ask : mobile_tokens::PanelAsk) -> Option[mobile_tokens::PanelFace] {
+    Some(
+      mobile_tokens::PanelFace::{
+        fill: (0xF9F9FFFFL, 0xE7E7F0FFL),
+        line: (0.5, 0x00000018L),
+        inner: [mobile_tokens::InsetShadowLayer::{ ink: 0xFFFFFFFFL, dx: 0.0, dy: 1.5, blur: 0.0, spread: 0.0 }],
+      },
+    )
+  }
+  let run_case = fn(mat : mobile_tokens::SurfaceMaterial, mode : Int) -> (Int, Int) {
+    // mode: 0 = no provide_panel_face, 1 = provide_panel_face -> None, 2 = provide_panel_face -> Some
+    let host = TrayHost::new()
+    let log : Array[String] = []
+    let root_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+    let t = ui::Tester::tree(fn(root : view::View) {
+      root_ref.v = Some(root)
+      let _ = root.box(fn(frame : view::View) -> Unit {
+        mobile_tokens::provide_preset(frame, fn() { mobile_tokens::MobilePreset::default().with_material(mat) })
+        mobile_tokens::provide_platform(frame, mobile_tokens::MobilePlatform::Ios)
+        mobile_tokens::provide_safe_area(frame, 59.0, 34.0)
+        if mode == 1 {
+          mobile_tokens::provide_panel_face(frame, fn(_th, _ask) { None })
+        } else if mode == 2 {
+          mobile_tokens::provide_panel_face(frame, face)
+        }
+        let _ = frame.fill().clip().ground(view::Live::By(fn() { mobile_tokens::theme(frame).canvas }))
+        let _ = MorphTray(frame, host~)
+      })
+    }, w=393.0, h=852.0, platform=1)
+    let tree = match root_ref.v { Some(r) => r.tree; None => abort("no root") }
+    let _ = t.frames(3, ms=16.0)
+    host.open(morph_tray_test_menu(log))
+    mobile_audit::walk_on(t, 90)
+    let drawn = t.drawn()
+    let mut rim_nodes = 0
+    for d in drawn {
+      if d.ground == 0L && d.edge.0 == 0.5 && tree.inset_shadows_of(d.id).length() == 1 && d.w > 300.0 {
+        rim_nodes = rim_nodes + 1
+      }
+    }
+    let count = drawn.length()
+    t.dispose()
+    (count, rim_nodes)
+  }
+  let (plain_n, plain_rim) = run_case(mobile_tokens::SurfaceMaterial::Solid, 0)
+  let (none_n, none_rim) = run_case(mobile_tokens::SurfaceMaterial::Solid, 1)
+  let (faced_n, faced_rim) = run_case(mobile_tokens::SurfaceMaterial::Solid, 2)
+  let (glass_plain_n, glass_plain_rim) = run_case(mobile_tokens::SurfaceMaterial::LiquidGlass, 0)
+  let (glass_faced_n, glass_faced_rim) = run_case(mobile_tokens::SurfaceMaterial::LiquidGlass, 2)
+  debug_assert(plain_rim == 0 && none_rim == 0 && none_n == plain_n, "plain/None must mount 0 rim: plain=(\{plain_n},\{plain_rim}) none=(\{none_n},\{none_rim})")
+  debug_assert(faced_rim == 1 && faced_n == plain_n + 1, "active Solid face mounts exactly 1 rim: faced=(\{faced_n},\{faced_rim}) vs plain=\{plain_n}")
+  debug_assert(glass_plain_rim == 0 && glass_faced_rim == 0 && glass_faced_n == glass_plain_n, "LiquidGlass mounts 0 rim even with face: glass_plain=(\{glass_plain_n},\{glass_plain_rim}) glass_faced=(\{glass_faced_n},\{glass_faced_rim})")
+}
+
+test "morph tray: dynamic Light(None) -> Dark(Some) -> Light(None) and LiquidGlass lazily mounts rim once and clears with laid == 0" {
+  let dark = signals::signal(false)
+  let mat = signals::signal(mobile_tokens::SurfaceMaterial::Solid)
+  let host = TrayHost::new()
+  let log : Array[String] = []
+  let root_ref : signals::Ref[Option[view::View]] = ui::ref_new(None)
+  let face = fn(th : mobile_tokens::Theme, _ask : mobile_tokens::PanelAsk) -> Option[mobile_tokens::PanelFace] {
+    if th.dark {
+      Some(
+        mobile_tokens::PanelFace::{
+          fill: (0x24242CFFL, 0x16161CFFL),
+          line: (0.5, 0xFFFFFF22L),
+          inner: [
+            mobile_tokens::InsetShadowLayer::{ ink: 0xFFFFFF30L, dx: 0.0, dy: 1.5, blur: 0.0, spread: 0.0 },
+            mobile_tokens::InsetShadowLayer::{ ink: 0x00000040L, dx: 0.0, dy: -0.5, blur: 0.0, spread: 0.0 },
+          ],
+        },
+      )
+    } else {
+      None
+    }
+  }
+  let t = ui::Tester::tree(fn(root : view::View) {
+    root_ref.v = Some(root)
+    let _ = root.box(fn(frame : view::View) -> Unit {
+      mobile_tokens::provide_preset(frame, fn() { mobile_tokens::MobilePreset::default().with_dark(dark.get()).with_material(mat.get()) })
+      mobile_tokens::provide_platform(frame, mobile_tokens::MobilePlatform::Ios)
+      mobile_tokens::provide_safe_area(frame, 59.0, 34.0)
+      mobile_tokens::provide_panel_face(frame, face)
+      let _ = frame.fill().clip().ground(view::Live::By(fn() { mobile_tokens::theme(frame).canvas }))
+      let _ = MorphTray(frame, host~)
+    })
+  }, w=393.0, h=852.0, platform=1)
+  let tree = match root_ref.v { Some(r) => r.tree; None => abort("no root") }
+  let _ = t.frames(3, ms=16.0)
+  host.open(morph_tray_test_menu(log))
+  mobile_audit::walk_on(t, 90)
+  let count_active_rim = fn() -> (Int, Int) {
+    let drawn = t.drawn()
+    let mut active = 0
+    for d in drawn {
+      if d.ground == 0L && d.edge.0 == 0.5 && tree.inset_shadows_of(d.id).length() == 2 && d.w > 300.0 {
+        active = active + 1
+      }
+    }
+    (drawn.length(), active)
+  }
+  // 1. Light (None): 0 rim mounted.
+  let (light_n, light_active) = count_active_rim()
+  debug_assert(light_active == 0, "Light(None) must have 0 active rim")
+  // 2. Switch to Dark (Some): lazily mounts rim once right after card.
+  dark.set(true)
+  let _ = t.frames(2, ms=16.0)
+  let (dark_n, dark_active) = count_active_rim()
+  debug_assert(dark_active == 1 && dark_n == light_n + 1, "Dark(Some) mounts 1 rim: dark=(\{dark_n},\{dark_active}) vs light=\{light_n}")
+  // 3. Switch back to Light (None): rim clears edge/inset_shadows with laid == 0.
+  dark.set(false)
+  let _ = t.frame(ms=16.0)
+  debug_assert(t.frame_perf().tree_laid == 0 && t.frame_perf().laid == 0, "Dark -> Light must have laid == 0")
+  let (_, back_light_active) = count_active_rim()
+  debug_assert(back_light_active == 0, "Light(None) clears rim edge/inset_shadows")
+  // 4. Switch to Dark + LiquidGlass: rim stays clear with laid == 0.
+  dark.set(true)
+  mat.set(mobile_tokens::SurfaceMaterial::LiquidGlass)
+  let _ = t.frame(ms=16.0)
+  debug_assert(t.frame_perf().tree_laid == 0 && t.frame_perf().laid == 0, "Light -> Dark+LiquidGlass must have laid == 0")
+  let (_, glass_active) = count_active_rim()
+  debug_assert(glass_active == 0, "Dark+LiquidGlass clears rim edge/inset_shadows")
+  // 5. Switch back to Dark + Solid: rim re-activates with laid == 0.
+  mat.set(mobile_tokens::SurfaceMaterial::Solid)
+  let _ = t.frame(ms=16.0)
+  debug_assert(t.frame_perf().tree_laid == 0 && t.frame_perf().laid == 0, "LiquidGlass -> Solid must have laid == 0")
+  let (re_n, re_active) = count_active_rim()
+  debug_assert(re_active == 1 && re_n == dark_n, "re-activated without remounting duplicate rim: (\{re_n},\{re_active})")
+  mobile_audit::assert_idle_quiet(t, label="dynamic lazy rim")
+  t.dispose()
+}

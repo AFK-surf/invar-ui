@@ -47,8 +47,20 @@ The rules below are of two kinds; tell them apart before changing anything.
   and never an argument of a component: how its tactile keys are cast (`provide_key_face`: the shades inside and round
   a key in its lip's place, the key that closes told from the others by `KeyRole` and alone given a tone; one answer
   for all of a key, asked of its own ground and the press as it stands) and the well its fields are sunk in
-  (`provide_field_well`: fill, line and the shade inside; its line only where Layer A lets a field have one). Both
-  are followed with where a key or a field hangs. With neither said nothing is drawn otherwise.
+  (`provide_field_well`: fill, line and the shade inside; its line only where Layer A lets a field have one). A third
+  is the plate its panels are cast in (`provide_panel_face`: a sheet's, a tray's, a dialog's and a floating card's
+  ground from head to foot, its line and the shades inside, the plate at the screen's foot told from the floating one
+  by `PanelKind`; asked of a panel's own plate alone, the surfaces of kind `Sheet` and `Dialog`: a tray, a dialog, an
+  alert and a floating card all stand on a `Dialog` plate, so `PanelKind::Floating` is that kind's, and what floats as
+  a control, `SurfaceKind::Floating`'s round button, capsule, tab bar or toast, is no panel and is never asked, nor a
+  menu, a well or a pill; a morphing tray (`MorphTray`) casts its plate in an opaque solid fill (`fill.1` when flat, or
+  the midpoint of `fill.0` and `fill.1` composited over `ask.ground`, matching its step crossfade backing) and draws the
+  face's rim and inset bevels on a lazily-mounted non-interactive overlay sibling over its steps so crossfade backings
+  never cover them, while sheets, dialogs and alerts keep vertical gradients; when no panel face activates, a caller's
+  own `gradient`/`inset_shadows` on the same node are
+  left untouched, and once a panel face activates, `surface` owns those two slots alongside `ground`/`edge` and restores
+  only a pre-existing static snapshot if the face later returns `None` — a caller needing a live `Live::By` gradient or
+  inset shadow to survive a dynamic panel face places it on an inner node). All are followed with where a key, a field or a panel hangs. With none said nothing is drawn otherwise.
   Each is a product's opt-in: the rules below that name a capsule button, a borderless field, a floating tab bar or the
   four weights say the library's own look, and a look that turns them keeps every Layer A rule. What a component draws comes of the theme by role
   (`ButtonStyle`, `SurfaceTone`, `Theme::corner`, `motion_feel_ctx`), never a colour, a radius or a spring of its own:

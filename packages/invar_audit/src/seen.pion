@@ -51,9 +51,36 @@ pub fn align_ground_alpha(d : view::Drawn) -> Double {
   (d.ground & 0xFFL).to_int().to_double() / 255.0 * d.alpha
 }
 
-///| Whether `d` draws a ground of its own (a box with a fill, or a glass of its own over a clear fill).
+///| A ground's minimum effective alpha across its solid fill or gradient endpoints, scaled by `d.alpha` (used for
+///| full-coverage occlusion checks).
+pub fn align_ground_min_alpha(tree : view::Tree, d : view::Drawn) -> Double {
+  let solid = align_ground_alpha(d)
+  let grad = match tree.gradient_of(d.id) {
+    Some(g) => {
+      let fa = (g.from & 0xFFL).to_int()
+      let ta = (g.to & 0xFFL).to_int()
+      (if fa < ta { fa } else { ta }).to_double() / 255.0 * d.alpha
+    }
+    None => 0.0
+  }
+  if solid > grad { solid } else { grad }
+}
+
+///| Whether `d` draws a ground of its own (a box with a fill, a visible gradient, or a glass of its own over a clear fill).
 pub fn align_is_ground(d : view::Drawn) -> Bool {
-  d.w > 0.5 && d.h > 0.5 && d.words.length() == 0 && d.image is None && (align_ground_alpha(d) > 0.01 || (d.glass is Some(_) && d.alpha > 0.01))
+  let grad_alpha = match ui::view_tree() {
+    Some(tree) =>
+    match tree.gradient_of(d.id) {
+      Some(g) => {
+        let fa = (g.from & 0xFFL).to_int()
+        let ta = (g.to & 0xFFL).to_int()
+        (if fa > ta { fa } else { ta }).to_double() / 255.0 * d.alpha
+      }
+      None => 0.0
+    }
+    None => 0.0
+  }
+  d.w > 0.5 && d.h > 0.5 && d.words.length() == 0 && d.image is None && (align_ground_alpha(d) > 0.01 || (d.glass is Some(_) && d.alpha > 0.01) || grad_alpha > 0.01)
 }
 
 ///| Whether `d` is a line drawn between things: a ground of a seen fill (not a glass) a pixel or so thin.

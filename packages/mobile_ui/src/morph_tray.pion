@@ -381,28 +381,30 @@ fn morph_tray_up(s : view::View, host : TrayHost, mine : Int, laid : () -> (Doub
   let _ = Scrim(s, on_dismiss=close, shown_at=fn(t : Double) { shown.value_at(t) }, moving_at=fn(t : Double) { shown.goes_at(t) })
   // (the card: as big as the room, its ground and its cut drawn where its edges are)
   // (the card's shape where its edges are drawn, in a node as big as the room)
-  let shape = fn(v : view::View) -> view::GroundShape {
+  let shape_box = fn(v : view::View) -> view::GroundShape {
     let (w, h) = room()
     let l = el.shown(v)
     let t = et.shown(v)
     let r = er.shown(v)
     let b = eb.shown(v)
     let c = ec.shown(v)
-    let (lx, ly, _, _) = signals::untracked(laid)
-    host.seen.v = (lx + l, ly + t, w - l - r, h - t - b)
     view::GroundShape::{ dx: l, dy: t, dw: -(l + r), dh: -(t + b), corners: Some((c, c, c, c)) }
   }
-  // (its ground: drawn only, taking no press, so a press on the scrim round it reaches the scrim)
-  let ground : signals::Ref[Option[view::View]] = ui::ref_new(None)
+  let shape = fn(v : view::View) -> view::GroundShape {
+    let (w, h) = room()
+    let box = shape_box(v)
+    let (lx, ly, _, _) = signals::untracked(laid)
+    host.seen.v = (lx + box.dx, ly + box.dy, w + box.dw, h + box.dh)
+    box
+  }
+  // (its ground: drawn only, taking no press, so a press on the scrim round it reaches the scrim; a cast panel face's
+  // fill is kept opaque and flat here so `step_crossfade`'s solid backing matches it, while its rim and inset bevels
+  // are drawn on the non-interactive overlay sibling after `card` so the backing never covers them)
   let glass = LiquidLook::sheet(overlay=true)
-  let _ = Surface(s, kind=SurfaceKind::Dialog, radius=SurfaceRadius::Keep, liquid=glass, drawn_by=fn() {
-    // (before its node is made, the shape seen from the layer: read, so it is drawn anew once the node is there)
-    match ground.v {
-      Some(g) => shape(g)
-      None => shape(s)
-    }
-  }, children=fn(g : view::View) -> Unit {
-    ground.v = Some(g)
+  let _ = s.box(fn(g : view::View) -> Unit {
+    let _ = surface_drawn(g, SurfaceKind::Dialog, radius=SurfaceRadius::Keep, liquid=glass, drawn_by=fn() {
+      shape(g)
+    }, flat_panel=true, panel_chrome=false)
     let _ = g
     .over(view::Live::Is(true))
     .presses(view::Live::Is(false))
@@ -460,7 +462,7 @@ fn morph_tray_up(s : view::View, host : TrayHost, mine : Int, laid : () -> (Doub
       let ks = host.keys.get()
       if ks.length() > 0 { ks[ks.length() - 1] } else { "" }
     }
-    step_crossfade(card, now=top_key, ground=SurfaceKind::Dialog, dir=fn() { host.nav_dir.v }, pane=fn(pane : view::View, key : String, on : () -> Bool, _crowded : () -> Bool) -> Unit {
+    step_crossfade(card, now=top_key, ground=SurfaceKind::Dialog, fill_by=fn() { surface_panel_backing(card, SurfaceKind::Dialog) }, dir=fn() { host.nav_dir.v }, pane=fn(pane : view::View, key : String, on : () -> Bool, _crowded : () -> Bool) -> Unit {
       let step = match step_of(key) {
         Some(x) => x
         None => return
@@ -509,6 +511,35 @@ fn morph_tray_up(s : view::View, host : TrayHost, mine : Int, laid : () -> (Doub
         let _ = ui::scroll_box(pane, fill=false, bar=false, fn(held : view::View) -> Unit { (step.build)(held, host) }).shrink(view::Live::Is(1.0))
       }
     })
+  })
+  // (a panel face's rim and inset bevels drawn over the card's content so a step crossfade's solid backing never
+  // covers them; mounted lazily on first active non-glass panel face so default and liquid-glass trays allocate zero
+  // extra views or subscriptions)
+  let rim_mounted = ui::ref_new(false)
+  let mount_rim = fn() -> Unit {
+    if rim_mounted.v {
+      return
+    }
+    rim_mounted.v = true
+    let _ = s.box(fn(rim : view::View) -> Unit {
+      let _ = motion_owns(rim, placed=false)
+      .over(view::Live::Is(true))
+      .presses(view::Live::Is(false))
+      .points(view::Live::Is(false))
+      .ground_drawn(view::Live::By(fn() { shape_box(rim) }))
+      .group_alpha(view::Live::By(fn() { if faded { shown.shown(rim) } else { 1.0 } }))
+      surface_panel_rim(rim, SurfaceKind::Dialog)
+      if faded {
+        let _ = rim.visual_look(alpha_only=true, fn(t : Double) -> (Double, Double, Double, Double) {
+          (swap.value_at(t), 0.0, 0.0, if swap.goes_at(t) { -1.0 } else { 1.0e300 })
+        })
+      }
+    })
+  }
+  s.reacts(fn() { !liquid_drawn(s) && surface_panel_face_of(s, SurfaceKind::Dialog) is Some(_) }, at_start=true, fn(has_face : Bool) {
+    if has_face {
+      mount_rim()
+    }
   })
 }
 

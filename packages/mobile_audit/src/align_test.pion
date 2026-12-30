@@ -674,3 +674,46 @@ test "align: an outer side still cuts a disc inside a wider clip with zero layou
   debug_assert(faults.length() == 1, faults.join(" | "))
   t.dispose()
 }
+
+test "align: an opaque gradient knob covers a cut mark under it, while a translucent gradient knob still reports cut" {
+  let faults = fn(from : Int64, to : Int64, group : Double, knob : Double, at : Double) -> Int {
+    let t = ui::Tester::tree(fn(root : view::View) {
+      let _ = root.ground(view::Live::Is(0xFFFFFFFFL))
+      let _ = root.box(fn(track : view::View) -> Unit {
+        let _ = track.width(view::Live::Is(Some(200.0))).height(view::Live::Is(Some(24.0))).margin(view::Live::Is((40.0, 40.0, 0.0, 0.0))).group_alpha(view::Live::Is(group))
+        let _ = track.box(fn(cut : view::View) -> Unit {
+          let _ = cut.over(view::Live::Is(true), edges=(Some(0.0), Some(9.0), None, None)).width(view::Live::Is(Some(100.0))).height(view::Live::Is(Some(6.0))).clips(view::Live::Is(true))
+          let _ = cut.box(fn(fill : view::View) -> Unit {
+            let _ = fill.over(view::Live::Is(true), edges=(Some(0.0), Some(0.0), None, None)).width(view::Live::Is(Some(200.0))).height(view::Live::Is(Some(6.0))).radius(view::Live::Is(3.0)).ground(view::Live::Is(0x0A84FFFFL))
+          })
+        })
+        let _ = track.box(fn(it : view::View) -> Unit {
+          let _ = it
+          .over(view::Live::Is(true), edges=(Some(at), Some(2.0), None, None))
+          .width(view::Live::Is(Some(20.0)))
+          .height(view::Live::Is(Some(20.0)))
+          .radius(view::Live::Is(10.0))
+          .gradient(view::Live::Is(Some(paint::linear_gradient(from~, to~))))
+          .alpha(view::Live::Is(knob))
+        })
+      })
+    }, w=300.0, h=120.0, platform=1)
+    let _ = t.frames(2, ms=16.0)
+    let said = align_test_faults(t, "cut:").length()
+    t.dispose()
+    said
+  }
+  let opq = [
+    faults(0xE0E0E0FFL, 0xC8C8C8FFL, 1.0, 1.0, 90.0),
+    faults(0xE0E0E0FFL, 0xC8C8C8FFL, 0.5, 1.0, 90.0),
+    faults(0xE0E0E0FFL, 0xC8C8C8FFL, 1.0, 0.5, 90.0),
+    faults(0xE0E0E0FFL, 0xC8C8C8FFL, 0.5, 0.5, 90.0),
+    faults(0xE0E0E0FFL, 0xC8C8C8FFL, 0.5, 1.0, 120.0),
+  ]
+  debug_assert(opq == [0, 0, 1, 1, 1], "opaque gradient knob: \{opq[0]}\{opq[1]}\{opq[2]}\{opq[3]}\{opq[4]}")
+  let trans = [
+    faults(0xE0E0E0FFL, 0xC8C8C880L, 1.0, 1.0, 90.0),
+    faults(0xE0E0E0FFL, 0xC8C8C880L, 0.5, 1.0, 90.0),
+  ]
+  debug_assert(trans == [1, 1], "translucent gradient knob must still report cut: \{trans[0]}\{trans[1]}")
+}

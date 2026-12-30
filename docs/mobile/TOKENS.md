@@ -380,6 +380,16 @@ sheet; a field standing in a card keeps the fill and the shades and takes no lin
 corners, its size and the inks of what is written stay the look's; a floating search capsule is no well and stays as
 it is. A field goes by the well of where it hangs, as a key by its face.
 
+**A product's own panel face** (`provide_panel_face`, `PanelFace`): the same for the plate of what opens over a page,
+a `Sheet`, a `DockWindow`'s card, a `MorphTray`, a `Dialog`, an alert and the floating cards (`ColorPicker`,
+`InspectorCard`, `OptionFormCard`, `ReactionPicker`): `mobile_tokens::provide_panel_face(v, fn(th, ask) { … })`
+answers its `fill` from head to foot, the `line` inside its outline and the shades inside it (`inner`), or `None` for
+the look's own flat ground. `ask.kind` tells the plate that rises from the foot (`PanelKind::Sheet`) from the one that
+floats off every side (`Floating`), `ask.ground` is the fill the look gives it. Its corners, its size, its shadow and
+all it holds stay the look's; nothing of it on glass. A plate goes by the face of where it hangs, as a key and a field do.
+Only those plates are asked (the surfaces of kind `Sheet` and `Dialog`): a control that floats (a round button, a
+capsule, the tab bar, a toast), a menu, a well and a pill keep the look's, a face said or not.
+
 ## Type
 
 Apple's HIG text styles, the titles a step quieter than Apple's. Dynamic Type scales the size and the line box
