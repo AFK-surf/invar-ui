@@ -157,7 +157,7 @@ an error there adds nothing, which leaves `main` more to run and never less. It 
 clean run. Local gates still run every test in scope.
 One macOS job (`macOS arm64`, `macos.yml`)
 runs full `--native-only`: the native checks and the Playground's own tests side by side (Linux skips those tests and
-says so). It compares the Playground tests against a verified `reach-snap-v1` snapshot saved on `main`
+says so). It compares the Playground tests against a verified `reach-snap-v2` snapshot saved on `main`
 only (missing or invalid snapshot, a new pin or toolchain runs all tests in a pull request; unchanged runs such as `scripts/`, `.github/`
 or `docs/` skip them all). On `main` it goes the Linux job's way: it builds the tests, links the Playground's app
 (`packages/playground_window`, which a pull request only checks) and has it draw one picture, saves the

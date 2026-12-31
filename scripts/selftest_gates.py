@@ -1212,21 +1212,28 @@ def check_ci_tested():
     import json
     import subprocess
 
-    def package(env="e", name="demo", **tests):
-        return dict(package=name, stable_id="packages/" + name, env_fp=env, tests=[dict(name=n, fp=fp) for n, fp in tests.items()])
+    def package(env="e", pure_inits="p", name="demo", **tests):
+        return dict(
+            package=name,
+            stable_id="packages/" + name,
+            env_fp=env,
+            pure_inits_fp=pure_inits,
+            tests=[dict(name=n, fp=fp) for n, fp in tests.items()],
+        )
 
     def snap(*packages, verified=True):
-        return dict(format="reach-snap-v1", hash_mode="h", verified=verified, packages=list(packages))
+        return dict(format="reach-snap-v2", hash_mode="h", verified=verified, packages=list(packages))
 
-    now = snap(package(env="", a="1", b="2", c="3"), package(name="other", d="4"), verified=False)
+    now = snap(package(env="", pure_inits="", a="1", b="2", c="3"), package(name="other", d="4"), verified=False)
     ours = snap(package(a="1", b="old"), package(name="gone", x="1"))
     for snaps, want in (
         ([ours], [package(a="1")]),
         # The pull request's own test, one it left behind main's, one no longer there
         ([ours, snap(package(a="older", b="2", z="9"))], [package(a="1", b="2")]),
         ([snap(package(a="older", b="2")), ours], [package(b="2", a="1")]),
-        # Two environments are never mixed: the one most of the package passed in
+        # Two environments or pure-init digests are never mixed: the pair most of the package passed in
         ([ours, snap(package(env="f", b="2", c="3"))], [package(env="f", b="2", c="3")]),
+        ([ours, snap(package(pure_inits="q", b="2", c="3"))], [package(pure_inits="q", b="2", c="3")]),
         ([ours, snap(package(env="f", b="old"), package(name="other", d="4"))], [package(a="1"), package(name="other", d="4")]),
         ([ours, snap(package(a="1"), package(name="other", d="5"))], [package(a="1")]),
         # Even: the first given
@@ -1292,6 +1299,7 @@ def check_ci_tested():
                 dict(origin={"head_repository_id": 2}), dict(origin={"head_sha": base}), dict(run={"event": "push"}), dict(run={"conclusion": "failure"}),
                 dict(run={"status": "in_progress", "conclusion": None}), dict(run={"path": ".github/workflows/other.yml"}),
                 dict(text="{"), dict(text=kept.replace("true", "false")), dict(text=kept.replace("env_fp", "env")),
+                dict(text=kept.replace("pure_inits_fp", "pure_inits")),
                 dict(fails="pulls"), dict(fails="artifacts"), dict(fails="download"), dict(commits=()), dict(dry="{"),
                 dict(dry=json.dumps(snap(package(a="9")))), dict(key=False, text=json.dumps(snap(package(a="9"))))):
         assert ask_main(**bad) is None, bad
@@ -1367,14 +1375,14 @@ def check_ci_reach():
         prefix = "pin-"
         key = prefix + "a" * 40 + "-"
         assert not ci_reach.baseline(root, prefix, "")
-        snap = {"format": "reach-snap-v1", "verified": True, "packages": [{"package": "demo"}]}
+        snap = {"format": "reach-snap-v2", "verified": True, "packages": [{"package": "demo"}]}
         path.write_text(json.dumps(snap))
         good = key + ci_reach.digest(path)
         assert ci_reach.baseline(root, prefix, good) == path
         assert not ci_reach.baseline(root, "other-", good)
         path.write_text(json.dumps(snap) + " ")
         assert not ci_reach.baseline(root, prefix, good)
-        for bad in ("{", "[]", json.dumps(dict(snap, verified=False))):
+        for bad in ("{", "[]", json.dumps(dict(snap, verified=False)), json.dumps(dict(snap, format="reach-snap-v1"))):
             path.write_text(bad)
             assert not ci_reach.digest(path)
         out = root / "outputs"
@@ -1600,9 +1608,9 @@ case " $* " in
     done
     if [ -n "$write_path" ]; then
       if [ "$STUB_SNAP_VERIFIED" = "false" ]; then
-        echo '{"format":"reach-snap-v1","verified":false,"packages":[{"package":"invar_playground"}]}' > "$write_path"
+        echo '{"format":"reach-snap-v2","verified":false,"packages":[{"package":"invar_playground"}]}' > "$write_path"
       else
-        echo '{"format":"reach-snap-v1","verified":true,"packages":[{"package":"invar_playground","rev":"new"}]}' > "$write_path"
+        echo '{"format":"reach-snap-v2","verified":true,"packages":[{"package":"invar_playground","rev":"new"}]}' > "$write_path"
       fi
     fi
     if [ "$STUB_SELECTED" = "0" ]; then
@@ -1670,7 +1678,7 @@ esac
             return r.returncode, asked, r.stdout + r.stderr, out_txt, saved_snap, runner_temp
 
     prefix = "pion-reach-macos-v1-test-"
-    base_snap = json.dumps({"format": "reach-snap-v1", "verified": True, "packages": [{"package": "invar_playground"}]})
+    base_snap = json.dumps({"format": "reach-snap-v2", "verified": True, "packages": [{"package": "invar_playground"}]})
     with tempfile.TemporaryDirectory() as td:
         p = Path(td) / "s.json"
         p.write_text(base_snap, encoding="utf-8")

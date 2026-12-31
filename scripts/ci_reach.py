@@ -16,7 +16,7 @@ def digest(path):
         snap = json.loads(raw)
     except (OSError, ValueError, RecursionError):
         return None
-    if (isinstance(snap, dict) and snap.get("format") == "reach-snap-v1"
+    if (isinstance(snap, dict) and snap.get("format") == "reach-snap-v2"
             and snap.get("verified") is True and snap.get("packages")):
         return hashlib.sha256(raw).hexdigest()
     return None
@@ -68,8 +68,8 @@ def publish(root, result):
 
 def passed_as_now(now, snaps):
     """Of the tests as they stand (`now`, a snapshot no run verified), those one of `snaps` saw pass by that very
-    fingerprint: what main need not run again. A package is of one environment, so of the one most of them passed in, the
-    first of `snaps` where two are even; Pion runs all of it where that is not this run's."""
+    fingerprint: what main need not run again. A package is of one environment and pure-init digest, so of the pair most
+    of them passed in, the first of `snaps` where two are even; Pion runs all of it where that is not this run's."""
     packages = []
     for package in now["packages"]:
         want = {t["name"]: t["fp"] for t in package["tests"]}
@@ -77,11 +77,17 @@ def passed_as_now(now, snaps):
         for snap in snaps:
             for theirs in snap["packages"]:
                 if theirs["stable_id"] == package["stable_id"]:
-                    passed.setdefault(theirs["env_fp"], {}).update(
+                    key = (theirs["env_fp"], theirs["pure_inits_fp"])
+                    passed.setdefault(key, {}).update(
                         (t["name"], t["fp"]) for t in theirs["tests"] if want.get(t["name"]) == t["fp"])
-        env, tests = max(passed.items(), key=lambda of: len(of[1]), default=("", {}))
+        (env, pure_inits), tests = max(passed.items(), key=lambda of: len(of[1]), default=(("", ""), {}))
         if tests:
-            packages.append(dict(package, env_fp=env, tests=[dict(name=n, fp=fp) for n, fp in tests.items()]))
+            packages.append(dict(
+                package,
+                env_fp=env,
+                pure_inits_fp=pure_inits,
+                tests=[dict(name=n, fp=fp) for n, fp in tests.items()],
+            ))
     return dict(now, verified=True, packages=packages)
 
 
