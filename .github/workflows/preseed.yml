@@ -150,7 +150,9 @@ jobs:
             fi
             timeout --foreground "${remaining}s" "$PIONC" "$@"
           }
-          pionc test -D INVAR_LOOKS_EVERY=4 --no-run
+          # Populate .reach sidecars and reachfp/ in CAS without running or recording any test passes.
+          pionc test -D INVAR_LOOKS_EVERY=4 --no-run --write-reach "$RUNNER_TEMP/preseed-reach.json"
+          rm -f "$RUNNER_TEMP/preseed-reach.json"
           pionc check --target wasm32 --json
           pionc check --json packages/playground
           pionc check --target wasm32 --json website/app
