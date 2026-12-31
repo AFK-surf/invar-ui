@@ -27,14 +27,25 @@ internal_host = re.compile(
 # (including every PR commit under GitHub's refs/pull/N/merge) and index/HEAD strictly require `"lucide"`.
 LEGACY_MOBILE_TIP = "49e020e958bc29ab90542dc712bd0abc6afeb4ca"
 
-# GitHub's squash names each other author of a pull request in a `Co-authored-by` trailer, so a commit an agent signed
-# passes here as a pull request and breaks `main` once merged. Refused before the merge.
+# GitHub adds co-authors when squashing. Reject agent authors before merging and allow only human
+# GitHub noreply addresses in the trailers GitHub adds to the history.
 AGENT_DOMAINS = ("@anthropic.com",)
-# Already on `main` with such a trailer (#496, #761). Their messages cannot change.
-LANDED_WITH_TRAILER = {
-    "552e8f7091e76944621d0dfef17b8de74d21f8f3",
-    "b87b8beeaf7967e24fff14998b609ac8084aa9b1",
-}
+GITHUB_COMMITTER = "noreply" + "@github.com"
+GITHUB_COAUTHOR = re.compile(
+    r"Co-authored-by:\s+[^<>\s][^<>]*<\d+\+[a-z0-9-]+@users\.noreply\.github\.com>\s*", re.I | re.A
+)
+AGENT_NAME = re.compile(r"\[bot\]|claude|codex|copilot|gemini|anthropic|openai", re.I | re.A)
+# The agent trailer in #496 is already on `main`. Its message cannot change.
+LANDED_WITH_TRAILER = {"552e8f7091e76944621d0dfef17b8de74d21f8f3"}
+
+
+def has_disallowed_trailer(message, *, allow_github_squash_human=False):
+    if not allow_github_squash_human:
+        return bool(trailer.search(message))
+    return any(
+        not GITHUB_COAUTHOR.fullmatch(line) or AGENT_NAME.search(line)
+        for line in message.split("\n") if trailer.match(line)
+    )
 
 
 _PRIVATE_NON_IP_MARKERS = (
@@ -189,12 +200,12 @@ def main():
         head_sha = git("rev-parse", "HEAD").decode().strip()
 
         # Fetch all commit SHAs and messages in a single git log invocation.
-        log_out = git("log", "--format=%H%x1f%ae%x1f%B%x1e", revision).decode("utf-8", errors="replace")
+        log_out = git("log", "--format=%H%x1f%ae%x1f%ce%x1f%B%x1e", revision).decode("utf-8", errors="replace")
         for rec in log_out.split("\x1e"):
             rec = rec.lstrip("\n")
             if not rec or "\x1f" not in rec:
                 continue
-            sha, author, message = rec.split("\x1f", 2)
+            sha, author, committer, message = rec.split("\x1f", 3)
             sha = sha.strip()
             if not sha:
                 continue
@@ -202,7 +213,10 @@ def main():
             if args.commits and author.strip().lower().endswith(AGENT_DOMAINS):
                 print(f"{sha}: authored by an agent; amend it with your own name (git commit --amend --reset-author)")
                 failed = True
-            if sha not in LANDED_WITH_TRAILER and (private_reference(message) or trailer.search(message)):
+            if args.commits is None and sha in LANDED_WITH_TRAILER:
+                continue
+            github_squash = args.commits is None and committer.strip().lower() == GITHUB_COMMITTER
+            if private_reference(message) or has_disallowed_trailer(message, allow_github_squash_human=github_squash):
                 print(f"{sha}: private reference or disallowed trailer")
                 failed = True
 
