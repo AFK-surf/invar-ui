@@ -30,7 +30,14 @@ test "color_shapes: every icon stays on its square, stands in its middle, and fi
       let edge = size * 0.053
       debug_assert(all[0] >= edge && all[1] >= edge && all[2] <= size - edge && all[3] <= size - edge, "\{icon.name} at \{size}: \{all[0]}, \{all[1]}, \{all[2]}, \{all[3]}")
       let (w, h) = (all[2] - all[0], all[3] - all[1])
-      debug_assert((if w > h { w } else { h }) >= size * 0.8, "\{icon.name} at \{size}: \{w} by \{h}")
+      // The two desktops share a view. Keep the smaller one both narrower and lower than the studio.
+      let (wide, high) = (w * color_side / size, h * color_side / size)
+      let fits = match icon.name {
+        "mini-pc" => (wide - 12.0).abs() < 0.05 && (high - 5.0).abs() < 0.05
+        "mini-pc-studio" => (wide - 14.0).abs() < 0.05 && (high - 7.5).abs() < 0.05
+        _ => (if w > h { w } else { h }) >= size * 0.8
+      }
+      debug_assert(fits, "\{icon.name} at \{size}: \{w} by \{h}")
       debug_assert((all[0] + all[2] - size).abs() < size * 0.045 && (all[1] + all[3] - size).abs() < size * 0.045, "\{icon.name} at \{size}: \{all[0]}, \{all[1]}, \{all[2]}, \{all[3]}")
     }
   }
