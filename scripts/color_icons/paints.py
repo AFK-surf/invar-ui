@@ -112,4 +112,15 @@ PAINTS = {
     # A mark that stands by itself: dark on light ground, light on dark.
     "graphite_turned": (180, "474A53FF", "0E0F12FF", "FFFFFFFF", "D3D5DAFF"),
     "black": same("3A3D45FF", "0E0F12FF"),
+    # The two turns of brushed metal and the light that runs back in from the right.
+    "alloy_left": same("333D5478", "333D5400", 90),
+    "alloy_right": same("333D5478", "333D5400", 270),
+    "light_right": same("FFFFFF4D", "FFFFFF00", 270),
+    "recess": same("585D69FF", "BAC0CAFF"),
+    # Light through the glass of a display.
+    "azure": same("0B2ED7FF", "139BFFFF", 195),
+    "lagoon": same("008077FF", "44F399FF", 212),
+    "iris": same("3224DDFF", "FE81BAFF", 152),
+    "violet": same("FFA2BCFF", "503CEEFF", 206),
+    "bloom": same("8EFFFF00", "8EFFFF90", 165),
 }

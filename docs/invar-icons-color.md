@@ -37,7 +37,8 @@ The unit is a sixteenth of the square, as in the outline set, and the outline of
 1. **Few parts, each large.** One to four, and each can be named in a word. Where it looks empty, work on the volume and the light, never add a part. No
    stitches, vents, small print or hair lines; what is printed on a thing is a unit thick.
 2. **One colour, and one plain material beside it.** The large surface has the colour; metal, paper or graphite is what it is held by.
-3. **Size by weight.** The longest side is 14. A full square stops at 13, a wide card is 14 by 10 or 11, a round thing is 14. It stands in the middle of its square.
+3. **Size by weight.** The longest side is usually 14. A full square stops at 13, a wide card is 14 by 10 or 11, a round thing is 14. It stands in the middle of its square.
+   The two desktops keep their relative sizes even at 16 points. Including the top and foot, `mini-pc` is 12 by 5 and `mini-pc-studio` is 14 by 7.5.
 4. **Light comes from above.** A fill is lighter at the top. Its shade is a deeper colour of its own, never black over it.
 
 | Part of the light | Measure |
@@ -52,8 +53,9 @@ One thing is drawn one way in all of them: a star, a screen, a knob, a cloud and
 ## Adding one
 
 1. Draw it in its group in `scripts/color_icons` (`talk`, `papers`, `hours`, `make`, `money`, `devices`, `foldable`, `tools`, `travel`, `nature`, `signs`, `logos`).
-   A name is that of an icon of the outline set; only the ways a folding phone is held, `music-album` and the marks of `logos` have names of their own (`OWN` in the script). A mark keeps its
-   owner's outline (`icon_trace` reads the path) and takes the light of the set, nothing else.
+   Start with the name of the outline, as for `mini-pc` and `smartphone-island`. The drawings with names of their own are `music-album`, `mini-pc-studio`,
+   `monitor-windows`, `smartphone-android` and `laptop-pro` (`OWN` in the script), the ways a folding phone is held and the marks of `logos`.
+   A mark keeps its owner's outline (`icon_trace` reads the path) and takes the light of the set, nothing else.
 2. `python3 scripts/gen_color_icons.py` writes the package's data; `--check` is what the gates ask.
 3. `pionc test -p invar_icons_color` holds every icon to its square: its margin, its size, its middle.
 4. Look at it: `DESKTOP_SHOTS_ONLY=icons-color INVAR_COLOR_ICONS=mail,lock` with `packages/desktop_shots` draws it large and at 32, 24, 20 and 16, on light and on dark.
