@@ -932,8 +932,16 @@ def test_hygiene_rules():
     assert check_hygiene.private_reference("ping dev-" + "office-1")
     assert check_hygiene.private_reference("mail alice@" + "acme.io")
     assert not check_hygiene.private_reference("mail lin@example.com")
-    assert not check_hygiene.private_reference("40333372+zanwei@users.noreply.github.com")
+    human = "Co-authored-by: Lin <12345+lin@users.noreply.github.com>"
+    assert not check_hygiene.private_reference(human)
     assert check_hygiene.trailer.search("Co-Authored-" + "By: Bot <bot@example.com>")
+    assert check_hygiene.has_disallowed_trailer(human)
+    both = human + "\nCo-Authored-By: Lin Q <12346+lin-q@users.noreply.github.com>"
+    assert not check_hygiene.has_disallowed_trailer(both, allow_github_squash_human=True)
+    for name in ("Lin [BOT]", "Claude", "CoDeX", "Copilot", "Gemini", "Anthropic", "OpenAI"):
+        assert check_hygiene.has_disallowed_trailer(
+            f"Co-authored-by: {name} <12345+lin@users.noreply.github.com>", allow_github_squash_human=True
+        ), name
     assert check_hygiene.pack_name(b'pub fn pack_name() -> String { "lucide" }') == b"lucide"
     assert check_hygiene.pack_name(b'// pub fn pack_name() -> String { "central" }\npub fn pack_name() -> String { "lucide" }') == b"lucide"
 

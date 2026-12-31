@@ -10,7 +10,7 @@ Runs:
      - `check_arch.py`: the system read past `platform.pion` of either library's tokens is RED, called or handed on; there,
        in a comment, in a test GREEN; the two apps `ui.py new` copies are held to what any page is held to
      - `check_hygiene.py`: index/HEAD rejects "open", legacy-mobile-tip ancestor allows "open", GitHub refs/pull/N/merge
-       PR commit with "open" is RED, all history rejects "iconists"
+       PR commit with "open" is RED, all history rejects "iconists". Only GitHub squashes in history may name human co-authors.
      - `check_invar_rev.py`: retired repository URL (with or without `.git`) in manifest or lock is RED;
        a CI workflow or the playground's tools on another Pion compiler RED, all on one GREEN
      - `check_color.py`: a palette kept two ways and a hex colour in the libraries are RED; black, white, seeds GREEN
@@ -465,6 +465,45 @@ def test_unified_hygiene_merge_history():
         git(root, "commit", "-q", "--allow-empty", "-m", "by an agent", "--author", "Agent <agent" + "@anthropic.com>")
         rc, out = run_hygiene(root, "--commits", main_sha)
         assert rc == 1 and "authored by an agent" in out, f"expected an agent's commit RED:\n{out}"
+
+    # The same human co-author is RED on a pull request and GREEN after GitHub squashes it.
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        git(root, "init", "-q", "-b", "main")
+        git(root, "config", "user.name", "Lin")
+        git(root, "config", "user.email", "lin@example.com")
+        git(root, "config", "commit.gpgsign", "false")
+        git(root, "commit", "-q", "--allow-empty", "-m", "main base")
+        github = "noreply" + "@github.com"
+        human = "Co-authored-by: Lin <12345+lin@users.noreply.github.com>"
+
+        def squash(message, committer=github):
+            git(root, "-c", f"committer.email={committer}", "commit", "-q", "--allow-empty", "-m", "squash", "-m", message)
+            return git(root, "rev-parse", "HEAD")
+
+        sha = squash(human)
+        rc, out = run_hygiene(root, "--commits", "HEAD^")
+        assert rc == 1 and f"{sha}: private reference or disallowed trailer" in out, f"expected a PR co-author RED:\n{out}"
+        rc, out = run_hygiene(root)
+        assert rc == 0, f"expected a human co-author on a GitHub squash GREEN:\n{out}"
+
+        # Scan once and check every offending commit, so one failure cannot mask another.
+        rejected = [
+            squash(human, "lin@example.com"),
+            squash("Co-authored-by: Claude <noreply" + "@anthropic.com>"),
+            squash("Co-authored-by: Copilot <12345+copilot[bot]@users.noreply.github.com>"),
+            squash("Co-authored-by: Lin <12345+gemini@users.noreply.github.com>"),
+            squash("Co-authored-by: Lin <lin@users.noreply.github.com>"),
+            squash(human + " extra text"),
+            squash(human + "\nCo-authored-by: Bot <bot@example.com>"),
+            squash(human + "\nGenerated-by: Tool"),
+            squash("Assisted-by: Tool\n" + human),
+            squash("Signed-off-by: Tool[bot] <bot@example.com>"),
+        ]
+        rc, out = run_hygiene(root)
+        assert rc == 1 and set(out.splitlines()) == {
+            f"{sha}: private reference or disallowed trailer" for sha in rejected
+        }, f"expected only disallowed trailers RED:\n{out}"
 
     # Unrelated-history merge where side-branch ever touched "iconists" must be RED even if in legacy-mobile-tip
     with tempfile.TemporaryDirectory() as td:
