@@ -182,9 +182,8 @@ struct RowsNearPane {
   mut moved : Double
   // (of each column of rows it scrolls, by its node, the row to hold and where the column comes in sight)
   cols : Map[view::NodeId, () -> Option[(view::View, RowsNearSeen)]]
-  // (whether the window keeps what it has drawn, to be asked of them; and whether no frame is drawn since it was told to)
-  mut kept : Bool
-  mut fresh : Bool
+  // (the first frame the window was asked to keep for these columns, if any)
+  mut kept_from : Option[Int]
 }
 
 ///| Those of the columns that scroll, each kept by its node.
@@ -199,7 +198,7 @@ fn rows_near_panes_of(col : view::View) -> Array[RowsNearPane] {
       Some(p) if p.v == v => p
       _ => {
         let (_, y, _, h) = v.rect()
-        let p = RowsNearPane::{ v, s, span: signals::broadcast_signal((y, y + h)), due: false, foot: false, holds: None, moved: 0.0, cols: Map::new(), kept: false, fresh: false }
+        let p = RowsNearPane::{ v, s, span: signals::broadcast_signal((y, y + h)), due: false, foot: false, holds: None, moved: 0.0, cols: Map::new(), kept_from: None }
         let _ = v.lends(rows_near_panes, p)
         let _ = v.on_layout(fn(_x, y, _w, h) { p.span.set((y, y + h)) })
         p
@@ -222,8 +221,15 @@ fn RowsNearPane::makes(self : RowsNearPane, anew~ : Bool) -> Unit {
     self.due = true
     self.holds = None
     self.foot = !anew && self.s.most() > 0.0 && signals::untracked(fn() { self.s.at_foot_now() })
+    // All columns share the first check. A scroll can precede the change to the rows
+    // in the same event, or arrive while the new rows are being laid out.
+    let moved = self.s.moved_since_layout()
     let _ = self.v.after_layout(fn() {
       self.due = false
+      if moved() {
+        self.moved = 0.0
+        return
+      }
       self.settles()
     })
   }
@@ -253,18 +259,15 @@ fn RowsNearSeen::before(self : RowsNearSeen, was : RowsNearSeen) -> Bool {
   if self.begins != was.begins { self.begins } else if self.begins { self.y < was.y } else { self.y > was.y }
 }
 
-///| The window is told to keep what it draws from the next frame on. What it drew before that it cannot say.
-fn RowsNearPane::keeps(self : RowsNearPane) -> Unit {
-  self.kept = true
-  self.fresh = true
-  ui::keep_drawn_sight(self.v)
-  ui::after_drawn_frame(fn() { self.fresh = false })
+///| The frame that will show a change made now, in this tree.
+fn rows_near_frame(tree : view::Tree) -> Int {
+  tree.frame_seq() + (if tree.in_frame() { 0 } else { 1 })
 }
 
 ///| Whether the window cannot say yet what it has drawn in `sight`: rows come into a second column on the very frame that is
 ///| the first to be kept. (Where another part of the window had it kept before, it can.)
 fn RowsNearPane::blind(self : RowsNearPane, sight : (Double, Double, Double, Double)) -> Bool {
-  self.fresh && !ui::drawn_shows_in(self.v, sight)
+  self.kept_from is Some(first) && first == rows_near_frame(self.v.tree) && !ui::drawn_shows_in(self.v, sight)
 }
 
 ///| What the window shows of it (left, top, right, foot), where it is drawn.
@@ -676,7 +679,7 @@ fn RowsNear::settle[T, K : collections::Hash + Eq](self : RowsNear[T, K], anew~ 
   // (laid out elsewhere, or its rows are: what draws them on their way there says so once all is laid out, so none goes
   // on this frame. What changes between two frames is drawn on the next)
   let tree = self.col.tree
-  let frame = tree.frame_seq() + (if tree.in_frame() { 0 } else { 1 })
+  let frame = rows_near_frame(tree)
   let laid = match tree.laid_origin(self.col.id()) {
     Some((_, y)) => y
     None => self.laid
@@ -888,8 +891,9 @@ pub fn rows_near[T : Eq, K : collections::Hash + Eq](
   if near.pane is Some(p) {
     let id = col.id()
     // (with a second column in it what is drawn of one may be asked: RowsNear::held_whole. One alone never costs it)
-    if !p.kept && p.cols.length() > 0 {
-      p.keeps()
+    if p.kept_from is None && p.cols.length() > 0 {
+      p.kept_from = Some(rows_near_frame(p.v.tree))
+      ui::keep_drawn_sight(p.v)
     }
     p.cols.set(id, fn() { near.held() })
     let _ = col.owns(fn() { p.cols.remove(id) })

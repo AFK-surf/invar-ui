@@ -1,3 +1,4 @@
+import "invar_audit"
 import "signals"
 import "ui"
 import "view"
@@ -10,13 +11,13 @@ struct RowsNearList {
   scroll : view::Scroll
 }
 
-///| Its rows are 30 tall, said to be 20: how tall is known once one is laid out.
-fn rows_near_list_test_run(n : Int, plays : (ui::Tester, RowsNearList) -> Unit) -> Unit {
+///| Rows measure 30 points and are estimated at 20 by default.
+fn rows_near_list_test_run(n : Int, estimate~ : (Int) -> Double = fn(_i) { 20.0 }, plays : (ui::Tester, RowsNearList) -> Unit) -> Unit {
   let list = RowsNearList::{ rows: signals::signal(rows_near_test_run(0, n)), kept: signals::signal([]), gap: signals::signal(4.0), scroll: view::Scroll::new() }
   let t = ui::Tester::tree(fn(root : view::View) {
     rows_near_test_scrolls(root, list.scroll, fn(p) {
       let _ = p.box(fn(col : view::View) {
-        rows_near(col, fn() { list.rows.get() }, fn(i) { i }, tall=fn() { fn(_i) { 20.0 } }, gap=fn() { list.gap.get() }, holds=fn() { list.kept.get() }, fn(slot, i) {
+        rows_near(col, fn() { list.rows.get() }, fn(i) { i }, tall=fn() { estimate }, gap=fn() { list.gap.get() }, holds=fn() { list.kept.get() }, fn(slot, i) {
           let _ = slot.height(view::Live::Is(Some(30.0)))
           rows_near_test_row(slot, i)
         })
@@ -108,4 +109,455 @@ test "rows_near: the column is as tall as its rows came out and the room between
   let _ = t.frames(4)
   stands(500.0, "said to be otherwise")
   t.dispose()
+}
+
+///| Row 50 is above the window and comes out ten taller than its estimate. A request in the meantime
+///| wins even when it asks for the current offset. The next row still gets its usual correction.
+fn rows_near_list_test_put(foot : Bool, by : Option[Double]) -> Unit {
+  // Only these rows can change the height, even if the scroll brings new rows into sight.
+  let estimate = fn(i : Int) { if i >= 49 && i <= 51 { 20.0 } else { 30.0 } }
+  rows_near_list_test_run(200, estimate~, fn(t, list) {
+    let sc = list.scroll
+    if foot {
+      sc.put(sc.most())
+      invar_audit::walk_on(t, 4)
+    } else {
+      rows_near_list_test_middle(t, sc)
+    }
+    guard sc.shown_by() is Some(v) && v.lent(rows_near_panes) is Some(pane) else { panic("missing pane") }
+    let was = sc.drawn_now()
+    list.kept.set([49])
+    invar_audit::walk_on(t, 2)
+    let before = sc.drawn_now()
+    debug_assert((before - was - 10.0).abs() < 0.01, "first correction: \{was} to \{before}")
+    debug_assert(pane.moved == 10.0)
+    let _ = v.after_layout(fn() {
+      match by {
+        Some(d) => {
+          sc.put(before - d)
+          // Another column on the same pane joins the pending layout after the request.
+          pane.makes(anew=false)
+        }
+        None => sc.grew_above(3.0)
+      }
+    })
+    list.kept.set([49, 50])
+    debug_assert(pane.due && pane.foot == foot)
+    let _ = t.frame_as_host()
+    let at = sc.drawn_now()
+    let want = match by { Some(d) => before - d; None => before + 10.0 }
+    debug_assert((at - want).abs() < 0.01, "at foot \{foot}, expected \{want}, got \{at}")
+    debug_assert(!pane.due)
+    if by is Some(_) { debug_assert(pane.moved == 0.0) }
+    list.kept.set([49, 50, 51])
+    invar_audit::walk_on(t, 2)
+    debug_assert((sc.drawn_now() - at - 10.0).abs() < 0.01, "next correction: \{at} to \{sc.drawn_now()}")
+  })
+}
+
+test "rows_near: a put during layout takes precedence over the row that was in sight" {
+  rows_near_list_test_put(false, Some(48.0))
+}
+
+test "rows_near: a put at the same offset releases the old anchor too" {
+  rows_near_list_test_put(false, Some(0.0))
+}
+
+test "rows_near: a put away from the end during layout leaves the end" {
+  rows_near_list_test_put(true, Some(48.0))
+}
+
+test "rows_near: a partial correction from the content leaves the rest for the pane" {
+  rows_near_list_test_put(false, None)
+}
+
+test "rows_near: choosing a row and bringing the next item in the same key press" {
+  let kept = signals::signal([0, 35])
+  let sc = view::Scroll::new()
+  let place : view::ListPlace[Int] = view::ListPlace::new()
+  let t = ui::Tester::tree(fn(root) {
+    let _ = root.box(fn(host) {
+      let _ = host.size(300.0, 400.0).focusable(true).on_focused_key(fn(k : view::Key) {
+        if k.code != 1106 { return false }
+        kept.set([0, 34, 35])
+        place.bring(2)
+        true
+      })
+      let _ = host.scrolls_window(sc, fn() { [1, 2] }, fn(block, key) {
+        if key == 2 {
+          let _ = block.height(100.0).words("Next item")
+          return
+        }
+        let _ = block.box(fn(col) {
+          let _ = col.shrink(0.0).width(300.0)
+          rows_near(col, fn() { rows_near_test_run(0, 36) }, fn(i) { i }, holds=fn() { kept.get() }, tall=fn() { fn(_i) { 44.0 } }, fn(row, i) {
+            let _ = row.height(44.0).words("line \{i.untracked()}")
+          })
+        })
+      }, est_of=fn(k) { Some(if k == 2 { 100.0 } else { 1584.0 }) }, place~, at_once=true)
+    })
+  }, w=300.0, h=400.0, scroll_each_limit=0)
+  invar_audit::walk_on(t, 4)
+  guard sc.shown_by() is Some(v) && v.ask_focus() else { panic("cannot focus the list") }
+  sc.put(12.0)
+  invar_audit::walk_on(t, 2)
+  t.key(1106)
+  let _ = t.frame_as_host()
+  let first = sc.drawn_now()
+  invar_audit::walk_on(t, 3)
+  let last = sc.drawn_now()
+  t.dispose()
+  let end = 36.0 * 44.0 + 100.0 - 400.0
+  debug_assert(first == end && last == first, "next item at the foot: \{first}, then \{last}")
+}
+
+///| A second placement after the jump gives the pane a row already in sight.
+fn rows_near_list_test_middle(t : ui::Tester, sc : view::Scroll) -> Unit {
+  sc.put(2600.0)
+  invar_audit::walk_on(t, 4)
+  sc.put(2602.0)
+  let _ = t.frame_as_host()
+  debug_assert(sc.drawn_now() == 2602.0)
+}
+
+///| Selection can reach the column only as the event ends, after the request to scroll.
+///| Only the two newly chosen rows are underestimated. For the spring every estimate
+///| is exact, so even the first step of the spring must stay out of the correction.
+fn rows_near_list_test_event(
+  target : Double,
+  spring~ : Bool = false,
+  first~ : Bool = false,
+  send : (ui::Tester, view::View, () -> Unit) -> Unit,
+) -> Unit {
+  let estimate = fn(i : Int) { if !spring && (i == 49 || i == 50) { 20.0 } else { 30.0 } }
+  rows_near_list_test_run(200, estimate~, fn(t, list) {
+    let sc = list.scroll
+    guard sc.shown_by() is Some(v) else { panic("missing scroll view") }
+    rows_near_list_test_middle(t, sc)
+    let scroll = fn() { if spring { sc.spring_to(target) } else { sc.put(target) } }
+    send(t, v, fn() {
+      if first { scroll() }
+      list.kept.set([49, 50])
+      if !first { scroll() }
+    })
+    let _ = t.frame_as_host()
+    let at = sc.drawn_now()
+    t.run_as_host(1000.0, skip_unasked=true)
+    let last = sc.drawn_now()
+    debug_assert(list.kept.untracked() == [49, 50])
+    debug_assert((last - target).abs() < 0.01, "asked for \{target}, first \{at}, last \{last}")
+    if spring {
+      debug_assert(at < 2602.0 && at > target)
+    } else {
+      debug_assert(at == target)
+    }
+  })
+}
+
+fn rows_near_list_test_key(t : ui::Tester, v : view::View, choose : () -> Unit) -> Unit {
+  let _ = v.focusable(true).on_focused_key(fn(k) {
+    if k.code != 1106 { return false }
+    choose()
+    true
+  })
+  guard v.ask_focus() else { panic("cannot focus the list") }
+  t.key(1106)
+}
+
+test "rows_near: a key chooses rows and puts the scroll at the top" {
+  rows_near_list_test_event(0.0, rows_near_list_test_key)
+}
+
+test "rows_near: a key puts the scroll at the top before choosing rows" {
+  rows_near_list_test_event(0.0, first=true, rows_near_list_test_key)
+}
+
+test "rows_near: an after_layout callback chooses rows and scrolls to the top" {
+  rows_near_list_test_event(0.0, fn(_t, v, choose) { let _ = v.after_layout(choose) })
+}
+
+test "rows_near: a batch chooses rows and scrolls to the top" {
+  rows_near_list_test_event(0.0, fn(_t, _v, choose) { signals::batch(choose) })
+}
+
+test "rows_near: choosing rows under hold_position leaves a new destination alone" {
+  rows_near_list_test_event(2554.0, fn(_t, v, choose) {
+    guard v.lends_own(rows_near_panes) is Some(pane) else { panic("missing pane") }
+    let ids = pane.cols.keys()
+    guard ids.length() == 1 && v.tree.view_of(ids[0]) is Some(col) else { panic("missing column") }
+    guard col.parent() is Some(p) && p.scroll_holding() is Some(_) else { panic("missing scroll parent") }
+    col.hold_position(choose)
+  })
+}
+
+test "rows_near: a batch keeps the spring destination with exact row heights" {
+  for first in [false, true] {
+    rows_near_list_test_event(1000.0, first~, spring=true, fn(_t, _v, choose) { signals::batch(choose) })
+  }
+}
+
+test "rows_near: a put at the current offset in the same batch takes priority" {
+  rows_near_list_test_event(2602.0, fn(_t, _v, choose) { signals::batch(choose) })
+}
+
+///| A request already covered by the last frame leaves the ten points of
+///| growth to correct. One made after that frame's layout still takes priority.
+fn rows_near_list_test_next(
+  target : Double,
+  want : Double,
+  request : (view::View, view::Scroll) -> Unit,
+) -> Unit {
+  rows_near_list_test_run(200, estimate=fn(i) { if i == 50 { 20.0 } else { 30.0 } }, fn(t, list) {
+    let sc = list.scroll
+    rows_near_list_test_middle(t, sc)
+    guard sc.shown_by() is Some(v) else { panic("missing scroll view") }
+    request(v, sc)
+    let _ = t.frame_as_host()
+    debug_assert(sc.drawn_now() == target)
+    list.kept.set([50])
+    let _ = t.frame_as_host()
+    debug_assert(sc.drawn_now() == want, "wanted \{want}, got \{sc.drawn_now()}")
+    invar_audit::walk_on(t, 4)
+    t.assert_idle()
+  })
+}
+
+test "rows_near: a put at the current offset does not cancel the next frame's correction" {
+  rows_near_list_test_next(2602.0, 2612.0, fn(_v, sc) { sc.put(2602.0) })
+}
+
+test "rows_near: a put after layout at the current offset does not cancel the next frame's correction" {
+  rows_near_list_test_next(2602.0, 2612.0, fn(v, sc) { let _ = v.after_layout(fn() { sc.put(2602.0) }) })
+}
+
+test "rows_near: a spring at the current offset does not cancel the next frame's correction" {
+  rows_near_list_test_next(2602.0, 2612.0, fn(_v, sc) { sc.spring_to(2602.0) })
+}
+
+test "rows_near: a put after drawing is still new when choosing a row before the next layout" {
+  rows_near_list_test_next(0.0, 0.0, fn(v, sc) {
+    ui::after_drawn_frame(fn() { sc.put(0.0) })
+    let _ = v.after_layout(fn() { })
+  })
+}
+
+test "rows_near: a put deferred from layout to the end of the frame precedes the next layout" {
+  rows_near_list_test_next(0.0, 0.0, fn(v, sc) {
+    let _ = v.after_layout(fn() { ui::after_frame(fn() { sc.put(0.0) }) })
+  })
+}
+
+///| An idle request for the current offset can leave the host asleep. The next
+///| selection makes row 50 ten points taller than the space reserved for it.
+fn rows_near_list_test_idle(foot~ : Bool = false, drawn~ : Bool = false, key~ : Bool = false, reduced~ : Bool = false) -> Unit {
+  rows_near_list_test_run(200, estimate=fn(i) { if i == 50 { 20.0 } else { 30.0 } }, fn(t, list) {
+    let sc = list.scroll
+    guard sc.shown_by() is Some(v) else { panic("missing scroll view") }
+    if foot { sc.put(sc.most()) } else { rows_near_list_test_middle(t, sc) }
+    if key {
+      let _ = v.focusable(true).on_focused_key(fn(k) {
+        if k.code != 1106 { return false }
+        list.kept.set([50])
+        true
+      })
+      guard v.ask_focus() else { panic("cannot focus the list") }
+    }
+    ui::set_reduced_motion(Some(reduced))
+    t.run_as_host(500.0, skip_unasked=true)
+    t.assert_idle()
+    let before = sc.drawn_now()
+    let row = if foot { 199 } else { 78 }
+    guard rows_near_list_test_at(t, row) is Some(y) else { panic("missing row") }
+    debug_assert(sc.at_foot_now() == foot)
+    let stay = fn() { sc.spring_to(if foot { sc.most() } else { before }) }
+    if drawn {
+      ui::after_drawn_frame(stay)
+      let _ = v.after_layout(fn() { })
+      let drew = t.frame_as_host()
+      debug_assert(drew)
+    } else {
+      stay()
+    }
+    t.record_host()
+    t.run_as_host(500.0, skip_unasked=true)
+    debug_assert(t.host_frames().is_empty() && sc.drawn_now() == before)
+    if key { t.key(1106) } else { list.kept.set([50]) }
+    t.run_as_host(500.0, skip_unasked=true)
+    let after = sc.drawn_now()
+    let at = rows_near_list_test_at(t, row)
+    let held = sc.at_foot_now()
+    ui::set_reduced_motion(None)
+    debug_assert(list.kept.untracked() == [50])
+    debug_assert(after == before + 10.0 && held == foot, "from \{before} to \{after}, at foot \{held}")
+    debug_assert(at == Some(y), "row \{row} moved from \{y}")
+    t.assert_idle()
+  })
+}
+
+test "rows_near: an idle spring at the end keeps the end when a row above grows" {
+  rows_near_list_test_idle(foot=true)
+}
+
+test "rows_near: a stationary spring after drawing leaves a later correction alone" {
+  rows_near_list_test_idle(drawn=true)
+}
+
+test "rows_near: a later key can change the selection after a stationary spring" {
+  rows_near_list_test_idle(key=true)
+}
+
+test "rows_near: a stationary spring leaves the host idle and allows a later correction with either motion setting" {
+  for reduced in [false, true] { rows_near_list_test_idle(reduced~) }
+}
+
+test "rows_near: asking to stay in the same batch as a selection takes precedence in either order" {
+  for first in [false, true] {
+    rows_near_list_test_run(200, estimate=fn(i) { if i == 50 { 20.0 } else { 30.0 } }, fn(t, list) {
+      let sc = list.scroll
+      rows_near_list_test_middle(t, sc)
+      signals::batch(fn() {
+        if first { sc.spring_to(2602.0) }
+        list.kept.set([50])
+        if !first { sc.spring_to(2602.0) }
+      })
+      t.run_as_host(500.0, skip_unasked=true)
+      debug_assert(sc.drawn_now() == 2602.0 && list.kept.untracked() == [50])
+    })
+  }
+}
+
+test "rows_near: a stationary request in an outer batch leaves an isolated selection alone" {
+  rows_near_list_test_run(200, estimate=fn(i) { if i == 50 { 20.0 } else { 30.0 } }, fn(t, list) {
+    let sc = list.scroll
+    rows_near_list_test_middle(t, sc)
+    signals::batch(fn() {
+      sc.spring_to(2602.0)
+      signals::isolate_turn(fn() { list.kept.set([50]) })
+    })
+    t.run_as_host(500.0, skip_unasked=true)
+    debug_assert(sc.drawn_now() == 2612.0)
+  })
+}
+
+test "rows_near: painting a second window cannot acknowledge a shared request for the first" {
+  rows_near_list_test_run(200, estimate=fn(i) { if i == 50 { 20.0 } else { 30.0 } }, fn(t, list) {
+    let sc = list.scroll
+    rows_near_list_test_middle(t, sc)
+    let peer = sc.beside()
+    t.set_windows_in_process(true)
+    ui::set_window_tree(fn(_, _) {
+      fn(root : view::View) {
+        rows_near_test_scrolls(root, peer, fn(p) { rows_near_test_box(p, "Other window", fn() { 6800.0 }) })
+      }
+    })
+    let id = ui::window_open_here("other")
+    guard id > 0 else { panic("missing second window") }
+    t.set_window_beside_size(id, 300.0, 400.0)
+    t.run_as_host(200.0, skip_unasked=true)
+    t.in_window(id, fn() { peer.put(2554.0) })
+    let drew = ui::window_frame(id, 300.0, 400.0, 1.0, t.time() + 1.0)
+    debug_assert(drew && peer.drawn_now() == 2554.0)
+    list.kept.set([50])
+    t.run_as_host(500.0, skip_unasked=true)
+    debug_assert(sc.drawn_now() == 2554.0)
+    t.close_window_beside(id)
+  })
+}
+
+test "rows_near: a put at frame end reaches the next selection in either registration order" {
+  for early in [false, true] {
+    let put : signals::Ref[Option[() -> Unit]] = signals::ref_new(None)
+    let register = fn() {
+      ui::on_before_frame(fn() {
+        if put.v is Some(f) {
+          put.v = None
+          ui::after_frame(f)
+        }
+      })
+    }
+    let before = if early { register() } else { -1 }
+    rows_near_list_test_run(200, estimate=fn(i) { if i == 50 { 20.0 } else { 30.0 } }, fn(t, list) {
+      let sc = list.scroll
+      rows_near_list_test_middle(t, sc)
+      guard sc.shown_by() is Some(v) else { panic("missing scroll view") }
+      let hook = if early { before } else { register() }
+      put.v = Some(fn() { sc.put(0.0) })
+      let _ = v.after_layout(fn() { })
+      let drew = t.frame_as_host()
+      ui::remove_before_frame(hook)
+      debug_assert(drew && put.v is None && sc.drawn_now() == 0.0)
+      list.kept.set([50])
+      t.run_as_host(500.0, skip_unasked=true)
+      debug_assert(sc.drawn_now() == 0.0, "registered early \{early}, ended at \{sc.drawn_now()}")
+    })
+  }
+}
+
+test "rows_near: the two keys before one frame can scroll and choose in either order" {
+  for first in [false, true] {
+    rows_near_list_test_run(200, estimate=fn(i) { if i == 50 { 20.0 } else { 30.0 } }, fn(t, list) {
+      let sc = list.scroll
+      guard sc.shown_by() is Some(v) else { panic("missing scroll view") }
+      let _ = v.focusable(true).on_focused_key(fn(k) {
+        match k.code {
+          1106 => sc.put(2554.0)
+          1107 => list.kept.set([50])
+          _ => return false
+        }
+        true
+      })
+      guard v.ask_focus() else { panic("cannot focus the list") }
+      rows_near_list_test_middle(t, sc)
+      t.record_host()
+      let now = t.time()
+      t.key_told(if first { 1106 } else { 1107 }, 0, now - 1.0)
+      t.key_told(if first { 1107 } else { 1106 }, 0, now)
+      debug_assert(t.host_frames().is_empty() && list.kept.untracked() == [50])
+      let drew = t.frame_as_host()
+      debug_assert(drew && sc.drawn_now() == 2554.0)
+      t.run_as_host(500.0, skip_unasked=true)
+      debug_assert(sc.drawn_now() == 2554.0)
+      t.assert_idle()
+    })
+  }
+}
+
+// Check an area outside the window. It has no ink on either frame, so the
+// fallback for a pane without a previous drawing is visible on its own.
+test "rows_near: a second column asks for the first drawing only once" {
+  for during in [false, true] {
+    let sc = view::Scroll::new()
+    let second = signals::signal(false)
+    let t = ui::Tester::tree(fn(root) {
+      rows_near_test_scrolls(root, sc, fn(p) {
+        let build = fn(col : view::View) {
+          rows_near(col, fn() { [1, 2] }, fn(i) { i }, tall=fn() { fn(_) { 30.0 } }, fn(slot, i) {
+            let _ = slot.height(30.0).words("line \{i.untracked()}")
+          })
+        }
+        let _ = p.box(build)
+        let _ = p.show(fn() { second.get() }, build)
+      })
+    }, w=300.0, h=400.0)
+    t.run_as_host(500.0, skip_unasked=true)
+    guard sc.shown_by() is Some(v) && v.lends_own(rows_near_panes) is Some(pane) else { panic("missing pane") }
+    let out = (400.0, 400.0, 410.0, 410.0)
+    debug_assert(!pane.blind(out))
+    let first = signals::ref_new(false)
+    let join = fn() {
+      second.set(true)
+      let _ = v.after_layout(fn() {
+        first.v = pane.cols.length() == 2 && pane.blind(out)
+      })
+    }
+    if during { let _ = v.after_layout(join) } else { join() }
+    let drew = t.frame_as_host()
+    debug_assert(drew && first.v && !pane.blind(out))
+    t.run_as_host(500.0, skip_unasked=true)
+    t.assert_idle()
+    t.record_host()
+    t.run_as_host(500.0, skip_unasked=true)
+    debug_assert(t.host_frames().is_empty())
+    t.dispose()
+  }
 }
