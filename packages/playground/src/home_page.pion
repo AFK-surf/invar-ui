@@ -632,6 +632,7 @@ fn home_asked(rest : view::View, st : St, size : Int) -> Unit {
         let q1 = q.1
         let q2 = q.2
         let q3 = q.3
+        // (inside an already-padded `home_section` phone column: zero extra horizontal margin)
         let _ = mobile_ui::DisclosureGroup(
           b,
           title=fn() { st.tr(q0, q1) },
@@ -650,7 +651,7 @@ fn home_asked(rest : view::View, st : St, size : Int) -> Unit {
           children=fn(a) {
             let _ = mobile_ui::Body(a, text=fn() { st.tr(q2, q3) }, compact=true, ink=mobile_ui::Ink::Secondary)
           },
-        )
+        ).margin(view::Live::Is((0.0, 0.0, 0.0, 0.0)))
       }
       return
     }

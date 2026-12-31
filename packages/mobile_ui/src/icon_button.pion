@@ -204,13 +204,16 @@ fn icon_button_of(
     (Some(on), _, _) | (None, Some(Heart(on)), None) | (None, Some(Bookmark(on)), None) => Some(on)
     _ => None
   }
+  let in_group = grouped.untracked(parent)
+  // (inside an `IconGroup` capsule the capsule itself is the floating ground: treat default `Floating` as `Plain` so
+  // callers omitting `kind` never draw a floating disc inside the floating capsule)
+  let kind = if in_group && kind == IconButtonKind::Floating { IconButtonKind::Plain } else { kind }
   let (tier_d, tier_glyph) = round_tier_size(tier)
   let feel = match haptic { Some(h) => h; None => icon_button_haptic(kind) }
   let size = match size { Some(d) => d; None => tier_d }
   let glyph = match glyph { Some(g) => g; None => tier_glyph }
   let reach = { let h = hit_of(parent); if h > size { h } else { size } }
   let out = (reach - size) / 2.0
-  let in_group = grouped.untracked(parent)
   // (a plain one in a group's capsule: its press a disc `icon_group_press_inset` in from the capsule, concentric with
   // it; the capsule swells as one with it held (`IconGroup`), the disc never swelling on its own past the capsule)
   let capsuled = in_group && kind == IconButtonKind::Plain
@@ -366,7 +369,7 @@ fn icon_button_of(
 
 ///| Plain icon buttons sharing one floating capsule (`44pt` high, round ends, the floating look; regular glass where its
 ///| subtree is drawn of liquid glass), called `label`:
-///| `children` puts `IconButton(kind=Plain)`s in it side by side with nothing between them, so the end buttons' discs
+///| `children` puts `IconButton`s in it side by side with nothing between them (omitted or `Floating` `kind` is drawn `Plain`), so the end buttons' discs
 ///| are the capsule's own ends. While any is held the whole capsule swells about its middle as a lone round button
 ///| does (`press_grow`, at most `press_grow_max_inset` a side), its buttons' press discs with it, on the compositor.
 #render_thread

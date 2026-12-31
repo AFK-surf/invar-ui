@@ -205,6 +205,8 @@ fn color_paint(row : Int, dark : Bool, tone : Int) -> (Double, Int64, Int64) {
 
 ///| The shapes of `icon`, `size` points square, from the back to the front. `dark`: it stands on a dark ground.
 ///| `enlarged`: seen so many times as large, with no more to it than at `size`. `tone`: the colour a device is had in.
+///| Each icon expands to dozens of live gradient shapes: for a scrolling picker or dense grid of many icons at once,
+///| pre-render to raster images (or window the grid) rather than mounting the full set as live vector shapes.
 pub fn color_shapes(icon : ColorIcon, size : Double, dark~ : Bool = false, enlarged~ : Double = 1.0, tone~ : ColorTone = ColorTone::Own) -> Array[paint::Shape] {
   let tone = color_tone_of(icon, tone)
   let k = size * enlarged / color_side

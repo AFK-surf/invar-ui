@@ -1,4 +1,4 @@
-///| A disclosure group (HIG › Disclosure controls): a well card (`r_l` 24) whose head row (`52`, its name in the
+///| A disclosure group (HIG › Disclosure controls): a well card (`r_l` 24, `group_x` in from the sides as `WellGroup`, less what a `PageInset` already laid in) whose head row (`52`, its name in the
 ///| headline style and a chevron at its end) opens and closes what it holds under it, `16` in from the card's sides.
 ///| Open, the chevron points down, a quarter turn on from pointing on.
 ///|
@@ -29,7 +29,7 @@ pub fn DisclosureGroup(
   children~ : (view::View) -> Unit,
 ) -> view::View {
   let disabled = pressable_followed(parent, disabled)
-  Surface(parent, kind=SurfaceKind::Well, radius=SurfaceRadius::R(mobile_tokens::disclosure_radius), clips=true, children=fn(card : view::View) -> Unit {
+  let card = Surface(parent, kind=SurfaceKind::Well, radius=SurfaceRadius::R(mobile_tokens::disclosure_radius), clips=true, children=fn(card : view::View) -> Unit {
     // (what moves as it opens or closes, from where each is drawn (`reshape_go`): the card's ground from the shape it had
     // to the one it is laid out in, what it holds laid out as it ends at once and cut as the ground is drawn; what stands
     // round it from where it was drawn to its place. Laid out once, at the press; every frame after drawn by the
@@ -104,4 +104,5 @@ pub fn DisclosureGroup(
       })
     })
   })
+  list_well_room(card, parent)
 }

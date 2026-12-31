@@ -37,6 +37,7 @@ Any other icon is drawn as it is. The colours are `TONES` in `scripts/color_icon
 | an empty page, a card, a list of apps or files, a setting's section, a first look | a toolbar, a menu, a row of actions: colour takes the eye from what is written |
 | 20 points and more | a dense list at 16: take the outline |
 | a thing with a body: an envelope, a lock, a camera | an arrow, a check, a plus, a way of aligning: they are lines and have no body |
+| a few featured icons on a screen | a scrolling grid or picker mounting dozens at once: each icon draws dozens of live gradient shapes; pre-render to raster textures or window the grid |
 
 ## How one is drawn
 

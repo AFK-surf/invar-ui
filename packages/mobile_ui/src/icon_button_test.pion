@@ -1096,3 +1096,57 @@ test "icon button: a key goes by the face and the role of where it hangs: hung o
   t.dispose()
   debug_assert(!live.watched(), "nothing of it left")
 }
+
+test "icon group: IconButton with default kind coerces to Plain (no inner floating disc, capsule swells on press)" {
+  for platform in [1, 2] {
+    for dark in [false, true] {
+      for m in [mobile_tokens::SurfaceMaterial::Solid, mobile_tokens::SurfaceMaterial::LiquidGlass] {
+        let make = fn(explicit_plain : Bool) -> ui::Tester {
+          ui::Tester::tree(fn(root : view::View) {
+            mobile_tokens::provide_material(root, fn() { m })
+            bar_of(root, "Remote", fn(r) {
+              let _ = IconGroup(r, label=fn() { "Actions" }, children=fn(g) {
+                if explicit_plain {
+                  let _ = IconButton(g, icon=invar_icons::compose(), label=fn() { "New" }, on_press=fn() { () }, kind=IconButtonKind::Plain)
+                  let _ = IconButton(g, icon=invar_icons::more_horizontal(), label=fn() { "More" }, on_press=fn() { () }, kind=IconButtonKind::Plain)
+                } else {
+                  let _ = IconButton(g, icon=invar_icons::compose(), label=fn() { "New" }, on_press=fn() { () })
+                  let _ = IconButton(g, icon=invar_icons::more_horizontal(), label=fn() { "More" }, on_press=fn() { () })
+                }
+              })
+            })
+          }, w=393.0, h=852.0, platform~, dark~)
+        }
+        let t_def = make(false)
+        let _ = t_def.frames(2, ms=16.0)
+        let d_def = t_def.drawn()
+        let n_def = d_def.length()
+        let mut cap_x = -1.0
+        let mut cap_w = 0.0
+        let mut caps = 0
+        for d in d_def {
+          if d.h == mobile_tokens::round_btn && d.w > mobile_tokens::round_btn && (d.ground != 0L || d.glass is Some(_)) {
+            caps += 1
+            cap_x = d.x
+            cap_w = d.w
+          }
+        }
+        debug_assert(caps == 1, "expected 1 IconGroup capsule, got \{caps}")
+        let mut inner_discs = 0
+        for d in d_def {
+          if d.h == mobile_tokens::round_btn && d.w == mobile_tokens::round_btn && d.x >= cap_x - 1.0 && d.x + d.w <= cap_x + cap_w + 1.0 && (d.ground != 0L || d.glass is Some(_)) {
+            inner_discs += 1
+          }
+        }
+        debug_assert(inner_discs == 0, "default IconButton inside IconGroup must not draw an inner floating disc, got \{inner_discs}")
+        mobile_audit::assert_mobile_native(t_def, allow_glass=m == mobile_tokens::SurfaceMaterial::LiquidGlass, android=platform == 2, label="icon group default kind")
+        t_def.dispose()
+        let t_pln = make(true)
+        let _ = t_pln.frames(2, ms=16.0)
+        let n_pln = t_pln.drawn().length()
+        debug_assert(n_def == n_pln, "default IconButton in IconGroup must draw identically to Plain: \{n_def} vs \{n_pln}")
+        t_pln.dispose()
+      }
+    }
+  }
+}

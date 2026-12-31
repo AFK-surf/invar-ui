@@ -7,13 +7,7 @@ import "view"
 
 ///| The page: a column `page_x` from the sides, below the status bar.
 fn shots_disclosure_group_page(p : view::View, body : (view::View) -> Unit) -> Unit {
-  let _ = p.box(fn(col : view::View) -> Unit {
-    let _ = col
-    .fill()
-    .padding(view::Live::Is((mobile_tokens::page_x, phone_top + 16.0, mobile_tokens::page_x, phone_bottom)))
-    .gap(view::Live::Is(mobile_tokens::sp_16))
-    body(col)
-  })
+  let _ = mobile_ui::PageInset(p, side=mobile_ui::InsetSide::TextColumn, above=phone_top + 16.0, below=phone_bottom, gap=mobile_tokens::sp_16, children=body)
 }
 
 ///| The groups on one page.
