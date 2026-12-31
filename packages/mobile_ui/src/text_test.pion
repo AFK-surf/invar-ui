@@ -65,8 +65,8 @@ fn text_test_screen(dark : Bool, android : Bool, body : (view::View) -> Unit) ->
     let _ = root.box(fn(p : view::View) -> Unit {
       mobile_tokens::provide_theme(p, fn() { dark })
       mobile_tokens::provide_platform(p, if android { mobile_tokens::MobilePlatform::Android } else { mobile_tokens::MobilePlatform::Ios })
-      let _ = p.fill().padding(view::Live::Is((20.0, 60.0, 20.0, 40.0))).gap(view::Live::Is(8.0)).ground(view::Live::By(fn() { mobile_tokens::theme(p).canvas }))
-      body(p)
+      let _ = p.fill().ground(view::Live::By(fn() { mobile_tokens::theme(p).canvas }))
+      let _ = PageInset(p, side=InsetSide::TextColumn, above=60.0, below=40.0, gap=8.0, children=body)
     })
   }
 }

@@ -12,8 +12,8 @@ fn disclosure_group_test_screen(dark : Bool, android : Bool, body : (view::View)
     let _ = root.box(fn(p : view::View) -> Unit {
       mobile_tokens::provide_theme(p, fn() { dark })
       mobile_tokens::provide_platform(p, if android { mobile_tokens::MobilePlatform::Android } else { mobile_tokens::MobilePlatform::Ios })
-      let _ = p.fill().padding(view::Live::Is((20.0, 80.0, 20.0, 40.0))).gap(view::Live::Is(12.0)).ground(view::Live::By(fn() { mobile_tokens::theme(p).canvas }))
-      body(p)
+      let _ = p.fill().ground(view::Live::By(fn() { mobile_tokens::theme(p).canvas }))
+      let _ = PageInset(p, side=InsetSide::TextColumn, above=80.0, below=40.0, gap=12.0, children=body)
     })
   }
 }
@@ -539,6 +539,47 @@ test "disclosure_group: wrap_title wraps EN/ZH long titles cleanly across iOS/An
     let laid_close = mobile_audit::assert_motion_composited(t, during=fn() { disclosure_group_test_tap(t) }, exempt=1, label="\{ctx} close")
     debug_assert(laid_close.length() >= 4 && !open.get(), "\{ctx}: close motion frames=\{laid_close.length()}")
     mobile_audit::assert_idle_quiet(t, ms=2000.0, label="\{ctx} idle")
+    t.dispose()
+  }
+}
+
+test "disclosure_group: stands on group_x beside WellGroup without PageInset, and never double-insets inside PageInset" {
+  for w in [320.0, 393.0, 430.0] {
+    let open = signals::signal(true)
+    let t = ui::Tester::tree(fn(root : view::View) {
+      let _ = root.box(fn(p : view::View) -> Unit {
+        mobile_tokens::provide_theme(p, fn() { false })
+        mobile_tokens::provide_platform(p, mobile_tokens::MobilePlatform::Ios)
+        let _ = p.fill().padding(view::Live::Is((0.0, 60.0, 0.0, 40.0))).gap(view::Live::Is(12.0)).ground(view::Live::By(fn() { mobile_tokens::theme(p).canvas }))
+        let _ = WellGroup(p, label=fn() { "General" }, children=fn(g) {
+          let _ = Row(g, title=fn() { "Account" }, density=RowDensity::Well, on_press=fn() { () })
+        })
+        let _ = DisclosureGroup(p, title=fn() { "Advanced" }, open=fn() { open.get() }, on_toggle=fn(o) { open.set(o) }, children=fn(c) {
+          let _ = Body(c, text=fn() { "Keep a copy on this device" })
+        })
+        let _ = PageInset(p, side=InsetSide::WellInset, children=fn(i) {
+          let _ = DisclosureGroup(i, title=fn() { "Wrapped" }, open=fn() { false }, on_toggle=fn(_o) { () }, children=fn(c) {
+            let _ = Body(c, text=fn() { "Inside" })
+          })
+        })
+      })
+    }, w=w, h=700.0, platform=1)
+    let _ = t.frames(2, ms=16.0)
+    let gx = mobile_tokens::group_x(w)
+    let cards : Array[view::Drawn] = []
+    for d in t.drawn() {
+      if disclosure_group_test_near(d.radius, mobile_tokens::disclosure_radius) && d.ground != 0L {
+        cards.push(d)
+      }
+    }
+    debug_assert(cards.length() == 3, "w=\{w}: expected 3 well cards (WellGroup + bare DisclosureGroup + wrapped DisclosureGroup), got \{cards.length()}")
+    for i, c in cards {
+      debug_assert(
+        disclosure_group_test_near(c.x, gx) && disclosure_group_test_near(c.w, w - 2.0 * gx),
+        "w=\{w} card \{i}: expected x=\{gx}, w=\{w - 2.0 * gx}, got x=\{c.x}, w=\{c.w}",
+      )
+    }
+    mobile_audit::assert_mobile_native(t, label="disclosure bare+wrapped \{w.to_int()}")
     t.dispose()
   }
 }
