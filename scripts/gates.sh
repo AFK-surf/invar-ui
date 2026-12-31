@@ -243,7 +243,14 @@ spawn_task() {
   local name="$1"
   shift
   local log="$tmpdir/task_${#P_PIDS[@]}.log"
-  ( "$@" ) > "$log" 2>&1 &
+  (
+    # Leave the workspace build and tests at normal priority. In a Bash subshell
+    # $$ is still the parent, so ask a child for this shell's PID even on Bash 3.2.
+    if [ "$native_only" = 0 ]; then
+      sh -c 'exec renice -n 5 -p "$PPID"' > /dev/null 2>&1 || true
+    fi
+    "$@"
+  ) > "$log" 2>&1 &
   P_PIDS+=("$!")
   P_LOGS+=("$log")
   P_NAMES+=("$name")
@@ -519,7 +526,6 @@ if [ "$scope" != playground ]; then
   build_tests ${tested[@]+"${tested[@]}"} > "$tmpdir/build.log" 2>&1 &
   built=$!
 fi
-renice -n 5 -p "$$" > /dev/null
 spawn_task "doc_colors" task_doc_colors
 guide_changed || spawn_task "guide_types" task_guide_types
 spawn_task "icon_treeshake" python3 scripts/check_icon_treeshake.py

@@ -1,0 +1,173 @@
+name: Preseed Linux arm64
+
+# Dispatch on main before opening a pin change. Only compiled objects and
+# dependencies are shared with the pull request. CI still verifies every test.
+on:
+  workflow_dispatch:
+    inputs:
+      invar_rev:
+        description: AFK-surf/invar commit SHA (defaults to pion.toml)
+        type: string
+        required: false
+      pion_sha:
+        description: AFK-surf/pion commit SHA (defaults to ci.yml)
+        type: string
+        required: false
+
+concurrency:
+  group: preseed-linux-arm64-${{ inputs.invar_rev }}-${{ inputs.pion_sha }}
+  cancel-in-progress: true
+
+jobs:
+  preseed-linux-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    env:
+      INVAR_INPUT: ${{ inputs.invar_rev }}
+      PION_INPUT: ${{ inputs.pion_sha }}
+    steps:
+      - name: Record job start and validate inputs
+        run: |
+          start=$(date +%s)
+          echo "JOB_START_EPOCH=$start" >> "$GITHUB_ENV"
+          # Reserve the last 25 seconds for the cache upload and job teardown.
+          echo "SEED_DEADLINE=$(( start + 155 ))" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Run on main so pull requests can restore the cache"
+            exit 1
+          fi
+          for sha in "$INVAR_INPUT" "$PION_INPUT"; do
+            if [[ -n "$sha" && ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::Expected a full lowercase commit SHA or an empty input"
+              exit 1
+            fi
+          done
+
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set Pion inputs
+        run: |
+          sha=${PION_INPUT:-$(awk '$1 == "PION_SHA:" { print $2 }' .github/workflows/ci.yml)}
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "PION_SHA=$sha" >> "$GITHUB_ENV"
+          echo "PIONC=$HOME/.cache/pion-toolchain/pionc" >> "$GITHUB_ENV"
+          echo "PION_QBE=$HOME/.cache/pion-toolchain/qbe" >> "$GITHUB_ENV"
+          echo "PION_RT_LIB=$HOME/.cache/pion-toolchain/libpionrt.a" >> "$GITHUB_ENV"
+          echo "PION_CACHE_DIR=$HOME/.cache/pion/cas" >> "$GITHUB_ENV"
+
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import os
+          from pathlib import Path
+          from scripts.check_invar_rev import manifest_revs
+
+          current, = set(manifest_revs(Path("pion.toml"), Path(".")))
+          rev = os.environ["INVAR_INPUT"] or current
+          print(f"CURRENT_INVAR_REV={current}")
+          print(f"INVAR_REV_12={rev[:12]}")
+          PY
+
+      - name: Restore Pion toolchain
+        id: pion-toolchain
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/pion-toolchain
+          key: pion-toolchain-linux-arm64-${{ env.PION_SHA }}
+
+      - name: Install verified Pion release
+        if: steps.pion-toolchain.outputs.cache-hit != 'true'
+        run: bash scripts/ci-fetch-pion-prebuilt.sh linux-arm64
+
+      - name: Save Pion toolchain (main only)
+        if: github.ref == 'refs/heads/main' && steps.pion-toolchain.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/pion-toolchain
+          key: pion-toolchain-linux-arm64-${{ env.PION_SHA }}
+
+      - name: Ensure lld linker
+        run: |
+          if ! command -v ld.lld >/dev/null 2>&1; then
+            for cand in /usr/bin/ld.lld-*; do
+              if [ -x "$cand" ]; then
+                mkdir -p "$HOME/.local/bin"
+                ln -sf "$cand" "$HOME/.local/bin/ld.lld"
+                export PATH="$HOME/.local/bin:$PATH"
+                echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+                break
+              fi
+            done
+          fi
+          if ! command -v ld.lld >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends lld
+          fi
+          ld.lld --version
+
+      - name: Restore Pion CAS and git dependencies
+        id: pion-cas
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/pion/cas
+          key: pion-cas-linux-arm64-${{ env.PION_SHA }}-preseed-${{ env.INVAR_REV_12 }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            pion-cas-linux-arm64-${{ env.PION_SHA }}-
+
+      - name: Prepare the Invar pin and lock files
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import subprocess
+          import time
+          from scripts.check_invar_rev import MANIFEST_REV
+
+          root = Path(".")
+          current = os.environ["CURRENT_INVAR_REV"]
+          rev = os.environ["INVAR_INPUT"] or current
+          if rev != current:
+              for path in root.rglob("pion.toml"):
+                  text = path.read_text()
+                  updated = MANIFEST_REV.sub(lambda m: m[0].replace(current, rev), text)
+                  if updated != text:
+                      path.write_text(updated)
+              for lock in root.rglob("pion.lock"):
+                  remaining = int(os.environ["SEED_DEADLINE"]) - time.time()
+                  subprocess.run([os.environ["PIONC"], "fetch"], cwd=lock.parent, check=True, timeout=remaining)
+          PY
+          python3 scripts/check_invar_rev.py
+
+      - name: Compile without running tests and pack the cache
+        run: |
+          pionc() {
+            remaining=$(( SEED_DEADLINE - $(date +%s) ))
+            if (( remaining <= 0 )); then
+              echo "::error::No time left to preseed the cache"
+              exit 1
+            fi
+            timeout --foreground "${remaining}s" "$PIONC" "$@"
+          }
+          pionc test -D INVAR_LOOKS_EVERY=4 --no-run
+          pionc check --target wasm32 --json
+          pionc check --json packages/playground
+          pionc check --target wasm32 --json website/app
+          pionc cache pack-ci --drop-bin --locks pion.lock,website/app/pion.lock
+
+      - name: Save Pion CAS and git dependencies (main only)
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/pion/cas
+          key: ${{ steps.pion-cas.outputs.cache-primary-key }}
+
+      - name: Check 60s duration target
+        if: always()
+        run: |
+          ELAPSED=$(( $(date +%s) - JOB_START_EPOCH ))
+          echo "Job preseed-linux-arm64 duration: ${ELAPSED}s"
+          if [ "$ELAPSED" -gt 60 ]; then
+            echo "::warning title=CI duration > 60s::preseed-linux-arm64 took ${ELAPSED}s (target <= 60s, hard timeout 180s)"
+          fi

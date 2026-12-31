@@ -80,7 +80,10 @@ jobs:
           if ! command -v ld.lld >/dev/null 2>&1; then
             for cand in /usr/bin/ld.lld-*; do
               if [ -x "$cand" ]; then
-                sudo ln -sf "$cand" /usr/local/bin/ld.lld
+                mkdir -p "$HOME/.local/bin"
+                ln -sf "$cand" "$HOME/.local/bin/ld.lld"
+                export PATH="$HOME/.local/bin:$PATH"
+                echo "$HOME/.local/bin" >> "$GITHUB_PATH"
                 break
               fi
             done
