@@ -96,13 +96,12 @@ pub fn MiniBar(
       let _ = row
       .fill()
       .row(view::Live::Is(true))
-      .lines_up(view::Live::Is(Some(view::Along::Middle)))
+      .align_items(.BlockMiddle(2))
       .gap(view::Live::Is(mobile_tokens::mini_bar_words_gap))
       // (its acts bring room of their own round their glyphs)
       .padding(view::Live::Is((if leading is Some(_) { mobile_tokens::mini_bar_x } else { mobile_tokens::sp_20 }, 0.0, if trailing is Some(_) { mobile_tokens::sp_6 } else { mobile_tokens::sp_20 }, 0.0)))
       if leading is Some(draw) {
         let _ = row.box(fn(face : view::View) -> Unit {
-          mobile_tokens::provide_two_line_centered_mark(face)
           let _ = face.fixed(mobile_tokens::mini_bar_face, mobile_tokens::mini_bar_face).center().shrink(view::Live::Is(0.0)).hides(view::Live::Is(true)).points(view::Live::Is(false))
           draw(face)
         })

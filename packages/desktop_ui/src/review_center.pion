@@ -111,7 +111,7 @@ pub fn CommentThread(
     change_summary_head(c, fn(hd : view::View) {
       // (the passage takes the head's room; with none, the room is left empty)
       let _ = hd.box(fn(q : view::View) -> Unit {
-        let _ = gives_way(q).row(view::Live::Is(true)).gap(view::Live::By(fn() { desktop_tokens::theme(q).gap(desktop_tokens::comment_quote_gap) }))
+        let _ = gives_way(q).row(view::Live::Is(true)).align_items(.FirstLine).gap(view::Live::By(fn() { desktop_tokens::theme(q).gap(desktop_tokens::comment_quote_gap) }))
         // (its code apart, as all writing; a line of nothing else, as the code)
         reads_as_written(q, fn() {
           let spans = quote()
@@ -119,7 +119,7 @@ pub fn CommentThread(
           if way is Some(_) { way } else { direction_of_words(markdown_plain(spans)) }
         })
         q.show(fn() { !quote().is_empty() }, at_once=true, contents=true, fn(holder : view::View) {
-          let _ = holder.box(fn(bar : view::View) -> Unit { let _ = md_quote_bar(bar) })
+          let _ = holder.box(fn(bar : view::View) -> Unit { let _ = md_quote_bar(bar).fills_across(true) })
           let _ = holder.box(fn(words : view::View) -> Unit {
             let _ = md_text(words, runs=fn() { markdown_view_runs(quote(), false) }, style=desktop_tokens::comment_quote_style, ink=Ink::Secondary, max_lines=2)
           })

@@ -613,7 +613,7 @@ fn summary_section_row_content(
     let _ = inner
     .row(view::Live::Is(true))
     .gap(view::Live::Is(mobile_tokens::summary_action_gap))
-    .lines_up(view::Live::Is(Some(view::Along::Middle)))
+    .align_items(.FirstLine)
     let _ = inner.box(fn(text_area : view::View) -> Unit {
       // (a row to edit is told by its press)
       let _ = gives_way(text_area).hides(view::Live::Is(has_edit))

@@ -277,7 +277,7 @@ pub fn KpiChart(
       .row(view::Live::Is(true))
       .gap(view::Live::Is(desktop_tokens::chart_head_end_gap))
       .wraps(view::Live::Is(Some(desktop_tokens::chart_card_gap)))
-      .lines_up(view::Live::Is(Some(view::Along::Start)))
+      .align_items(.FirstLine)
       let _ = head.box(fn(words : view::View) -> Unit {
         let _ = words.grow(view::Live::Is(1.0)).min_width(view::Live::Is(Some(0.0))).gap(view::Live::Is(desktop_tokens::metric_gap))
         metric_head(words, label, None)

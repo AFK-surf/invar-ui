@@ -49,6 +49,10 @@ test "code_box: mono Label/Footnote obeys type_scale_of and >= 12pt, CodeBox cop
           on_copy=fn() { copied.v = copied.v + 1 },
         )
       }, dark~, platform~)
+      guard t.rect_of("host ==") is Some((_, top, _, _)) else { abort("missing text") }
+      let (_, y, _, h) = t.get(view::Role::Button, label="Copy").rect
+      let line = mobile_tokens::TextStyle::Footnote.line()
+      debug_assert((y + h / 2.0 - top - line / 2.0).abs() < 1.0, "copy follows the first code line")
       t.click(view::Role::Button, label="Copy")
       t.frames(3)
       debug_assert(copied.v == 1, "on_copy invoked once: \{copied.v}")

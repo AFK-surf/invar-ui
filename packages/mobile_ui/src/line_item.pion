@@ -92,13 +92,13 @@ pub fn LineItem(
       .row(view::Live::Is(true))
       .fills_across(view::Live::Is(true))
       .gap(view::Live::Is(mobile_tokens::sp_8))
-      .lines_up(view::Live::Is(Some(view::Along::Start)))
+      .align_items(.FirstLine)
 
       let _ = head.box(fn(main : view::View) -> Unit {
         let _ = gives_way(main)
         .row(view::Live::Is(true))
         .gap(view::Live::Is(mobile_tokens::line_item_gap))
-        .lines_up(view::Live::Is(Some(view::Along::Start)))
+        .align_items(.FirstLine)
 
         match thumbnail {
           Some(src) => {
@@ -109,7 +109,10 @@ pub fn LineItem(
               label=fn() { "" },
               radius=SurfaceRadius::R(mobile_tokens::line_item_thumb_r),
             )
+            // The thumbnail keeps its own height. The text column supplies the
+            // first line shared by the item and its remove action.
             let _ = th
+            .fills_across(true)
             .shrink(view::Live::Is(0.0))
             .alpha(view::Live::By(fn() { if unavailable() { mobile_tokens::line_item_off_alpha } else { 1.0 } }))
           }

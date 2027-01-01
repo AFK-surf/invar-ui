@@ -23,7 +23,7 @@ pub fn CodeBox(
     .row(view::Live::Is(true))
     .fills_across(view::Live::Is(true))
     .shrink(view::Live::Is(0.0))
-    .lines_up(view::Live::Is(Some(view::Along::Middle)))
+    .align_items(.FirstLine)
     .gap(view::Live::Is(mobile_tokens::code_box_gap))
     .padding(view::Live::Is((mobile_tokens::code_box_pad_x, mobile_tokens::code_box_pad_y, mobile_tokens::code_box_pad_x, mobile_tokens::code_box_pad_y)))
     if on_copy is Some(_) {

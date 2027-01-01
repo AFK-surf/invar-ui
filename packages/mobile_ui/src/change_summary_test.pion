@@ -289,6 +289,11 @@ test "change_summary & summary_section: matrix light/dark, iOS/Android, en/zh, 3
         }
         let _ = t.frames(4, ms=16.0)
         mobile_audit::assert_mobile_native(t, android~)
+        if w == 320.0 && !zh {
+          guard t.rect_of("Reference") is Some((_, top, _, h)) else { abort("missing text") }
+          let (_, y, _, hit) = t.get(view::Role::Button, label="Copy Reference").rect
+          debug_assert((y + hit / 2.0 - top - h / 2.0).abs() < 1.0, "copy beside the first stacked label")
+        }
         mobile_audit::assert_idle_quiet(t)
       }
     }

@@ -26,7 +26,7 @@ fn scene(
         .min_height(view::Live::Is(Some(mobile_tokens::well_row_h)))
         .padding(view::Live::Is((mobile_tokens::page_x, 0.0, mobile_tokens::sp_16, 0.0)))
         .gap(view::Live::Is(mobile_tokens::sp_12))
-        .lines_up(view::Live::Is(Some(view::Along::Middle)))
+        .align_items(.FirstLine)
         let _ = r.box(fn(l : view::View) -> Unit {
           let _ = gives_way(l)
           let _ = Label(l, text=fn() { name }, style=mobile_tokens::TextStyle::Callout, wrap=true)
