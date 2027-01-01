@@ -3,11 +3,10 @@
 For a mark that is kept as its owner draws it (`shard_zzzw_systems`, `shard_zzzz_logos`) and for nothing else: every other
 drawing is made of the kit.
 """
-from math import atan2, ceil, cos, dist, pi, radians, sin, tan
+from math import atan2, ceil, cos, dist, hypot, pi, radians, sin, tan
 import re
 
 from icon_cut import _at, _length, _turn, _way, first, last
-from icon_geom import _step
 
 NEAR = .012       # no circle lies farther than this from the bend it stands for
 SMOOTH = .03      # in radians: less is no corner between two bends
@@ -16,6 +15,8 @@ MOST = 64         # and no bend is cut into more pieces
 LETTERS = "MmLlHhVvCcSsQqTtAaZz"
 TAKES = dict(M=2, L=2, H=1, V=1, C=6, S=4, Q=4, T=2, A=7, Z=0)
 NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+FLAG = re.compile("[01]")
+SKIP = re.compile(r"[ ,\n\t]*")
 
 
 def _toward(p, q):
@@ -24,80 +25,221 @@ def _toward(p, q):
 
 def _circle(p, a, q):
     """The circle that leaves p in the direction a and ends in q, or the line where it is straight."""
-    turn = 2*((_toward(p, q)-a+pi) % (2*pi)-pi)
+    px, py = p
+    qx, qy = q
+    dx, dy = qx-px, qy-py
+    turn = 2*((atan2(dy, dx)-a+pi) % (2*pi)-pi)
     if abs(turn) < 1e-4:
         return "L", p, q
-    r, k = dist(p, q)/2/sin(abs(turn)/2), 1 if turn > 0 else -1
-    o = p[0]-k*r*sin(a), p[1]+k*r*cos(a)
-    return "A", o, r, _toward(o, p), turn
+    r, k = hypot(dx, dy)/2/sin(abs(turn)/2), 1 if turn > 0 else -1
+    o = px-k*r*sin(a), py+k*r*cos(a)
+    return "A", o, r, atan2(py-o[1], px-o[0]), turn
 
 
 def _two(p, a, q, b):
     """Two circles that leave p in the direction a and come to q in the direction b, one tangent where they meet."""
-    u, v = (cos(a), sin(a)), (cos(b), sin(b))
-    w, t = (q[0]-p[0], q[1]-p[1]), (u[0]+v[0], u[1]+v[1])
-    m, n = w[0]*t[0]+w[1]*t[1], 2*(1-(u[0]*v[0]+u[1]*v[1]))
-    s = w[0]**2+w[1]**2
+    ca, sa = cos(a), sin(a)
+    cb, sb = cos(b), sin(b)
+    px, py = p
+    qx, qy = q
+    wx, wy = qx-px, qy-py
+    tx, ty = ca+cb, sa+sb
+    m, n = wx*tx+wy*ty, 2*(1-(ca*cb+sa*sb))
+    s = wx*wx+wy*wy
     d = s/(2*m) if n < 1e-9 else ((m*m+n*s)**.5-m)/n
-    i, j = _step(p, u, d), _step(q, v, -d)
-    mid = (i[0]+j[0])/2, (i[1]+j[1])/2
-    return [_circle(*x) for x in ((p, a, mid), (mid, _toward(i, j), q)) if dist(x[0], x[2]) > 1e-6]
+    ix, iy = px+ca*d, py+sa*d
+    jx, jy = qx-cb*d, qy-sb*d
+    mx, my = (ix+jx)/2, (iy+jy)/2
+    mid = (mx, my)
+    out = []
+    if hypot(mx-px, my-py) > 1e-6:
+        out.append(_circle(p, a, mid))
+    if hypot(qx-mx, qy-my) > 1e-6:
+        out.append(_circle(mid, atan2(jy-iy, jx-ix), q))
+    return out
 
 
 def _off(s, x):
     """How far a point lies from a line or from the circle of an arc."""
     if s[0] == "L":
-        return abs((s[2][0]-s[1][0])*(x[1]-s[1][1])-(s[2][1]-s[1][1])*(x[0]-s[1][0]))/dist(s[1], s[2])
-    return abs(dist(s[1], x)-s[2])
+        p, q = s[1], s[2]
+        dx, dy = q[0]-p[0], q[1]-p[1]
+        return abs(dx*(x[1]-p[1])-dy*(x[0]-p[0]))/hypot(dx, dy)
+    o = s[1]
+    return abs(hypot(x[0]-o[0], x[1]-o[1])-s[2])
+
+
+def _prep(two):
+    """Precompute fast distance tuples for a list of 1 or 2 segments."""
+    out = []
+    for s in two:
+        if s[0] == "L":
+            p, q = s[1], s[2]
+            dx, dy = q[0]-p[0], q[1]-p[1]
+            out.append((True, p[0], p[1], dx, dy, hypot(dx, dy)))
+        else:
+            o = s[1]
+            out.append((False, o[0], o[1], s[2], 0., 0.))
+    return out
+
+
+def _near_any(prepped, x, y, near):
+    for is_line, ax, ay, dx, dy, ln in prepped:
+        if is_line:
+            if abs(dx*(y-ay)-dy*(x-ax))/ln < near:
+                return True
+        else:
+            if abs(hypot(x-ax, y-ay)-dx) < near:
+                return True
+    return False
 
 
 def bend(*c):
     """A cubic as circles."""
-    def at(t):
-        return tuple(sum(k*p[i] for k, p in zip(((1-t)**3, 3*t*(1-t)**2, 3*t*t*(1-t), t**3), c)) for i in (0, 1))
-
-    def way(t):
-        # (a handle of no length says nothing: the way is that of the next point)
-        if t in (0, 1):
-            here, *others = c if t == 0 else c[::-1]
-            there = next(p for p in others if dist(p, here) > 1e-6)
-            return _toward(here, there) if t == 0 else _toward(there, here)
-        return atan2(*(sum(k*(q[i]-p[i]) for k, p, q in zip(((1-t)**2, 2*t*(1-t), t*t), c, c[1:])) for i in (1, 0)))
+    (x0, y0), (x1, y1), (x2, y2), (x3, y3) = c
+    dx0, dy0 = x1-x0, y1-y0
+    dx1, dy1 = x2-x1, y2-y1
+    dx2, dy2 = x3-x2, y3-y2
+    there0 = next(p for p in (c[1], c[2], c[3]) if dist(p, c[0]) > 1e-6)
+    w0 = atan2(there0[1]-y0, there0[0]-x0)
+    there1 = next(p for p in (c[2], c[1], c[0]) if dist(p, c[3]) > 1e-6)
+    w1 = atan2(y3-there1[1], x3-there1[0])
 
     for n in range(1, MOST+1):
-        ts = [i/n for i in range(n+1)]
-        pieces = [(t, u, _two(at(t), way(t), at(u), way(u))) for t, u in zip(ts, ts[1:])]
-        if all(min((_off(s, at(t+(u-t)*i/8)) for s in two), default=0) < NEAR for t, u, two in pieces for i in range(9)):
-            return [s for *_, two in pieces for s in two]
+        inv_n = 1.0/n
+        pts = [(x0, y0)]
+        wys = [w0]
+        for i in range(1, n):
+            t = i*inv_n
+            mt = 1.0-t
+            mt2 = mt*mt
+            t2 = t*t
+            k0, k1, k2, k3 = mt2*mt, 3.0*mt2*t, 3.0*mt*t2, t2*t
+            pts.append((k0*x0+k1*x1+k2*x2+k3*x3, k0*y0+k1*y1+k2*y2+k3*y3))
+            b0, b1, b2 = mt2, 2.0*mt*t, t2
+            wys.append(atan2(b0*dy0+b1*dy1+b2*dy2, b0*dx0+b1*dx1+b2*dx2))
+        pts.append((x3, y3))
+        wys.append(w1)
+
+        out = []
+        ok = True
+        for j in range(n):
+            two = _two(pts[j], wys[j], pts[j+1], wys[j+1])
+            if two:
+                prepped = _prep(two)
+                t0 = j*inv_n
+                dt = inv_n*0.125
+                for i in range(1, 8):
+                    t = t0+i*dt
+                    mt = 1.0-t
+                    mt2 = mt*mt
+                    t2 = t*t
+                    k0, k1, k2, k3 = mt2*mt, 3.0*mt2*t, 3.0*mt*t2, t2*t
+                    if not _near_any(prepped, k0*x0+k1*x1+k2*x2+k3*x3, k0*y0+k1*y1+k2*y2+k3*y3, NEAR):
+                        ok = False
+                        break
+                if not ok:
+                    break
+                out.extend(two)
+        if ok:
+            return out
     raise ValueError(f"no circles near {c}")
 
 
 def fewer(loop, near):
     """The same way in as few circles as stay so near to it. An outline drawn by hand or by a program has a point wherever the pen
     was set down, and says one bend, or one side that is nearly straight, in many pieces. Corners stay where they are."""
-    def fits(i, j):
-        """The way from the piece i to before the piece j as one line or as two circles, or nothing. Most of a round is too much for two."""
-        if run[i][0] == "L":
-            straight = "L", run[i][1], run[j-1][2]
-            return [straight] if all(_off(straight, s[2]) < near for s in run[i:j-1]) else None
-        if sum(abs(s[4]) for s in run[i:j]) > 1.5*pi+1e-6:
-            return None
-        two = _two(first(run[i]), atan2(*_way(run[i], 0)[::-1]), last(run[j-1]), atan2(*_way(run[j-1], 1)[::-1]))
-        points = [_at(s[1], s[2], s[3]+s[4]*k/4) for s in run[i:j] for k in range(5)]
-        long = sum(map(_length, run[i:j]))
-        return two if two and all(min(_off(s, x) for s in two) < near for x in points) and abs(sum(map(_length, two))-long) < near*2 else None
-
     # (it is begun at a corner, if it has one)
     smooth = lambda s, t: s[0] == t[0] and abs(_turn(_way(s, 1), _way(t, 0))) < (SMOOTH if s[0] == "A" else SLANT)
     at = next((i for i in range(len(loop)) if not smooth(loop[i-1], loop[i])), 0)
     out, rest = [], loop[at:]+loop[:at]
+    near2 = near*2
+    limit = 1.5*pi+1e-6
     while rest:
         n = next((i for i in range(1, len(rest)) if not smooth(rest[i-1], rest[i])), len(rest))
         run, rest, i = rest[:n], rest[n:], 0
-        while i < n:
-            best = next(((j, less) for j in range(n, i+(2 if run[i][0] == "A" else 1), -1) if (less := fits(i, j))), None)
-            out += best[1] if best else [run[i]]
-            i = best[0] if best else i+1
+        if run[0][0] == "L":
+            ends = [s[2] for s in run]
+            while i < n:
+                p = run[i][1]
+                px, py = p
+                best = None
+                for j in range(n, i+1, -1):
+                    q = ends[j-1]
+                    dx, dy = q[0]-px, q[1]-py
+                    ln = hypot(dx, dy)
+                    ok = True
+                    for k in range(i, j-1):
+                        ex, ey = ends[k]
+                        if abs(dx*(ey-py)-dy*(ex-px))/ln >= near:
+                            ok = False
+                            break
+                    if ok:
+                        best = j, [("L", p, q)]
+                        break
+                if best:
+                    out.extend(best[1])
+                    i = best[0]
+                else:
+                    out.append(run[i])
+                    i += 1
+        else:
+            firsts = []
+            lasts = []
+            wa0 = []
+            wa1 = []
+            plen = [0.0]
+            psweep = [0.0]
+            spts = []
+            for s in run:
+                o, r, a0, sw = s[1], s[2], s[3], s[4]
+                ox, oy = o
+                k = 1 if sw > 0 else -1
+                a1 = a0+sw
+                firsts.append((ox+r*cos(a0), oy+r*sin(a0)))
+                lasts.append((ox+r*cos(a1), oy+r*sin(a1)))
+                wa0.append(atan2(k*cos(a0), -k*sin(a0)))
+                wa1.append(atan2(k*cos(a1), -k*sin(a1)))
+                asw = abs(sw)
+                plen.append(plen[-1]+asw*r)
+                psweep.append(psweep[-1]+asw)
+                qsw = sw*0.25
+                spts.append([(ox+r*cos(a0+qsw*m), oy+r*sin(a0+qsw*m)) for m in range(5)])
+            while i < n:
+                best = None
+                pi_len = plen[i]
+                pi_sw = psweep[i]
+                fi = firsts[i]
+                w0 = wa0[i]
+                for j in range(n, i+2, -1):
+                    if psweep[j]-pi_sw > limit:
+                        continue
+                    two = _two(fi, w0, lasts[j-1], wa1[j-1])
+                    if not two:
+                        continue
+                    two_len = 0.0
+                    for s in two:
+                        two_len += hypot(s[2][0]-s[1][0], s[2][1]-s[1][1]) if s[0] == "L" else abs(s[4])*s[2]
+                    if abs(two_len-(plen[j]-pi_len)) >= near2:
+                        continue
+                    prepped = _prep(two)
+                    ok = True
+                    for k in range(i, j):
+                        for x, y in spts[k]:
+                            if not _near_any(prepped, x, y, near):
+                                ok = False
+                                break
+                        if not ok:
+                            break
+                    if ok:
+                        best = j, two
+                        break
+                if best:
+                    out.extend(best[1])
+                    i = best[0]
+                else:
+                    out.append(run[i])
+                    i += 1
     return out
 
 
@@ -130,10 +272,13 @@ def _oval(p, rx, ry, lean, large, sweep, q):
 
 def _numbers(op, text):
     """The numbers of one command. The two flags of an arc may stand without a space before what follows."""
-    out, at, takes = [], 0, TAKES[op]
-    while text[at:].strip(" ,\n\t"):
-        at += len(text[at:])-len(text[at:].lstrip(" ,\n\t"))
-        found = re.compile("[01]").match(text, at) if op == "A" and len(out) % 7 in (3, 4) else NUMBER.match(text, at)
+    out, at, takes, length = [], 0, TAKES[op], len(text)
+    is_arc = op == "A"
+    while True:
+        at = SKIP.match(text, at).end()
+        if at >= length:
+            break
+        found = (FLAG if is_arc and len(out) % 7 in (3, 4) else NUMBER).match(text, at)
         if not found:
             raise ValueError(f"no number in {text[at:at+20]!r}")
         out.append(float(found[0]))

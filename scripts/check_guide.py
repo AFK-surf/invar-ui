@@ -48,7 +48,8 @@ def tool():
     got = [ui.fetched(ROOT / "packages" / p / "start") for p in HALVES.values()]
     os.environ.update(PIONC=ui.PIONC, INVAR_UI_APP="", INVAR_UI_GOT=json.dumps({k: got[0][k] + got[1][k] for k in ("packages", "git")}))
     import look, main, see
-    return types.SimpleNamespace(look=look, main=main, see=see, ui=ui)
+    by_half = dict(zip(HALVES, (json.dumps(g) for g in got)))
+    return types.SimpleNamespace(look=look, main=main, see=see, ui=ui, got=by_half)
 
 
 def pages(root):
@@ -209,13 +210,35 @@ def ui(cwd, *args):
     return subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
 
 
-def planted(path):
+def _ui_cached(cwd, half, *args):
+    """Run `tool/main.py` with the already-fetched starter packages for `half` so planted checks skip `pionc fetch`."""
+    env = dict(os.environ, PIONC=str(OUT / "pionc"), INVAR_UI_APP=str(cwd), INVAR_UI_GOT=tool().got[half], PYTHONDONTWRITEBYTECODE="1", GIT_CEILING_DIRECTORIES=str(OUT))
+    cmd = [sys.executable, ROOT / "packages/invar_guide/tool/main.py", *args]
+    return subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+
+
+def _create_app(half):
+    """Create a starter app with `new.py` without yet running `see`, so `FIRST` and `WALKS` run once together."""
+    env = dict(os.environ, PIONC=str(OUT / "pionc"), INVAR_UI_APP="", INVAR_UI_GOT=os.environ["INVAR_UI_GOT"], PYTHONDONTWRITEBYTECODE="1", GIT_CEILING_DIRECTORIES=str(OUT))
+    code = (
+        "import subprocess, sys; "
+        f"sys.path[:0] = [{str(ROOT / 'packages/invar_guide')!r}, {str(ROOT / 'packages/invar_guide/tool')!r}]; "
+        "import main, new; "
+        "new.subprocess.call = lambda *a, **k: 0; "
+        f"new.new(main.parser().parse_args(['new', {APPS[half]!r}, {'--' + half!r}]))"
+    )
+    return subprocess.run([sys.executable, "-c", code], cwd=OUT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env).stdout
+
+
+def planted(path, cached=False):
     """An app made of a file of planted faults, and `see` run there, with the steps that its lines `//> ` name."""
     text = path.read_text("utf-8")
-    app = APPS["phone" if "mobile_ui" in text else "desktop"]
+    half = "phone" if "mobile_ui" in text else "desktop"
+    app = APPS[half]
     write(OUT / path.stem / "pion.toml", (OUT / app / "pion.toml").read_text("utf-8").replace(app.replace("-", "_"), "red"))
     write(OUT / path.stem / "src/app.pion", text)
-    return ui(OUT / path.stem, "see", *re.findall(r"^//> (.*)$", text, re.M))
+    args = ("see", *re.findall(r"^//> (.*)$", text, re.M))
+    return _ui_cached(OUT / path.stem, half, *args) if cached else ui(OUT / path.stem, *args)
 
 
 def red_faults(path, said):
@@ -237,23 +260,35 @@ def code_faults(root, runs):
     # (each half's library read once, before all that needs it: many who start at once with nothing kept each read it for themselves)
     for asked in [tool().see.pion("check", "--include-tests", "--json", root / "packages" / p / "start") for p in HALVES.values()]:
         asked.communicate()
-    for half, asked in [(h, ui(OUT, "new", APPS[h], "--" + h)) for h in APPS]:
-        said = asked.communicate()[0]
-        if ("see: no faults" if runs else "new: ") not in said:
+    for half in APPS:
+        said = _create_app(half)
+        if "new: " not in said:
             yield "GUIDE_NEW", root / "packages" / HALVES[half] / "start", said[-3000:]
         if not runs:  # (what `see` puts beside the app, which its walks put there when all of it is run)
             see, folder, name = tool().see, str(OUT / APPS[half]), APPS[half].replace("-", "_")
             see.stage(folder, name, half, see.sources(folder, see.answer(see.pion("query", "types", "-p", name, "--json", folder))))
-    # (the planted ones beside the walks: together they keep every core at work)
-    walks = [(h, ui(OUT / APPS[h], "see", *WALKS[h])) for h in APPS] * runs
-    red = [(p, planted(p)) for p in sorted((ROOT / "scripts/guide_red").glob("*.pion")) * runs]
-    for half, asked in walks:
-        said = asked.communicate()[0]
-        if "see: no faults" not in said:
-            yield "GUIDE_WALK", root / "packages" / HALVES[half] / "start", said[-3000:]
-    for path, asked in red:
-        yield from red_faults(path, asked.communicate()[0])
-        shutil.rmtree(OUT / path.stem)  # (what is not to compile is no member of the workspace that is made next)
+    if not runs:
+        yield from compile_faults(OUT, of, runs)
+        return
+    # Run each new app's generated `ui.py` once with `FIRST + WALKS`, alongside the planted apps with bounded concurrency.
+    jobs = [("walk", h) for h in APPS] + [("red", p) for p in sorted((ROOT / "scripts/guide_red").glob("*.pion"))]
+    def run_job(item):
+        kind, target = item
+        if kind == "walk":
+            env = dict(os.environ, PIONC=str(OUT / "pionc"), PYTHONDONTWRITEBYTECODE="1", GIT_CEILING_DIRECTORIES=str(OUT))
+            cmd = [sys.executable, str(OUT / APPS[target] / "ui.py"), "see", *WALKS[target]]
+            return kind, target, subprocess.run(cmd, cwd=OUT / APPS[target], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env).stdout
+        said = planted(target, cached=True).communicate()[0]
+        shutil.rmtree(OUT / target.stem)  # (what is not to compile is no member of the workspace that is made next)
+        return kind, target, said
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+        results = list(pool.map(run_job, jobs))
+    for kind, target, said in results:
+        if kind == "walk":
+            if "see: no faults" not in said:
+                yield "GUIDE_WALK", root / "packages" / HALVES[target] / "start", said[-3000:]
+        else:
+            yield from red_faults(target, said)
     yield from compile_faults(OUT, of, runs)
 
 

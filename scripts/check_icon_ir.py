@@ -3,6 +3,7 @@ import argparse
 import csv
 import math
 import multiprocessing
+import os
 import re
 import subprocess
 from collections import Counter
@@ -14,6 +15,7 @@ from check_icon_treeshake import load_icon_payloads
 import icon_draw
 import icon_geom
 import icon_quality
+import icon_tones
 
 import gen_invar_icons as icons
 
@@ -263,13 +265,53 @@ def inputs():
     return (SRC/"data.pion").read_text(), (SRC/"draw.pion").read_text(), points
 
 
+_IR_STRICT = False
+_IR_DRAWINGS = None
+_IR_TONES = None
+
+
+def _workers():
+    if hasattr(os, "sched_getaffinity"):
+        return max(1, len(os.sched_getaffinity(0)))
+    return os.cpu_count() or 1
+
+
+def _build_master(name):
+    g = dict(icons._drawn(name))
+    rec = icon_quality.construction(name, g)
+    pts = sum(icons.written(kind, points) for kind, *_, points in g["parts"] + g["solid"])
+    found = [f"{name}: {fault}" for fault in icon_quality.faults(name, g)] if _IR_STRICT else []
+    return name, g, rec, pts, found
+
+
+def _compile_record(name):
+    g = _IR_DRAWINGS[name]
+    rec = icons.record(name, g, *_IR_TONES[name], off=_IR_DRAWINGS.get(name + "-off"))
+    return name, rec, icon_codec.literal(icon_codec.pack(rec))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, help="write per-master construction findings outside the checkout")
     parser.add_argument("--strict", action="store_true", help="reject all pending construction findings")
     parser.add_argument("--commits", metavar="BASE", help="also reject names that BASE has and the list has not, and say which new icons rest")
     args = parser.parse_args()
-    records = [icon_quality.construction(name, g) for name,g in icons.masters().items()]
+    # Load shard specs once before forking so every worker shares them via copy-on-write,
+    # and run drawing, construction, point counting, strict faults, and record compilation in parallel.
+    asked = icons._asked()
+    workers = _workers()
+    use_fork = workers > 1 and "fork" in multiprocessing.get_all_start_methods()
+    _IR_STRICT = args.strict
+    if use_fork:
+        ctx = multiprocessing.get_context("fork")
+        with ctx.Pool(processes=workers) as pool:
+            built = pool.map(_build_master, asked, 32)
+    else:
+        built = [_build_master(name) for name in asked]
+    drawings = {name: g for name, g, _, _, _ in built}
+    records = [rec for _, _, rec, _, _ in built]
+    points = sum(pts for _, _, _, pts, _ in built)
+    strict_faults = [fault for _, _, _, _, found in built for fault in found]
     print("Construction", dict(Counter(r["category"] for r in records)))
     if args.report:
         if icons.ROOT in args.report.resolve().parents:
@@ -278,30 +320,40 @@ if __name__ == "__main__":
             table = csv.DictWriter(f, fieldnames=records[0].keys())
             table.writeheader()
             table.writerows(records)
-    data, engine, points = inputs()
-    drawings = len(icons.masters())
-    errors=list(issues(data,engine,points,drawings,icons.source()))
+    data, engine = (SRC/"data.pion").read_text(), (SRC/"draw.pion").read_text()
+    tones = icon_tones.kept(drawings)
+    if tones is None:
+        raise SystemExit("check_icon_ir: the tones are those of other drawings, run scripts/gen_invar_icons.py")
+    _IR_DRAWINGS, _IR_TONES = drawings, tones
+    if use_fork:
+        with ctx.Pool(processes=workers) as pool:
+            packed = pool.map(_compile_record, drawings, 32)
+    else:
+        packed = [_compile_record(name) for name in drawings]
+    compiled = {name: rec for name, rec, _ in packed}
+    rails_map = {name: lit for name, _, lit in packed}
+    errors = list(issues(data, engine, points, len(drawings), icons._source_of(rails_map)))
     # Compare the entire printable record that the npm renderer reads, including masks, corners and angles.
-    payloads=load_icon_payloads()
-    for name,record in icons.compile_library().items():
+    payloads = load_icon_payloads()
+    for name, record in compiled.items():
         if name not in payloads or icon_codec.unpack(payloads[name][1]) != record:
             errors.append(f"{name}: packed drawing does not decode to its original record")
-    if (SRC/"named.pion").read_text() != icons.lookup_source():
+    if (SRC/"named.pion").read_text() != icons._lookup_source_of(rails_map):
         errors.append("stale lookup")
     before = list_at(args.commits) if args.commits else None
-    errors.extend(listed((SRC/"list.pion").read_text(),before))
+    errors.extend(listed((SRC/"list.pion").read_text(), before))
     tokens = SRC.parents[1]/"desktop_tokens/src"
-    motion, gesture = ((tokens/f"{f}.pion").read_text() for f in ("icon_motion","icon_gesture"))
+    motion, gesture = ((tokens/f"{f}.pion").read_text() for f in ("icon_motion", "icon_gesture"))
     errors.extend(shadowed_actions(motion))
     errors.extend(shadowed_gestures(gesture))
-    errors.extend(stray_gestures(motion,gesture,icons.names()))
-    errors.extend(loose_hinges(gesture,icons.masters()))
-    errors.extend(orbits(motion,icons.masters()))
-    if before and (still := silent(motion,gesture,(i.name for i in icons.CATALOG),(i.name for i in before))):
+    errors.extend(stray_gestures(motion, gesture, icons.names()))
+    errors.extend(loose_hinges(gesture, drawings))
+    errors.extend(orbits(motion, drawings))
+    if before and (still := silent(motion, gesture, (i.name for i in icons.CATALOG), (i.name for i in before))):
         print("New, and at rest without a word in icon_gesture:", ", ".join(still))
     if args.strict:
         errors.extend(r["name"]+": "+r["details"] for r in records if r["violations"])
-        errors.extend(faults(icons.masters()))
+        errors.extend(strict_faults)
     if errors:
         raise SystemExit("check_icon_ir: "+", ".join(errors))
-    print(f"check_icon_ir: {drawings} drawings, {len(data.encode())/drawings:.0f} of {MOST_BYTES} bytes and {points/drawings:.0f} of {MOST_POINTS} points each")
+    print(f"check_icon_ir: {len(drawings)} drawings, {len(data.encode())/len(drawings):.0f} of {MOST_BYTES} bytes and {points/len(drawings):.0f} of {MOST_POINTS} points each")
