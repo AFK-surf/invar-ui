@@ -240,22 +240,31 @@ def draw(at, scenes, exe):
 def see(a):
     began = time.time()
     folder, name, half = app()
-    # (both say what does not compile, `lint` of the tests too, among what compiles and is wrong. `check` says no more, and for a fault takes seconds)
-    got, lint = map(answer, [pion("query", "types", "-p", name, "--json", folder), pion("lint", "--json", folder)])
-    told = [d for d in (lint if got["ok"] else got).get("diagnostics", []) if d["code"].startswith("E_")]
-    if told or not got["ok"]:
+    got = answer(pion("query", "types", "-p", name, "--json", folder))
+    if not got["ok"]:
+        told = [d for d in got.get("diagnostics", []) if d["code"].startswith("E_")]
         fail(others(folder, told) or errors(told) if told else f"see: {got.get('error') or got}")
+    lint = answer(pion("lint", "--json", folder))
+    told = [d for d in lint.get("diagnostics", []) if d["code"].startswith("E_")]
+    if told:
+        fail(others(folder, told) or errors(told))
     if not any(re.search(r"^pub fn app_root\(", read(os.path.join(folder, f["file"])), re.M) for f in got["files"]):
         fail("see: it draws `pub fn app_root(root : view::View) -> Unit`, which a new app has in src/app.pion, and this app has none")
     files = sources(folder, got)
     wrong = sorted(set(source.traps(files, lint)))
     scenes = [Scene(k + 1, w) for k, w in enumerate(FIRST[half])] + [Scene(k + 4, THEN[half][k % 2], steps) for k, steps in enumerate(a.steps)]
     at = stage(folder, name, half, files, len(scenes))
-    if not answer(pion("check", "--json", os.path.join(at, "app")))["ok"]:  # (code of a shape that `lines` does not know: then without its lines)
-        lines.copy(folder, os.path.join(at, "app"), name, files, plain=True)
     exe = os.path.join(at, "draw", "app.exe")
     built = pion("build", os.path.dirname(exe), "-o", exe)
     stopped = check(at, scenes)
+    if stopped and any("what looks at it is not built:" in w for s in stopped for w in s.tells("stopped")):
+        if not answer(pion("check", "--json", os.path.join(at, "app")))["ok"]:  # (code of a shape that `lines` does not know: then without its lines)
+            lines.copy(folder, os.path.join(at, "app"), name, files, plain=True)
+            for s in scenes:
+                s.told.clear()
+            built.communicate()
+            built = pion("build", os.path.dirname(exe), "-o", exe)
+            stopped = check(at, scenes)
     said = built.communicate()[0]
     if built.returncode == 0:
         pictures, blind = draw(at, [s for s in scenes if "open" in s.told], exe)

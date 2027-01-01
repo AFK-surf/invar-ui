@@ -322,15 +322,26 @@ fn opened(s : Scene, steps : Array[Array[String]], crowd : (String, Int) -> Unit
   (t, None)
 }
 
+///| Whether two step lists contain the exact same steps in order.
+fn same_steps(a : Array[Array[String]], b : Array[Array[String]]) -> Bool {
+  if a.length() != b.length() { return false }
+  for i, row in a {
+    if row.length() != b[i].length() { return false }
+    for j, s in row { if s != b[i][j] { return false } }
+  }
+  true
+}
+
 ///| The app opened, and at each step that finds nothing opened anew with the way that a person would go there. `went`: which steps were so taken.
-fn walked(s : Scene, crowd : (String, Int) -> Unit, went : Array[(Int, String)], notes : Array[String]) -> (ui::Tester, Array[Array[String]], Option[(Int, Int, String)]) {
+fn walked(s : Scene, crowd : (String, Int) -> Unit, went : Array[(Int, String)], notes : Array[String], spots : Array[Array[String]]) -> (ui::Tester, Array[Array[String]], Option[(Int, Int, String)]) {
   let steps = collections::arr_map(s.steps.split("\n"), fn(x) { [x.to_string()] })
   let mut at = -1 // (the step that a way is looked for, what was found there first, and how often a way was tried)
   let mut first = (-1, 0, "")
   let mut tries = 0
   while true {
     notes.clear()
-    let (t, stuck) = opened(s, steps, crowd, notes~)
+    spots.clear()
+    let (t, stuck) = opened(s, steps, crowd, notes~, spots~)
     guard stuck is Some(now) else { return (t, steps, None) }
     if now.0 != at {
       at = now.0
@@ -370,7 +381,8 @@ fn looked_at(w : World, k : Int) -> Unit {
   view::fault_told.v = tells
   let went : Array[(Int, String)] = []
   let notes : Array[String] = []
-  let (t, steps, stuck) = walked(s, crowd, went, notes)
+  let spots : Array[Array[String]] = []
+  let (t, steps, stuck) = walked(s, crowd, went, notes, spots)
   for one in went { say("went", "\{one.0}", one.1) }
   for note in notes { if note.contains("met nothing") { say("note", "", note) } }
   view::fault_told.v = None
@@ -424,14 +436,23 @@ fn looked_at(w : World, k : Int) -> Unit {
     view::fault_told.v = tells
     say("presses", "", "as its steps were taken fast")
     let brisk = collections::arr_map(steps, fn(step) { if step.length() == 1 && step[0] == "wait 450" { ["wait 70"] } else { step } })
-    let spots : Array[Array[String]] = []
-    let (b, _) = opened(s, brisk, crowd, spots~)
-    let mut way = if b.words() == shown { brisk } else { steps }
-    b.dispose()
+    let mut way = steps
+    let mut best_spots = spots
+    if !same_steps(brisk, steps) {
+      let brisk_spots : Array[Array[String]] = []
+      let (b, _) = opened(s, brisk, crowd, spots=brisk_spots)
+      if b.words() == shown {
+        way = brisk
+        best_spots = brisk_spots
+      }
+      b.dispose()
+    }
     // (and straight to where each tap went, where that too leads there)
-    let (c, _) = opened(s, spots, crowd)
-    if c.words() == shown { way = spots }
-    c.dispose()
+    if !same_steps(best_spots, way) {
+      let (c, _) = opened(s, best_spots, crowd)
+      if c.words() == shown { way = best_spots }
+      c.dispose()
+    }
     let dead = audit::dead_presses(fn() { opened(s, way, crowd).0 }, did=fn() { app::see_did.many }, before=fn(name) {
       say("presses", "", "as \"\{name}\" was pressed")
       if doing.v != "" { doing.v = "\"\{name}\" is pressed" }
