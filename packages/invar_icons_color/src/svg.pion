@@ -72,14 +72,15 @@ fn color_span(loops : Array[ColorLoop], angle : Double, k : Double) -> String {
 }
 
 ///| The icon as an SVG file `size` points square, with what is drawn of it at that size. `dark`: it is to stand on a dark
-///| ground. The names of its gradients begin with its own, so several stand in one page.
-pub fn color_svg(icon : ColorIcon, size~ : Double = 32.0, dark~ : Bool = false) -> String {
+///| ground; `tone`: the colour a device is had in. The names of its gradients begin with its own, so several stand in one page.
+pub fn color_svg(icon : ColorIcon, size~ : Double = 32.0, dark~ : Bool = false, tone~ : ColorTone = ColorTone::Own) -> String {
+  let tone = color_tone_of(icon, tone)
   let k = size / color_side
   let paints = StringBuilder::new()
   let body = StringBuilder::new()
   let made : Map[String, Int] = Map::new()
   for layer in color_layers(icon, size) {
-    let (angle, from, to) = color_paint(layer.paint, dark)
+    let (angle, from, to) = color_paint(layer.paint, dark, tone)
     let (ink, share) = color_ink(from)
     let fill = if from == to {
       let thin = if share < 0.998 { " fill-opacity=\"\{color_num(share)}\"" } else { "" }

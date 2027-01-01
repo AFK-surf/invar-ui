@@ -63,3 +63,28 @@ test "color_shapes: seen enlarged, a small icon is the small one's shapes, large
     }
   }
 }
+
+test "color_shapes: a device in a tone keeps every shape and turns its paints, each tone its own, on light and on dark" {
+  let mut devices = 0
+  for icon in color_icons() {
+    if !color_takes_tone(icon) {
+      debug_assert(color_svg(icon, tone=ColorTone::Rose) == color_svg(icon), "\{icon.name} turned, and is no device")
+      continue
+    }
+    devices = devices + 1
+    for dark in [false, true] {
+      let own = color_shapes(icon, 32.0, dark~)
+      let seen : Array[String] = []
+      for tone in color_tone_all {
+        let shapes = color_shapes(icon, 32.0, dark~, tone~)
+        debug_assert(shapes.length() == own.length(), icon.name)
+        for i, sh in shapes { debug_assert(sh.outlines == own[i].outlines, icon.name) }
+        let svg = color_svg(icon, dark~, tone~)
+        debug_assert(!seen.contains(svg), "\{icon.name}: two tones are one")
+        seen.push(svg)
+      }
+      debug_assert(seen[0] == color_svg(icon, dark~), "\{icon.name} is not its own without a tone")
+    }
+  }
+  debug_assert(devices == color_toned.length() && devices == 13, "\{devices} devices")
+}
