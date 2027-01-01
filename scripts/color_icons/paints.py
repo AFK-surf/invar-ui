@@ -124,3 +124,36 @@ PAINTS = {
     "violet": same("FFA2BCFF", "503CEEFF", 206),
     "bloom": same("8EFFFF00", "8EFFFF90", 165),
 }
+
+
+# What a device can be had in: its metal (light, foot, shade) and the picture on its screen (top, foot, its deep, its light).
+TONES = dict(
+    graphite=("70747D", "383B42", "14161B", "2A2E38", "8D95A6", "171A21", "C3C9D6"),
+    cobalt=("7F9DFF", "2F52E6", "0E1F8C", "1B3BE0", "7FC4FF", "1226A8", "B5E0FF"),
+    tomato=("FF9277", "EE4A2B", "8E1708", "E8391C", "FFB36B", "B81E14", "FFD9A0"),
+    butter=("FFE591", "F0BE38", "9A6508", "F5A800", "FFE98A", "DB7B00", "FFF6C4"),
+    sage=("BBD3B4", "7FA37A", "35563A", "3F7F58", "CBE8A8", "235B45", "E6F7C8"),
+    lilac=("D9CBFF", "A48AEC", "4F3699", "7350E6", "F0B8FF", "4A2BC0", "FFD9F4"),
+    rose=("FFC9D7", "F085A4", "96284F", "EE4A80", "FFC7B0", "B81F62", "FFE3D4"))
+
+
+def in_tone(name):
+    """The paints a device turns to in a tone. Each keeps the angle it has in `PAINTS`; what is not here stays as it is."""
+    light, foot, shade, top, low, deep, pale = TONES[name]
+    white = "FFFFFF"
+    full = lambda a, b: same(a+"FF", b+"FF")
+    return {
+        "alloy": full(light, foot),
+        "silver": full(mixed(light, white, .3), mixed(foot, white, .16)),
+        "steel": full(mixed(foot, shade, .2), mixed(foot, shade, .55)),
+        "graphite": full(mixed(light, shade, .18), mixed(foot, shade, .3)),
+        "fold": full(mixed(light, white, .12), mixed(light, white, .5)),
+        "recess": full(mixed(foot, shade, .7), mixed(foot, white, .2)),
+        "paper": full(mixed(light, white, .45), mixed(light, white, .1)),
+        "alloy_left": same(shade+"78", shade+"00"), "alloy_right": same(shade+"78", shade+"00"),
+        "dusk": full(top, low), "deck_glass": full(top, low), "iris": full(deep, low), "violet": full(pale, top),
+        "azure": full(deep, top), "lagoon": full(deep, low), "bloom": same(pale+"00", pale+"A8"),
+        "turn_away": same(shade+"00", shade+"66"), "crease_away": same(shade+"00", shade+"29"),
+        **{"rim_"+h: (180, shade+"09", shade+"0D", "FFFFFF0B", "FFFFFF04") for h in ("blue", "indigo", "green")},
+        "shade_blue": same(shade+"22", shade+"22"),
+    }

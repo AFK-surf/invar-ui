@@ -22,6 +22,14 @@ Where an icon is shown larger than it will stand, `color_shapes(icon, size, enla
 `color_svg(icon, size=32.0, dark~)` writes the same drawing as a file, for a web page, a mail or a document. The Playground's `#/icons` shows the set
 under Style, Full color, and copies or downloads each one there.
 
+### A device in another colour
+
+`color_shapes(icon, size, tone=ColorTone::Tomato)` and `color_svg(icon, tone=...)` draw a computer or a phone in a colour: its metal and the picture on its
+screen turn together, its shape, glass and light stay. Several of one kind in a list are told apart by it. The tones are `Graphite`, `Cobalt`, `Tomato`,
+`Butter`, `Sage`, `Lilac` and `Rose`; `Own`, the default, is the icon as it is drawn, and `color_tone_all` lists them for a menu. `color_takes_tone(icon)` says
+whether an icon has them: `mini-pc`, `mini-pc-studio`, `laptop-pro`, `monitor-windows`, `smartphone-island`, `smartphone-android` and the folding phones.
+Any other icon is drawn as it is. The colours are `TONES` in `scripts/color_icons/paints.py`.
+
 ## Where it belongs
 
 | Use it for | Not for |

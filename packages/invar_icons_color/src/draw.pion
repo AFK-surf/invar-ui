@@ -10,6 +10,47 @@ pub struct ColorIcon {
   priv rail : String
 }
 
+///| The colour a device is had in: its metal and the picture on its screen together. Its shape, its glass and its light stay.
+#derive(Eq)
+pub enum ColorTone {
+  /// As it is drawn: silver or graphite, with a picture of its own.
+  Own
+  Graphite
+  Cobalt
+  Tomato
+  Butter
+  Sage
+  Lilac
+  Rose
+}
+
+///| Every tone, for a page or a menu that offers them.
+pub let color_tone_all : ImmArray[ColorTone] = [Own, Graphite, Cobalt, Tomato, Butter, Sage, Lilac, Rose]
+
+///| Which column of `color_tones` a tone is, from 1; 0 for none.
+fn color_tone_at(tone : ColorTone) -> Int {
+  match tone {
+    Own => 0
+    Graphite => 1
+    Cobalt => 2
+    Tomato => 3
+    Butter => 4
+    Sage => 5
+    Lilac => 6
+    Rose => 7
+  }
+}
+
+///| Whether `icon` can be had in a tone: computers and phones can. Any other is drawn as it is, whatever tone is asked.
+pub fn color_takes_tone(icon : ColorIcon) -> Bool {
+  for name in color_toned {
+    if name == icon.name {
+      return true
+    }
+  }
+  false
+}
+
 ///| The side of the square the icons are drawn on.
 let color_side : Double = 16.0
 
@@ -141,19 +182,35 @@ fn color_points(one : ColorLoop, k : Double) -> Array[Double] {
   pts
 }
 
-///| The angle of a paint and its two ends on such a ground.
-fn color_paint(row : Int, dark : Bool) -> (Double, Int64, Int64) {
+///| The tone `icon` is drawn in where `tone` is asked, as `color_paint` takes it.
+fn color_tone_of(icon : ColorIcon, tone : ColorTone) -> Int {
+  let at = color_tone_at(tone)
+  if at > 0 && color_takes_tone(icon) { at } else { 0 }
+}
+
+///| The angle of a paint and its two ends on such a ground, in the tone `tone` (0: its own colours).
+fn color_paint(row : Int, dark : Bool, tone : Int) -> (Double, Int64, Int64) {
   let side = if dark { 3 } else { 1 }
+  if tone > 0 {
+    let wide = 1 + 4 * (color_tone_all.length() - 1)
+    for i in 0..<(color_tones.length() / wide) {
+      if color_tones[i * wide].to_int() == row {
+        let at = i * wide + 4 * (tone - 1) + side
+        return (color_paints[row].to_double(), color_tones[at], color_tones[at + 1])
+      }
+    }
+  }
   (color_paints[row].to_double(), color_paints[row + side], color_paints[row + side + 1])
 }
 
 ///| The shapes of `icon`, `size` points square, from the back to the front. `dark`: it stands on a dark ground.
-///| `enlarged`: seen so many times as large, with no more to it than at `size`.
-pub fn color_shapes(icon : ColorIcon, size : Double, dark~ : Bool = false, enlarged~ : Double = 1.0) -> Array[paint::Shape] {
+///| `enlarged`: seen so many times as large, with no more to it than at `size`. `tone`: the colour a device is had in.
+pub fn color_shapes(icon : ColorIcon, size : Double, dark~ : Bool = false, enlarged~ : Double = 1.0, tone~ : ColorTone = ColorTone::Own) -> Array[paint::Shape] {
+  let tone = color_tone_of(icon, tone)
   let k = size * enlarged / color_side
   let out : Array[paint::Shape] = []
   for layer in color_layers(icon, size) {
-    let (angle, from, to) = color_paint(layer.paint, dark)
+    let (angle, from, to) = color_paint(layer.paint, dark, tone)
     let outlines : Array[(Array[Double], Bool)] = []
     for one in layer.loops { outlines.push((color_points(one, k), true)) }
     out.push(if from == to {

@@ -42,5 +42,30 @@ pub fn shots_icons_color(dir : String) -> Int {
     if !shot(dir, "icons-color-\{tag}", 1140.0, 114.0 * rows(icons_color_wide), dark, fn(root : view::View) { desktop_frame(root, dark, large) }) { failed = failed + 1 }
     if !shot(dir, "icons-color-used-\{tag}", 1150.0, 156.0 * rows(icons_color_close), dark, fn(root : view::View) { desktop_frame(root, dark, used) }) { failed = failed + 1 }
   }
+  // The devices in each tone, a row each: as drawn first.
+  let devices : Array[invar_icons_color::ColorIcon] = []
+  for icon in icons {
+    if invar_icons_color::color_takes_tone(icon) { devices.push(icon) }
+  }
+  if devices.length() == 0 {
+    return failed
+  }
+  for look in [(false, "light"), (true, "dark")] {
+    let (dark, tag) = look
+    let toned = fn(p : view::View) {
+      for icon in devices {
+        let _ = p.box(fn(row : view::View) -> Unit {
+          let _ = row.fixed(912.0, 104.0)
+          for i, tone in invar_icons_color::color_tone_all {
+            let _ = row.box(fn(v : view::View) -> Unit {
+              let _ = v.over_xy(i.to_double() * 114.0 + 17.0, 12.0).fixed(80.0, 80.0)
+              let _ = v.shapes(view::Live::Is(invar_icons_color::color_shapes(icon, 80.0, dark~, tone~)))
+            })
+          }
+        })
+      }
+    }
+    if !shot(dir, "icons-color-tones-\{tag}", 912.0, 104.0 * devices.length().to_double(), dark, fn(root : view::View) { desktop_frame(root, dark, toned) }) { failed = failed + 1 }
+  }
   failed
 }
