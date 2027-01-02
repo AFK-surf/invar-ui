@@ -15,7 +15,7 @@ concurrency:
 
 env:
   # Pion toolchain, the same in macos.yml and packages/playground/pion-env.sh (scripts/check_invar_rev.py).
-  PION_SHA: 3cb7c3430756d6d51a1ae7295fc5c5b1ada21c6f
+  PION_SHA: a373670c584a6c49c6fd0844a981f9f375821387
 
 jobs:
   linux:
@@ -225,8 +225,8 @@ jobs:
   # Org-wide static CI policy gate (pinned linter, 3-minute ceiling, no pull-request cache saves).
   ci-policy:
     name: CI policy
-    uses: AFK-surf/pion/.github/workflows/reusable-ci-policy.yml@3cb7c3430756d6d51a1ae7295fc5c5b1ada21c6f
+    uses: AFK-surf/pion/.github/workflows/reusable-ci-policy.yml@a373670c584a6c49c6fd0844a981f9f375821387
     with:
-      policy-ref: 3cb7c3430756d6d51a1ae7295fc5c5b1ada21c6f
+      policy-ref: a373670c584a6c49c6fd0844a981f9f375821387
       forbid-pr-cache-save: true
       max-timeout: 3

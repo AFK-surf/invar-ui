@@ -3,4 +3,4 @@ name = "invar_guide"
 version = "0.1.0"
 license = "MIT"
 # The compiler the library is tested with: `ui.py see` names it to who has another. `scripts/check_invar_rev.py` holds it to the workflows'.
-# PION_SHA: 3cb7c3430756d6d51a1ae7295fc5c5b1ada21c6f
+# PION_SHA: a373670c584a6c49c6fd0844a981f9f375821387
