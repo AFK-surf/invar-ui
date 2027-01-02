@@ -55,9 +55,9 @@ jobs:
           sha=${PION_INPUT:-$(awk '$1 == "PION_SHA:" { print $2 }' .github/workflows/ci.yml)}
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
           echo "PION_SHA=$sha" >> "$GITHUB_ENV"
-          echo "PIONC=$HOME/.cache/pion-toolchain/pionc" >> "$GITHUB_ENV"
-          echo "PION_QBE=$HOME/.cache/pion-toolchain/qbe" >> "$GITHUB_ENV"
-          echo "PION_RT_LIB=$HOME/.cache/pion-toolchain/libpionrt.a" >> "$GITHUB_ENV"
+          echo "PIONC=$HOME/.cache/pion-toolchain/bin/pionc" >> "$GITHUB_ENV"
+          echo "PION_QBE=$HOME/.cache/pion-toolchain/bin/qbe" >> "$GITHUB_ENV"
+          echo "PION_RT_LIB=$HOME/.cache/pion-toolchain/lib/libpionrt.a" >> "$GITHUB_ENV"
           echo "PION_CACHE_DIR=$HOME/.cache/pion/cas" >> "$GITHUB_ENV"
 
           python3 - <<'PY' >> "$GITHUB_ENV"
@@ -76,7 +76,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/pion-toolchain
-          key: pion-toolchain-linux-arm64-${{ env.PION_SHA }}
+          key: pion-toolchain-v2-linux-arm64-${{ env.PION_SHA }}
 
       - name: Install verified Pion release
         if: steps.pion-toolchain.outputs.cache-hit != 'true'
@@ -87,7 +87,7 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/pion-toolchain
-          key: pion-toolchain-linux-arm64-${{ env.PION_SHA }}
+          key: pion-toolchain-v2-linux-arm64-${{ env.PION_SHA }}
 
       - name: Ensure lld linker
         run: |
