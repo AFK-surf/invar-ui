@@ -190,8 +190,7 @@ fn share_chart_center_style(value : String, has_subtitle : Bool, inner_r : Doubl
     mobile_tokens::TextStyle::Caption1,
   ]
   for st in styles {
-    let raw = words_width_in(v, value, st, size=st.size() * k, weight=mobile_tokens::w_semibold, tabular=true).ceil()
-    let tw = if raw > 0.0 { raw } else { (value.length().to_double() * st.size() * k * 0.62).ceil() }
+    let tw = words_width_in(v, value, st, size=st.size() * k, weight=mobile_tokens::w_semibold, tabular=true).ceil()
     let th = st.line() * k + sub_h
     // (leave 8pt horizontal margin so CoreText on Metal never clips past Tester's narrower measure)
     if tw + 8.0 <= safe_w && th <= safe_h {

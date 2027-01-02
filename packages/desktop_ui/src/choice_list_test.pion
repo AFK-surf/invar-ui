@@ -139,3 +139,40 @@ test "choice_list: no name and no words about it are cut short, long, on a phone
   let (name, detail) = (test_support_words(t, "Paper"), test_support_words(t, "Warm greys"))
   assert_true(test_support_near(detail.x - name.x, desktop_tokens::choice_list_name_w + desktop_tokens::choice_list_gap))
 }
+
+test "choice_list: a changed name moves both details in one frame, between 104 and 200 points" {
+  let name = signals::signal("Desk")
+  let middle = "Paper and graphite"
+  let t = ui::Tester::tree(test_support_window(test_support_preset(), fn(p) {
+    let _ = ChoiceList(p, label=fn() { "Look" }, items=fn() { [
+      ChoiceListItem::new(fn() { name.get() }, detail=fn() { "Warm greys" }),
+      ChoiceListItem::new(fn() { "Night" }, detail=fn() { "Dark tones" }),
+    ] }, selected=fn() { 0 }, on_select=fn(_) { })
+    let _ = Label(p, text=fn() { middle }, style=desktop_tokens::TextStyle::Callout, weight=desktop_tokens::w_medium, lines=Lines::Clip)
+    .lined_up(view::Live::Is(Some(view::Along::Start)))
+  }), w=800.0, h=800.0, platform=0)
+  let natural = test_support_words(t, middle).w.ceil()
+  assert_true(natural > 104.0 && natural < 200.0)
+  let gap = desktop_tokens::Theme::light().gap(desktop_tokens::choice_list_gap)
+  let check = fn(w : Double) {
+    let x = test_support_words(t, "Night").x
+    for detail in ["Warm greys", "Dark tones"] {
+      let width = test_support_words(t, detail).x - x - gap
+      debug_assert((width - w).abs() <= 0.5, "\{detail}: \{width} wide, expected \{w}")
+    }
+  }
+  check(104.0)
+  desktop_audit::walk_on(t, 30)
+  name.set(middle)
+  t.frame(ms=16.0)
+  check(natural)
+  desktop_audit::walk_on(t, 30)
+  name.set("Paper with a very long name that wraps across several lines")
+  t.frame(ms=16.0)
+  check(200.0)
+  desktop_audit::walk_on(t, 30)
+  name.set("Desk")
+  t.frame(ms=16.0)
+  check(104.0)
+  t.dispose()
+}
