@@ -5,24 +5,24 @@ import "invar_icons_color"
 import "view"
 
 ///| The icon in colour whose name follows `name`, `size` points large and seen `by` times as large: another name, or the
-///| other ground, draws it again, and that is all.
-pub fn icons_colour_glyph(parent : view::View, st : St, name : () -> String, size : () -> Double, by~ : () -> Double = fn() { 1.0 }) -> view::View {
+///| other ground, draws it again, and that is all. A device is drawn in `tone` (followed), the one chosen unless another is said.
+pub fn icons_colour_glyph(parent : view::View, st : St, name : () -> String, size : () -> Double, by~ : () -> Double = fn() { 1.0 }, tone~ : () -> invar_icons_color::ColorTone = fn() { st.icons.tone.get() }) -> view::View {
   parent.box(fn(g : view::View) {
     let side = view::Live::By(fn() { Some(size() * by()) })
     let _ = g.width(side).height(side).shrink(view::Live::Is(0.0)).points(view::Live::Is(false))
     let _ = g.shapes(view::Live::By(fn() {
       match icons_catalog().colour(name()) {
-        Some(icon) => invar_icons_color::color_shapes(icon, size(), dark=st.dark.get(), enlarged=by())
+        Some(icon) => invar_icons_color::color_shapes(icon, size(), dark=st.dark.get(), enlarged=by(), tone=tone())
         None => []
       }
     }))
   })
 }
 
-///| Its SVG file, for a light or a dark ground.
-pub fn icons_colour_svg(name : String, size~ : Double, dark~ : Bool) -> String {
+///| Its SVG file, for a light or a dark ground, a device's in `tone`.
+pub fn icons_colour_svg(name : String, size~ : Double, dark~ : Bool, tone~ : invar_icons_color::ColorTone) -> String {
   match icons_catalog().colour(name) {
-    Some(icon) => invar_icons_color::color_svg(icon, size~, dark~)
+    Some(icon) => invar_icons_color::color_svg(icon, size~, dark~, tone~)
     None => ""
   }
 }
@@ -41,16 +41,33 @@ pub fn IconsSt::made_withs(self : IconsSt) -> Array[IconsTarget] {
   if self.coloured.get() { icons_colour_targets } else { icons_targets }
 }
 
+///| What `@invar-ui/icons` calls a tone; with a capital, its name in `ColorTone`.
+fn icons_tone_key(tone : invar_icons_color::ColorTone) -> String {
+  match tone {
+    Own => "own"
+    Graphite => "graphite"
+    Cobalt => "cobalt"
+    Tomato => "tomato"
+    Butter => "butter"
+    Sage => "sage"
+    Lilac => "lilac"
+    Rose => "rose"
+  }
+}
+
 ///| The code that draws `name` in an app made with `target`, whole. `dark`: the page is dark, and so is what it is to stand on.
-pub fn icons_colour_code(target : IconsTarget, name : String, size~ : Int, dark~ : Bool) -> String {
+///| `tone`: the colour a device is had in, said of no other.
+pub fn icons_colour_code(target : IconsTarget, name : String, size~ : Int, dark~ : Bool, tone~ : invar_icons_color::ColorTone) -> String {
   let file = "\{name}.svg"
+  let toned = tone != invar_icons_color::ColorTone::Own && (match icons_catalog().colour(name) { Some(icon) => invar_icons_color::color_takes_tone(icon), None => false })
+  let key = if toned { icons_tone_key(tone) } else { "" }
   match target {
     React => {
       let (imported, tag) = icons_import(name)
-      "// npm install @invar-ui/icons\nimport { \{imported} } from \"@invar-ui/icons/color\";\n\nexport const Icon = () => <\{tag} size={\{size}}\{if dark { " dark" } else { "" }} />;"
+      "// npm install @invar-ui/icons\nimport { \{imported} } from \"@invar-ui/icons/color\";\n\nexport const Icon = () => <\{tag} size={\{size}}\{if toned { " tone=\"" + key + "\"" } else { "" }}\{if dark { " dark" } else { "" }} />;"
     }
     Html => "<!-- \{file}: Copy SVG -->\n<img src=\"\{file}\" width=\"\{size}\" height=\"\{size}\" alt=\"\">"
     Swift => "// Assets.xcassets: add \{file} (Copy SVG)\nimport SwiftUI\n\nlet icon = Image(\"\{name}\")\n  .renderingMode(.original)\n  .resizable()\n  .frame(width: \{size}, height: \{size})"
-    _ => "let _ = parent.box(fn(at : view::View) {\n  let _ = at.fixed(\{size}.0, \{size}.0).shapes(view::Live::By(fn() {\n    let dark = desktop_tokens::theme(at).dark\n    invar_icons_color::color_shapes(invar_icons_color::\{name.split("-").join("_")}(), \{size}.0, dark~)\n  }))\n})"
+    _ => "let _ = parent.box(fn(at : view::View) {\n  let _ = at.fixed(\{size}.0, \{size}.0).shapes(view::Live::By(fn() {\n    let dark = desktop_tokens::theme(at).dark\n    invar_icons_color::color_shapes(invar_icons_color::\{name.split("-").join("_")}(), \{size}.0, dark~\{if toned { ", tone=invar_icons_color::ColorTone::" + icons_capital(key) } else { "" }})\n  }))\n})"
   }
 }

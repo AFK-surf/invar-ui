@@ -9,6 +9,7 @@
 ///| read off those five, never kept beside them: turn one, and it is a mix of one's own.
 
 import "desktop_tokens"
+import "invar_icons_color"
 import "mobile_ui"
 import "signals"
 import "ui"
@@ -127,6 +128,8 @@ pub struct IconsSt {
   mix : signals::Ref[Option[(desktop_tokens::IconVariant, desktop_tokens::MotionFeel)]]
   ///| The colour they are drawn in (none: the words' own, light and dark).
   pub ink : signals::Signal[Option[Int64]]
+  ///| The colour the computers and phones among those in colour are drawn in.
+  pub tone : signals::Signal[invar_icons_color::ColorTone]
   ///| How they are looked at: how many times as large as they are (a place in `icons_zooms`), and whether those in sight
   ///| act by themselves, one after another.
   pub zoom : signals::Signal[Int]
@@ -162,6 +165,7 @@ pub fn IconsSt::new() -> IconsSt {
     coloured: signals::signal(false),
     // (32, as they stand in a list or a card)
     colour_size: signals::signal(3),
+    tone: signals::signal(invar_icons_color::ColorTone::Own),
     own: signals::signal(false),
     mix: signals::ref_new(None),
     ink: signals::signal(None),
@@ -184,6 +188,7 @@ pub fn IconsSt::new() -> IconsSt {
   s.size.set_broadcast(true)
   s.coloured.set_broadcast(true)
   s.colour_size.set_broadcast(true)
+  s.tone.set_broadcast(true)
   s.ink.set_broadcast(true)
   s.zoom.set_broadcast(true)
   s
@@ -323,6 +328,8 @@ pub struct IconsChoice {
   pub mark : String
   ///| The one of its choices that is the icons in colour (none: -1), which has no look to be seen in.
   pub colour : Int
+  ///| Whether its choices are the tones of a device, each seen on one (`icons_tone_sample`).
+  pub tones : Bool
   pub chosen : () -> Int
   pub choose : (Int) -> Unit
 }
@@ -358,6 +365,7 @@ fn icons_choice_of[T : Eq](name : (String, String), all : Array[(T, String, Stri
     seen: None,
     mark: "",
     colour: -1,
+    tones: false,
     chosen: fn() {
       let it = now()
       for i, o in all {
@@ -408,6 +416,30 @@ pub fn icons_by_moves(s : IconsSt) -> IconsChoice {
     (IconsMoves::Runs, "Loops", "循环"),
     (IconsMoves::Rests, "At rest", "静止"),
   ], fn() { s.moves.get() }, fn(to) { s.moves.set(to) }), named: true }
+}
+
+///| What a tone is called: after its colour, and the one a device is drawn in by itself.
+fn icons_tone_words(tone : invar_icons_color::ColorTone) -> (String, String) {
+  match tone {
+    Own => ("Original", "原色")
+    Graphite => ("Graphite", "石墨")
+    Cobalt => ("Cobalt", "钴蓝")
+    Tomato => ("Tomato", "番茄红")
+    Butter => ("Butter", "奶油黄")
+    Sage => ("Sage", "鼠尾草绿")
+    Lilac => ("Lilac", "丁香紫")
+    Rose => ("Rose", "玫瑰粉")
+  }
+}
+
+///| The colour of the computers and phones among those in colour; every other stays as it is drawn.
+pub fn icons_by_tone(s : IconsSt) -> IconsChoice {
+  let all : Array[(invar_icons_color::ColorTone, String, String)] = []
+  for tone in invar_icons_color::color_tone_all {
+    let (en, zh) = icons_tone_words(tone)
+    all.push((tone, en, zh))
+  }
+  { ..icons_choice_of(("Device color", "设备颜色"), all, fn() { s.tone.get() }, fn(to) { s.tone.set(to) }), named: true, tones: true }
 }
 
 ///| What a manner is called.

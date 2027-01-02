@@ -11,6 +11,7 @@ import "desktop_tokens"
 import "desktop_ui"
 import "hostapi"
 import "invar_icons"
+import "invar_icons_color"
 import "mobile_ui"
 import "signals"
 import "ui"
@@ -48,13 +49,13 @@ struct IconsPackLook {
   look : desktop_tokens::IconVariant
   feel : desktop_tokens::MotionFeel
   ink : Option[Int64]
-  ///| Those in colour, and whether for a dark ground.
-  colour : Option[Bool]
+  ///| Those in colour: whether for a dark ground, and the tone of the devices.
+  colour : Option[(Bool, invar_icons_color::ColorTone)]
 }
 
 ///|
 fn icons_pack_look(s : IconsSt, dark~ : Bool = false) -> IconsPackLook {
-  signals::untracked(fn() { IconsPackLook::{ size: s.points(), look: s.look.get(), feel: s.feel.get(), ink: s.ink.get(), colour: if s.coloured.get() { Some(dark) } else { None } } })
+  signals::untracked(fn() { IconsPackLook::{ size: s.points(), look: s.look.get(), feel: s.feel.get(), ink: s.ink.get(), colour: if s.coloured.get() { Some((dark, s.tone.get())) } else { None } } })
 }
 
 ///| An SVG file of `name`.
@@ -71,8 +72,8 @@ pub fn icons_svg_moving(name : String, size~ : Double, look~ : desktop_tokens::I
 ///| What stands in the zip of `name`: each file's path in it and what is in the file.
 fn icons_pack_files_of(name : String, icon : invar_icons::Icon, by : IconsPackLook) -> Array[(String, String)] {
   let at = "\{icons_pack_folder}/\{name}/\{name}"
-  if by.colour is Some(dark) {
-    return [(at + ".svg", icons_colour_svg(name, size=by.size, dark~))]
+  if by.colour is Some((dark, tone)) {
+    return [(at + ".svg", icons_colour_svg(name, size=by.size, dark~, tone~))]
   }
   let out = [(at + ".svg", desktop_ui::glyph_svg(icon, size=by.size, variant=by.look, ink?=by.ink))]
   if desktop_tokens::icon_motion(icon) != desktop_tokens::IconMotion::Still {

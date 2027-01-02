@@ -479,11 +479,15 @@ test "icons: in every language no two of the choices and the categories have one
       }
     }
   }
-  for chosen in acat(icons_preview_beside, ["arrow-up"]) {
-    let seen = [chosen]
-    for i in 0..<icons_preview_beside.length() - 1 {
-      debug_assert(!has_str(seen, icons_beside(chosen, i)), "\{chosen} twice")
-      seen.push(icons_beside(chosen, i))
+  for coloured in [false, true] {
+    for chosen in acat(if coloured { icons_preview_beside_coloured } else { icons_preview_beside }, ["arrow-up"]) {
+      let seen = [chosen]
+      for i in 0..<icons_preview_beside.length() - 1 {
+        let name = icons_beside(chosen, i, coloured~)
+        debug_assert(!has_str(seen, name), "\{chosen} twice")
+        debug_assert(!coloured || (icons_catalog().colour(name) is Some(_)), "\{name} is not there in colour")
+        seen.push(name)
+      }
     }
   }
 }

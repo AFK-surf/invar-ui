@@ -2,6 +2,7 @@
 ///| `packages/playground_window` draws them.
 
 import "desktop_tokens"
+import "invar_icons_color"
 import "ui"
 import "view"
 
@@ -153,6 +154,15 @@ fn pg_shot_list() -> Array[PgShot] {
       s.icons.to_colour(true)
       s.go(Page::Icons)
     }, script="wait 1600\ntap 风格 彩色\nwait 500"),
+    pg_shot("icons_color_tones", 1440.0, 900.0, fn(s) {
+      s.lang.set(Lang::Zh)
+      s.icons.to_colour(true)
+      let cat = icons_catalog()
+      s.icons.kind.set(IconsKind::Group(cat.all[cat.place("laptop-pro").unwrap_or(0)].group))
+      s.icons.name.set("laptop-pro")
+      s.icons.tone.set(invar_icons_color::ColorTone::Tomato)
+      s.go(Page::Icons)
+    }, script="wait 1600\ntap 设备颜色 番茄红\nwait 500"),
     pg_shot("icons_color_phone", 390.0, 844.0, fn(s) {
       s.lang.set(Lang::Zh)
       s.icons.to_colour(true)

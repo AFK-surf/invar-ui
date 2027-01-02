@@ -8,6 +8,7 @@
 import "desktop_tokens"
 import "desktop_ui"
 import "invar_icons"
+import "invar_icons_color"
 import "mobile_tokens"
 import "mobile_ui"
 import "signals"
@@ -48,6 +49,7 @@ fn icons_menu(parent : view::View, st : St, c : IconsChoice, marked~ : Bool = fa
           Some(fn(at : view::View) { if i == c.colour { let _ = icons_colour_glyph(at, st, fn() { icons_colour_sample }, fn() { desktop_tokens::g_16 }) } else { icons_look_mark(at, fn() { seen(i).1 }, desktop_tokens::g_16, fn() { st.p().ink }, name=fn() { seen(i).0 }) } })
           None => None
         }
+        let lead = if c.tones { Some(fn(at : view::View) { let _ = icons_colour_glyph(at, st, fn() { icons_tone_sample }, fn() { desktop_tokens::g_20 }, tone=fn() { invar_icons_color::color_tone_all[i] }) }) } else { lead }
         rows.push(desktop_ui::MenuEntry::radio(c.worded(st, i), chosen=fn() { c.chosen() == i }, on_choose=fn() { (c.choose)(i) }, lead?=lead))
       }
       rows
@@ -64,6 +66,9 @@ fn icons_menu(parent : view::View, st : St, c : IconsChoice, marked~ : Bool = fa
 
 ///| The icon that shows what those in colour are like where one stands for them all.
 let icons_colour_sample : String = "folder"
+
+///| The device each tone is shown on.
+let icons_tone_sample : String = "laptop-pro"
 
 ///| What a look of the icons is told by where it is one of several: the icon `name`, `size` points large, drawn as `look`
 ///| says (both followed), whatever `parent`'s suite says, in `ink`.
@@ -100,7 +105,7 @@ pub fn icons_filters_w(v : view::View, st : St, view~ : Bool = true, brief~ : Bo
   let s = st.icons
   let mut w = 0.0
   if s.coloured.get() {
-    for c in [icons_by_manner(s), icons_by_size(s, coloured=true), icons_by_zoom(s)] {
+    for c in [icons_by_manner(s), icons_by_tone(s), icons_by_size(s, coloured=true), icons_by_zoom(s)] {
       w = w + icons_menu_w(v, st, c) + icons_filter_gap
     }
     return w
@@ -142,6 +147,7 @@ pub fn icons_filters(parent : view::View, st : St, view~ : () -> Bool, room~ : (
     // (first in the line, so it stays under the hand that turned it, however little else there is to choose)
     icons_menu(line, st, icons_by_manner(st.icons))
     line.show(fn() { !st.icons.coloured.get() }, fn(at) { icons_menu(at, st, icons_by_moves(st.icons)) }, at_once=true, contents=true)
+    line.show(fn() { st.icons.coloured.get() }, fn(at) { icons_menu(at, st, icons_by_tone(st.icons)) }, at_once=true, contents=true)
     line.pick(view, fn(at, here) {
       if here {
         icons_filters_view(at, st)
@@ -278,6 +284,8 @@ pub fn icons_sheet_layer(root : view::View, st : St) -> Unit {
               for part in icons_by_parts(s) {
                 icons_sheet_choice(at, st, part)
               }
+            } else {
+              icons_sheet_choice(at, st, icons_by_tone(s))
             }
             let _ = mobile_ui::Separator(at)
             icons_sheet_choice(at, st, icons_by_size(s, coloured~))
@@ -352,9 +360,13 @@ let icons_preview_h : Double = 72.0
 ///| lines.
 let icons_preview_beside : Array[String] = ["heart", "folder", "bell", "settings", "home"]
 
+///| Those in colour, two of them devices: the colour chosen for these is seen on no other.
+let icons_preview_beside_coloured : Array[String] = ["heart", "laptop-pro", "bell", "foldable-phone", "folder"]
+
 ///| The `i`th of them while `chosen` is, which is never there twice.
-fn icons_beside(chosen : String, i : Int) -> String {
-  afilter(icons_preview_beside, fn(name) { name != chosen })[i]
+fn icons_beside(chosen : String, i : Int, coloured~ : Bool = false) -> String {
+  let all = if coloured { icons_preview_beside_coloured } else { icons_preview_beside }
+  afilter(all, fn(name) { name != chosen })[i]
 }
 
 ///| Under the sheet's title, and there however far the choices are scrolled: the chosen icon, played as its motion is turned,
@@ -378,7 +390,7 @@ fn icons_sheet_preview(parent : view::View, st : St) -> Unit {
       for i in 0..<icons_preview_beside.length() - 1 {
         place(fn(at) {
           icons_dressed(at, st)
-          let _ = icons_shown(at, st, fn() { icons_beside(st.icons.name.get(), i) }, fn() { st.icons.points() }, by=fn() { icons_preview / st.icons.points() })
+          let _ = icons_shown(at, st, fn() { icons_beside(st.icons.name.get(), i, coloured=st.icons.coloured.get()) }, fn() { st.icons.points() }, by=fn() { icons_preview / st.icons.points() })
         })
       }
     })

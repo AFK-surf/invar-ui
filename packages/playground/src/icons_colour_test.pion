@@ -56,7 +56,7 @@ test "icons in colour: a style of the menu; only those there are are shown, with
   debug_assert(icons_test_chosen(t, st, "Full color"), "the menu does not say so")
   debug_assert((style().0, style().1) == (stood.0, stood.1), "the menu went from under the hand")
   debug_assert(icons_test_there(t, "clipboard") && !icons_test_there(t, "arrow-right"), "not those in colour alone")
-  debug_assert(offered(icons_by_moves(s)) == 0 && offered(icons_by_size(s, coloured=true)) == 1 && offered(icons_by_zoom(s)) == 1, "not what they have to choose")
+  debug_assert(offered(icons_by_moves(s)) == 0 && offered(icons_by_tone(s)) == 1 && offered(icons_by_size(s, coloured=true)) == 1 && offered(icons_by_zoom(s)) == 1, "not what they have to choose")
   for part in icons_by_parts(s) {
     debug_assert(offered(part) == 0, "\{part.name.0} is offered")
   }
@@ -69,7 +69,7 @@ test "icons in colour: a style of the menu; only those there are are shown, with
   icons_test_take(t, st, "Playful")
   pg_test_wait(t, n=30)
   debug_assert(!s.coloured.get() && s.manner() == Some(desktop_tokens::IconManner::Playful) && s.name.get() == "clipboard", "not as it was")
-  debug_assert(offered(icons_by_moves(s)) == 1 && offered(icons_by_size(s)) == 1, "the outlines have less to choose than they had")
+  debug_assert(offered(icons_by_tone(s)) == 0 && offered(icons_by_moves(s)) == 1 && offered(icons_by_size(s)) == 1, "the outlines have less to choose than they had")
   t.dispose()
 }
 
@@ -138,4 +138,37 @@ test "icons in colour: on a phone taken in the sheet, its category under its nam
   debug_assert(icons_test_there(t, "clipboard") && t.all(view::Role::Slider).length() == 0, "a scrubber for what stands still")
   mobile_audit::assert_idle_quiet(t, ms=1000.0, label="on a phone")
   t.dispose()
+}
+
+test "icons in colour: a tone of the menu turns the devices alone, and what is copied and downloaded says it" {
+  let (t, st) = icons_test_open(1440.0, 900.0)
+  let s = st.icons
+  st.follow_route("#/icons/laptop-pro", fn(_id) { true })
+  pg_test_wait(t, n=30)
+  let what = fn(name : String) {
+    s.name.set(name)
+    (icons_copied(st, IconsCopy::Svg), icons_pack_files(name, icons_pack_look(s))[0].1, icons_colour_codes(st))
+  }
+  let (laptop, mail) = (what("laptop-pro"), what("mail"))
+  s.name.set("laptop-pro")
+  icons_test_press(t, icons_test_menu(t, st, icons_by_tone(s)))
+  pg_test_wait(t, n=30)
+  t.click(view::Role::MenuItemRadio, label="Tomato")
+  pg_test_wait(t, n=30)
+  debug_assert(s.tone.get() == invar_icons_color::ColorTone::Tomato, "not taken")
+  let red = what("laptop-pro")
+  debug_assert(red.0 != laptop.0 && red.0 == red.1 && red.0 == invar_icons_color::color_svg(invar_icons_color::laptop_pro(), size=s.points(), tone=invar_icons_color::ColorTone::Tomato), "not the laptop in red")
+  debug_assert(red.2[0].contains("ColorTone::Tomato)") && red.2[1].contains("<LaptopPro size={32} tone=\"tomato\" />"), red.2.join("\n"))
+  debug_assert(what("mail") == mail, "a letter is no device")
+  pg_test_wait(t, n=30)
+  mobile_audit::assert_idle_quiet(t, ms=1000.0, label="in a tone")
+  t.dispose()
+}
+
+///| The code of the chosen icon in Pion and in React.
+fn icons_colour_codes(st : St) -> Array[String] {
+  amap([IconsTarget::Pion, IconsTarget::React], fn(target) {
+    st.icons.target.set(target)
+    icons_copied(st, IconsCopy::Code)
+  })
 }
