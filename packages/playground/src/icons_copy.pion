@@ -31,7 +31,7 @@ fn icons_copied_in(st : St, what : IconsCopy, ink : Option[Int64]) -> String {
     return match what {
       Name => name
       Svg | Motion => icons_colour_svg(name, size=s.points(), dark=st.dark.get())
-      Code => icons_colour_code(s.made_with(), name, size=s.points().to_int())
+      Code => icons_colour_code(s.made_with(), name, size=s.points().to_int(), dark=st.dark.get())
     }
   }
   match what {

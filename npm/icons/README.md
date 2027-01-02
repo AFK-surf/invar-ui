@@ -1,6 +1,7 @@
 # @invar-ui/icons
 
 3,976 [Invar icons](https://afk-surf.github.io/invar-ui/#/icons) as tree-shakable ESM with TypeScript declarations.
+89 of them come [in colour](#icons-in-colour) too, small real things with volume and light.
 Those named `-logo` are the marks of companies, in one colour and [in their own](#logos-in-colour): they belong to their owners, see [NOTICE.md](NOTICE.md).
 The package draws each icon synchronously at the requested size. React and Vue are optional peers.
 
@@ -140,6 +141,33 @@ takes a design width on the 24-unit grid. The engine caches 256 geometry results
 For search, import `iconNames`, `iconWords`, `iconGroupOf`, `iconGroups` and
 `iconCovers` from `@invar-ui/icons/catalog`. For icon index i, its group name is
 `iconGroups[iconGroupOf[i]]`.
+
+## Icons in colour
+
+A style of its own, for an empty page, a card or a list of devices, from 20 pixels up. Each icon has its own paints, so `corner`, `stroke`, `fill`,
+`stance`, `manner` and `color` do not apply to it.
+
+```tsx
+import { LaptopPro, Mail, MiniPc } from "@invar-ui/icons/color";
+
+const devices = <><LaptopPro size={32} title="Laptop" /> <MiniPc size={32} tone="tomato" /> <Mail size={32} dark /></>;
+```
+
+`dark` is for a dark ground. `tone` draws a computer or a phone in another colour, to tell several of one kind apart: `graphite`, `cobalt`, `tomato`,
+`butter`, `sage`, `lilac` or `rose`. It goes for `mini-pc`, `mini-pc-studio`, `laptop-pro`, `monitor-windows`, `smartphone-island`, `smartphone-android` and
+the folding phones; any other icon stays as it is drawn. `@invar-ui/icons/color/laptop-pro` holds one alone, and `colorIconNames` of
+`@invar-ui/icons/catalog` names them all. Without React:
+
+```ts
+import { icon } from "@invar-ui/icons/color-data/laptop-pro";
+import { colorTones, renderColorIconSvg, takesTone } from "@invar-ui/icons/color-svg";
+
+const svg = renderColorIconSvg(icon, { size: 32, tone: "sage", dark: false, title: "Laptop" });
+const each = takesTone(icon) ? colorTones.map((tone) => renderColorIconSvg(icon, { size: 32, tone, prefix: tone + "-" })) : [svg];
+```
+
+Where a page holds one icon twice, give each a `prefix` of its own, as the ids of its gradients begin with it.
+(The React components do so by themselves.)
 
 ## Logos in colour
 

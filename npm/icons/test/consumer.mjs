@@ -59,10 +59,10 @@ try {
     cpSync(join("release", pack.filename), join(cwd, pack.filename));
   }
   console.log(pack.size, pack.unpackedSize, pack.entryCount);
-  const { iconNames } = await import("../dist/generated/catalog.js");
+  const { iconNames, colorIconNames } = await import("../dist/generated/catalog.js");
   const files = new Set(pack.files.map((f) => f.path));
   const logoNames = iconNames.filter((name) => name.endsWith("-logo"));
-  for (const [folder, of] of [["icons", iconNames], ["vue", iconNames], ["generated/data", iconNames], ["logos", logoNames], ["generated/logo-data", logoNames]])
+  for (const [folder, of] of [["icons", iconNames], ["vue", iconNames], ["generated/data", iconNames], ["logos", logoNames], ["generated/logo-data", logoNames], ["color", colorIconNames], ["generated/color-data", colorIconNames]])
     for (const ext of ["js", "d.ts"]) {
       assert.equal(
         [...files].filter((f) => f.startsWith("dist/" + folder + "/") && f.endsWith("." + ext)).length,
@@ -86,6 +86,10 @@ try {
  import {logo} from '@invar-ui/icons/logo-data/google-logo'
  const google:LogoData=logo
  renderLogoSvg(google,{size:20,dark:true,title:"Google",prefix:"a-"})
+ import {renderColorIconSvg,colorTones,type ColorIconData} from '@invar-ui/icons/color-svg'
+ import {icon as laptop} from '@invar-ui/icons/color-data/laptop-pro'
+ const inColor:ColorIconData=laptop
+ renderColorIconSvg(inColor,{size:32,dark:true,tone:colorTones[0],title:"Laptop",prefix:"a-"})
  const spriteOptions:IconSpriteOptions={prefix:"ui-"}
  renderIconSprite([icon],spriteOptions)
  renderIconElement(document,icon,{title:"Next"})
@@ -134,6 +138,22 @@ try {
   const [own,asked]=[/ id="([^"]+)"/g,/url\(#([^)]+)\)| href="#([^"]+)"/g].map(re=>new Set([...svg.matchAll(re)].map(m=>m[1]??m[2])))
   assert.deepEqual([...own].sort(),[...asked].sort(),name)
  }
+ const {renderColorIconSvg,colorTones,takesTone}=await import('@invar-ui/icons/color-svg')
+ const {colorIconNames}=await import('@invar-ui/icons/catalog')
+ const colorOf=async(name)=>(await import('@invar-ui/icons/color-data/'+name)).icon
+ const [mail,laptop]=[await colorOf('mail'),await colorOf('laptop-pro')]
+ assert.deepEqual([takesTone(mail),takesTone(laptop),colorTones.length],[false,true,7])
+ assert.equal(renderColorIconSvg(mail,{tone:'rose'}),renderColorIconSvg(mail))
+ assert.equal(renderColorIconSvg(mail,{size:NaN}),renderColorIconSvg(mail,{size:24}))
+ assert.equal(renderColorIconSvg(laptop,{tone:'none'}),renderColorIconSvg(laptop))
+ assert.equal(new Set([renderColorIconSvg(laptop),...colorTones.map(tone=>renderColorIconSvg(laptop,{tone}))]).size,8)
+ assert.match(renderColorIconSvg(mail,{title:'A & B',prefix:'"x-'}),/<title>A &amp; B<[/]title>[^]* id="&quot;x-mail-1"/)
+ for(const name of colorIconNames)for(const dark of [false,true]){
+  const svg=renderColorIconSvg(await colorOf(name),{dark})
+  const [own,asked]=[/ id="([^"]+)"/g,/url\(#([^)]+)\)/g].map(re=>new Set([...svg.matchAll(re)].map(m=>m[1])))
+  assert.deepEqual([...own].sort(),[...asked].sort(),name)
+  assert.doesNotMatch(svg,/NaN|Infinity|undefined/,name)
+ }
  `,
   );
   const ssr = String.raw`
@@ -169,6 +189,17 @@ try {
  const ids=[...twice.matchAll(/ id="([^"]+)"/g)].map(m=>m[1])
  assert.ok(ids.length>2&&new Set(ids).size===ids.length,'the ids of one logo shown twice')
  assert.ok([...twice.matchAll(/url\(#([^)]+)\)/g)].every(m=>ids.includes(m[1])))
+ const color=await import('@invar-ui/icons/color')
+ const {LaptopPro}=await import('@invar-ui/icons/color/laptop-pro')
+ const {colorIconNames}=await import('@invar-ui/icons/catalog')
+ assert.equal(LaptopPro,color.LaptopPro)
+ assert.deepEqual(Object.values(color).map(c=>c.iconName).sort(),colorIconNames.toSorted())
+ assert.match(render(h(LaptopPro)),/width="24".*aria-hidden="true"/)
+ assert.match(render(h(LaptopPro,{size:32,tone:'sage',title:'A & B',className:'mark'})),/width="32".*role="img" class="mark"><title>A &amp; B<.title>/)
+ const pair=render(h('p',null,h(LaptopPro),h(LaptopPro,{tone:'rose'})))
+ const named=[...pair.matchAll(/ id="([^"]+)"/g)].map(m=>m[1])
+ assert.ok(named.length>2&&new Set(named).size===named.length,'the ids of one icon in colour shown twice')
+ assert.ok([...pair.matchAll(/url\(#([^)]+)\)/g)].every(m=>named.includes(m[1])))
  assert.match(render(h(ArrowRight,{ref:createRef()})),/aria-hidden="true"/)
  assert.doesNotMatch(render(h(icons.Bell,{'aria-label':'Alarm'})),/aria-hidden/)
  for(const manner of ['plain','playful','athletic','technical','soft','editorial']){
@@ -187,6 +218,12 @@ try {
       import {GoogleLogo,type LogoProps} from '@invar-ui/icons/logos'
       import {AppleLogo,logo as apple} from '@invar-ui/icons/logos/apple-logo'
       const l:LogoProps={size:20,dark:true,className:'mark'}
+      import {LaptopPro,type ColorIconProps} from '@invar-ui/icons/color'
+      import {Mail} from '@invar-ui/icons/color/mail'
+      const c:ColorIconProps={size:32,dark:true,tone:'cobalt',className:'mark'}
+      const colored=<p><LaptopPro {...c} ref={createRef<SVGSVGElement>()}/><Mail aria-label="Mail"/></p>
+      // @ts-expect-error A tone is one of seven.
+      const other=<LaptopPro tone="beige"/>
       const marks=<p><GoogleLogo {...l} title={apple.name} ref={createRef<SVGSVGElement>()}/><AppleLogo aria-label="Apple"/></p>
     `;
   fixture("csstype");
@@ -312,6 +349,7 @@ try {
   for (const [label, folder, contents] of [
     ["react", "icons", 'export {ArrowRight,Bell,Search} from "@invar-ui/icons"'],
     ["react", "logos", 'export {AppleLogo,GoogleLogo,XLogo} from "@invar-ui/icons/logos"'],
+    ["react", "color", 'export {Bell,LaptopPro,Mail} from "@invar-ui/icons/color"'],
     ["vue", "vue", 'export {ArrowRight,Bell,Search} from "@invar-ui/icons/vue"'],
     [
       "web-component",
@@ -337,14 +375,16 @@ try {
     const bytes = result.outputFiles[0].contents;
     console.log(label, "minified", bytes.length, "gzip", gzipSync(bytes).length);
     const inputs = Object.values(result.metafile.outputs)[0].inputs;
-    for (const dir of ["icons", "vue", "generated/data", "logos", "generated/logo-data"]) {
+    for (const dir of ["icons", "vue", "generated/data", "logos", "generated/logo-data", "color", "generated/color-data"]) {
       const kept = Object.entries(inputs)
         .filter(([path, info]) => info.bytesInOutput && path.includes("/dist/" + dir + "/"))
         .map(([path]) => path.split("/").pop())
         .sort();
-      const logos = folder === "logos";
-      const three = logos ? ["apple-logo.js", "google-logo.js", "x-logo.js"] : ["arrow-right.js", "bell.js", "search.js"];
-      assert.deepEqual(kept, dir === folder || dir === (logos ? "generated/logo-data" : "generated/data") ? three : []);
+      const [data, three] = {
+        logos: ["generated/logo-data", ["apple-logo.js", "google-logo.js", "x-logo.js"]],
+        color: ["generated/color-data", ["bell.js", "laptop-pro.js", "mail.js"]],
+      }[folder] ?? ["generated/data", ["arrow-right.js", "bell.js", "search.js"]];
+      assert.deepEqual(kept, dir === folder || dir === data ? three : []);
     }
     assert.doesNotMatch(Buffer.from(bytes).toString(), /["'](anchor|rocket)["']|useContext|use client/);
   }

@@ -20,7 +20,7 @@ a simpler sign for small sizes takes it. `dark` turns paints alone, never a shap
 Where an icon is shown larger than it will stand, `color_shapes(icon, size, enlarged=4.0)` keeps the parts it has at `size`.
 
 `color_svg(icon, size=32.0, dark~)` writes the same drawing as a file, for a web page, a mail or a document. The Playground's `#/icons` shows the set
-under Style, Full color, and copies or downloads each one there.
+under Style, Full color, and copies or downloads each one there. On npm they are `@invar-ui/icons/color` ([README](../npm/icons/README.md#icons-in-colour)).
 
 ### A device in another colour
 
@@ -66,6 +66,7 @@ One thing is drawn one way in all of them: a star, a screen, a knob, a cloud and
    `monitor-windows`, `smartphone-android` and `laptop-pro` (`OWN` in the script), the ways a folding phone is held and the marks of `logos`.
    A mark keeps its owner's outline (`icon_trace` reads the path) and takes the light of the set, nothing else.
 2. `python3 scripts/gen_color_icons.py` writes the package's data; `--check` is what the gates ask.
-3. `pionc test -p invar_icons_color` holds every icon to its square: its margin, its size, its middle.
+3. `pionc test -p invar_icons_color` holds every icon to its square: its margin, its size, its middle. Its last test tells the digest of all the files;
+   `npm test` in `npm/icons` tells the same one. Put it in both (`svg_test.pion`, `parity.mjs`).
 4. Look at it: `DESKTOP_SHOTS_ONLY=icons-color INVAR_COLOR_ICONS=mail,lock` with `packages/desktop_shots` draws it large and at 32, 24, 20 and 16, on light and on dark.
    Lay it beside three neighbours: a square one, a round one and a wide one.
