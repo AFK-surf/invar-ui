@@ -30,8 +30,8 @@ fn icons_copied_in(st : St, what : IconsCopy, ink : Option[Int64]) -> String {
   if s.coloured.get() {
     return match what {
       Name => name
-      Svg | Motion => icons_colour_svg(name, size=s.points(), dark=st.dark.get())
-      Code => icons_colour_code(s.made_with(), name, size=s.points().to_int(), dark=st.dark.get())
+      Svg | Motion => icons_colour_svg(name, size=s.points(), dark=st.dark.get(), tone=s.tone.get())
+      Code => icons_colour_code(s.made_with(), name, size=s.points().to_int(), dark=st.dark.get(), tone=s.tone.get())
     }
   }
   match what {
