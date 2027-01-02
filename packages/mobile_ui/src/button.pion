@@ -107,13 +107,7 @@ fn button_room(size : ButtonSize, labels : Array[String], glyph~ : Bool, library
   let px = ui::sp_at(scale, m.style.size())
   let mut widest = 0.0
   for l in labels {
-    let w = if l == "" {
-      0.0
-    } else {
-      let seen = words_width_in(v, l, m.style, size=px, weight=weight).ceil()
-      // (outside a host's fonts: a character's worth each)
-      if seen > 0.0 { seen } else { l.length().to_double() * px * 0.55 }
-    }
+    let w = words_width_in(v, l, m.style, size=px, weight~).ceil()
     if w > widest {
       widest = w
     }
