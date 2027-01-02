@@ -68,8 +68,16 @@ pub fn notice_row(
   .row(view::Live::Is(true))
   .gap(view::Live::By(fn() { desktop_tokens::theme(v).gap(gap) }))
   let _ = gives_way(v)
-  let _ = v.lines_up_first_line(view::Live::Is(true))
-  v.show(fn() { lead() != NoticeLead::NoLead }, at_once=true, fn(slot : view::View) -> Unit {
+  // The sign follows the title's first line. A banner's close action follows
+  // the whole message, beside the sign and text together.
+  let message = if ends_middle {
+    let _ = v.align_items(.BlockMiddle(0))
+    v.box(fn(row : view::View) -> Unit {
+      let _ = gives_way(row).row(true).gap(view::Live::By(fn() { desktop_tokens::theme(row).gap(gap) }))
+    })
+  } else { v }
+  let _ = message.align_items(.FirstLine)
+  message.show(fn() { lead() != NoticeLead::NoLead }, at_once=true, fn(slot : view::View) -> Unit {
     // (the sign belongs to its title: nearer to it than what ends the notice)
     let _ = slot.shrink(view::Live::Is(0.0)).margin_logical(view::Live::By(fn() {
       let th = desktop_tokens::theme(slot)
@@ -98,7 +106,7 @@ pub fn notice_row(
     let _ = notice_sign_leads(mark, size=desktop_tokens::notice_glyph)
   })
   // (the words and the actions after them; the actions under the words where the row has not the room for both)
-  let _ = v.box(fn(body : view::View) -> Unit {
+  let _ = message.box(fn(body : view::View) -> Unit {
     let _ = words_row(gives_way(body), gap=fn() { desktop_tokens::theme(body).gap(gap) }, middle=ends_middle)
     let _ = row_words(body, fn(words : view::View) {
       let _ = words.gap(view::Live::By(fn() { desktop_tokens::theme(words).gap(desktop_tokens::notice_lines_gap) }))
@@ -122,9 +130,6 @@ pub fn notice_row(
       let c = NoticeClose(v, label=close_label, on_press=f, shown?=shown)
       // (its glyph's ink, not its box, stands at the notice's end: as far in as its lead stands from its start)
       let _ = c.margin_logical(view::Live::By(fn() { (0.0, -control_at(v, desktop_tokens::notice_close_step).glyph_room(), 0.0, 0.0) }))
-      if ends_middle {
-        let _ = c.lined_up(view::Live::Is(Some(view::Along::Middle)))
-      }
       each_control(c)
     }
     None => ()

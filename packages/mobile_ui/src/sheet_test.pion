@@ -514,6 +514,11 @@ test "sheet: long Chinese and English titles stay between the buttons at 320, 39
       let done = t.all(view::Role::Button, label="Done")[0].rect
       let d = sheet_test_words(t, title)
       debug_assert(d.x >= close.0 + close.2 + 8.0 - 0.01 && d.x + d.w <= done.0 - 8.0 + 0.01, "\"\{title}\" between the buttons at \{w}")
+      let sub = sheet_test_words(t, "长副标题也只占一行，太长时在末尾省略")
+      let mid = (d.y + sub.y + sub.h) / 2.0
+      for button in [close, done] {
+        debug_assert((button.1 + button.3 / 2.0 - mid).abs() < 1.0, "button beside both labels at \{w}")
+      }
       // (on the sheet's side line: `sheet_x` in from the card's sides, where its fields, groups and rows' washes end)
       let side = mobile_tokens::sheet_side_in(w) + mobile_tokens::sheet_x(w)
       debug_assert(sheet_test_near(close.0, side) && sheet_test_near(done.0 + done.2, w - side), "buttons \{mobile_tokens::sheet_x(w)} in at \{w}: \{close.0}")

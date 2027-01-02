@@ -89,6 +89,11 @@ test "KpiChart: the card under the pointer says which of the period's points it 
     })
   })
   desktop_audit::walk_on(t, 60)
+  let label = test_support_words(t, "Active users")
+  for period in ["7D", "30D"] {
+    let (_, y, _, h) = t.get(view::Role::Radio, label=period).rect
+    assert_true((y + h / 2.0 - label.y - label.h / 2.0).abs() < 1.0)
+  }
   for case in [("7D", "Wed", "Mon"), ("30D", "Week 2", "Week 1")] {
     let (name, middle, first) = case
     t.click(view::Role::Radio, label=name)

@@ -29,7 +29,7 @@ fn suite_switch_screen(preset : () -> mobile_tokens::MobilePreset, android : Boo
       })
       let _ = Button(p, label=fn() { "Done" }, on_press=fn() { () }, size=ButtonSize::S, style=mobile_tokens::ButtonStyle::new(.Positive, .Tinted))
       let _ = Surface(p, kind=SurfaceKind::Well, children=fn(w : view::View) -> Unit {
-        let _ = w.padding(view::Live::Is((mobile_tokens::sp_16, mobile_tokens::sp_12, mobile_tokens::sp_16, mobile_tokens::sp_12))).row(view::Live::Is(true)).gap(view::Live::Is(mobile_tokens::sp_12))
+        let _ = w.padding(view::Live::Is((mobile_tokens::sp_16, mobile_tokens::sp_12, mobile_tokens::sp_16, mobile_tokens::sp_12))).row(view::Live::Is(true)).gap(view::Live::Is(mobile_tokens::sp_12)).align_items(.FirstLine)
         let _ = Label(w, text=fn() { "Sync" }, shrinks=true)
         let _ = Toggle(w, label=fn() { "Sync" }, on=fn() { true }, on_change=fn(_) { () })
       })

@@ -95,6 +95,10 @@ test "mini_bar: over the tab bar on every page, its rows and a foot of the page'
       t.tap(x + 60.0, y + h / 2.0)
       debug_assert(said.v == "open", "\{said.v}")
       let act = t.get(view::Role::Button, label="Hang up").rect
+      guard t.rect_of("Saturday market") is Some((_, top, _, _)) else { abort("missing text") }
+      guard t.rect_of("12 min left") is Some((_, bottom, _, line)) else { abort("missing text") }
+      debug_assert((act.1 + act.3 / 2.0 - (top + bottom + line) / 2.0).abs() < 1.0, "hang up beside the whole call")
+      debug_assert(t.first_line_faults().is_empty())
       t.tap(act.0 + act.2 / 2.0, act.1 + act.3 / 2.0)
       debug_assert(said.v == "act", "\{said.v}")
       debug_assert(mini_bar_test_last(t) <= y)

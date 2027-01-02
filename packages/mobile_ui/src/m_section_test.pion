@@ -208,6 +208,7 @@ test "m_section: long names cut before the +, 320 and 430, Dynamic Type 1.3 insi
       let second = (tall + mobile_tokens::section_inset_below).max(mobile_tokens::section_h)
       debug_assert(names[0].y + names[0].h <= names[1].y && names[1].y + names[1].h <= 40.0 + first + second - 8.0 + 0.01, "inside the heads at \{scale}: \{names[0].y} \{names[0].h} \{names[1].y} \{names[1].h}")
       debug_assert(plus.y >= 40.0 && plus.y + plus.h <= 40.0 + first, "+ inside its head at \{scale}")
+      debug_assert((plus.y + plus.h / 2.0 - names[0].y - names[0].h / 2.0).abs() < 1.0, "+ on the whole title at \{scale}")
       t.dispose()
     }
   }

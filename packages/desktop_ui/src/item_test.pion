@@ -200,6 +200,10 @@ test "item: its actions are unseen and take no press at rest; the pointer over t
   let row = t.all(view::Role::Button, has="Quarterly planning")[0]
   test_support_at_once(t, fn() { t.move_to(row.rect.0 + 40.0, row.rect.1 + 10.0) }, label="actions in")
   surfaces_support_check(item_test_actions_seen(t) > 0.99, "seen under the pointer: \{item_test_actions_seen(t)}")
+  let title = test_support_words(t, "Quarterly planning notes for the design and research teams, second draft")
+  let sub = test_support_words(t, "Edited yesterday")
+  assert_true((by + bh / 2.0 - (title.y + sub.y + sub.h) / 2.0).abs() < 1.0)
+  assert_true(t.first_line_faults().is_empty())
   t.move_to(bx + bw / 2.0, by + bh / 2.0)
   let _ = t.frames(4, ms=16.0)
   t.tap(bx + bw / 2.0, by + bh / 2.0)

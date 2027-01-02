@@ -24,7 +24,7 @@ pub fn action_row(v : view::View, gap~ : () -> Double) -> view::View {
 ///| the middle of all of them (a banner's actions, a queue's tag). `line_gap`: over the end once it is under the words
 ///| (`gap` unless said: rows one under another fold closer than they stand apart).
 pub fn words_row(v : view::View, gap~ : () -> Double, line_gap~ : () -> Double = gap, middle~ : Bool = false) -> view::View {
-  let _ = if middle { v.lines_up(view::Live::Is(Some(view::Along::Middle))) } else { v.lines_up_first_line(view::Live::Is(true)) }
+  let _ = if middle { v.align_items(.BlockMiddle(0)) } else { v.align_items(.FirstLine) }
   v
   .row(view::Live::Is(true))
   .wraps(view::Live::By(fn() { Some(line_gap()) }))

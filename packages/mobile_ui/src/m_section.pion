@@ -113,7 +113,12 @@ pub fn SectionHeader(
       let on = has_seg()
       (if on { off } else { 0.0 }, end, if style == Plain && !on { 0.0 } else { off }, x)
     }))
-    .lines_up(view::Live::Is(Some(if style == Plain { view::Along::Middle } else { view::Along::End })))
+    if style == Plain {
+      // section_place follows the whole name, including its second line at larger sizes.
+      let _ = h.align_items(.BlockMiddle(mobile_tokens::row_title_lines_most))
+    } else {
+      let _ = h.align_items(.End)
+    }
     // (an inline segmented switch wraps under the name when the two do not fit on one line, and aligns both on one
     // midline when they do)
     let at = if is_seg {

@@ -90,6 +90,10 @@ test "line_item: light/dark, iOS/Android native audit, thumbnail size, quantity 
       mobile_audit::assert_mobile_native(t, android~)
       mobile_audit::assert_idle_quiet(t)
 
+      guard t.rect_of("Matte archival print") is Some((_, ty, _, th)) else { abort("missing text") }
+      let (_, y, _, h) = t.get(view::Role::Button, label="Remove Matte archival print").rect
+      debug_assert((y + h / 2.0 - ty - th / 2.0).abs() < 1.0, "remove follows the title, independent of the thumbnail")
+
       // Thumbnail matches token size 56x56
       let mut found_thumb = false
       for d in t.drawn() {
@@ -151,6 +155,9 @@ test "line_item: unavailable/disabled disables stepper, announces unavailable, a
   })
   mobile_audit::assert_mobile_native(t, android=false)
   debug_assert(line_item_test_has_words(t, "Out of stock"), "unavailable tag visible")
+  guard t.rect_of("Out of stock") is Some((_, top, _, line)) else { abort("missing text") }
+  let (_, y, _, h) = t.get(view::Role::Button, label="Remove Linen portfolio box").rect
+  debug_assert((y + h / 2.0 - top - line / 2.0).abs() <= 2.0, "the tag is now the first line")
 
   // Screen reader announces unavailable
   let mut announced = false

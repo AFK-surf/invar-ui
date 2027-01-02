@@ -1231,7 +1231,15 @@ pub fn SheetHead(
       (x, mobile_tokens::sheet_head_pad, x, 0.0)
     }))
     .gap(view::Live::Is(mobile_tokens::sheet_head_gap))
-    .lines_up(view::Live::Is(Some(if scrolling { view::Along::Start } else { view::Along::Middle })))
+    if scrolling {
+      let _ = h.align_items(.Start)
+    } else {
+      // Both controls flank the heading as a whole, including its optional second label.
+      let more = if subtitle_lines > 1 { subtitle_lines } else { 1 }
+      let _ = h.align_items(fn() {
+        view::RowAlign::BlockMiddle(mobile_tokens::head_title_lines + (if says_word(subtitle) { more } else { 0 }))
+      })
+    }
     if compact {
       // (`48pt` in all, its top's room with it: the compact × on its middle, a small capsule at its end on that middle
       // too, reaching past it; a grey line under the title makes it taller, never closer to the grabber)
