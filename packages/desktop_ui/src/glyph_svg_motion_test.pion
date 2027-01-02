@@ -60,91 +60,129 @@ fn GlyphSvgTestWay::at(self : GlyphSvgTestWay, f : Double) -> Array[(String, Dou
   out
 }
 
-///| Everything `svg` shows at `f` of its time, or only what is in a paler ink (`pale`).
-fn glyph_svg_test_seen(svg : String, f : Double, pale~ : Bool = false) -> Array[Array[(Double, Double)]] {
-  let out : Array[Array[(Double, Double)]] = []
+///| A parsed `<path>` from an animated SVG, so its frames can be sampled without re-parsing XML each frame.
+struct GlyphSvgTestPath {
+  pale : Bool
+  stroke : Bool
+  base_pen : Double
+  base_lines : Array[Array[(Double, Double)]]
+  base_shown : Bool
+  base_placed : Array[(String, Array[(String, Double)])]
+  ways : Array[GlyphSvgTestWay]
+}
+
+///| Parse `svg` once into its paths for fast repeated sampling at arbitrary timestamps.
+fn glyph_svg_test_parse(svg : String) -> Array[GlyphSvgTestPath] {
+  let parts = svg.split("<path")
+  let head = parts[0].to_string()
+  let file_pen = glyph_svg_test_read(glyph_svg_test_said(head.split(">")[0].to_string(), "stroke-width"))[0].1
+  let out : Array[GlyphSvgTestPath] = []
   for path in glyph_svg_test_between(svg, "<path", "<path") {
     let tag = path.split(">")[0].to_string()
-    if pale && glyph_svg_test_said(tag, "opacity") == "" {
-      continue
-    }
+    let pale = glyph_svg_test_said(tag, "opacity") != ""
+    let stroke = glyph_svg_test_said(tag, "stroke") != "none"
+    let own_pen = glyph_svg_test_said(tag, "stroke-width")
+    let base_pen = if own_pen == "" { file_pen } else { glyph_svg_test_read(own_pen)[0].1 }
     let ways = glyph_svg_test_ways(path)
-    let mut lines = glyph_svg_test_outlines(glyph_svg_test_read(glyph_svg_test_said(tag, "d")))
-    let mut shown = glyph_svg_test_said(tag, "visibility") != "hidden"
-    let mut placed : Array[(String, Array[(String, Double)])] = []
+    let base_lines = glyph_svg_test_outlines(glyph_svg_test_read(glyph_svg_test_said(tag, "d")))
+    let base_shown = glyph_svg_test_said(tag, "visibility") != "hidden"
+    let base_placed : Array[(String, Array[(String, Double)])] = []
     let own = glyph_svg_test_said(tag, "transform")
     if own != "" {
-      placed.push(("translate", glyph_svg_test_read(own)))
+      base_placed.push(("translate", glyph_svg_test_read(own)))
     }
-    for way in ways {
-      if way.of == "d" {
-        lines = glyph_svg_test_outlines(way.at(f))
-      } else if way.of == "visibility" {
-        let mut i = 0
-        while i + 1 < way.times.length() && way.times[i + 1] <= f {
-          i = i + 1
-        }
-        shown = way.values[i] == "visible"
-      } else if way.of == "transform" {
-        if way.kind == "translate" {
-          placed = []
-        }
-        placed.push((way.kind, way.at(f)))
+    out.push(GlyphSvgTestPath::{ pale, stroke, base_pen, base_lines, base_shown, base_placed, ways })
+  }
+  out
+}
+
+///| Sample lines of a single parsed path at `f`.
+fn GlyphSvgTestPath::sample(self : GlyphSvgTestPath, f : Double) -> Array[Array[(Double, Double)]] {
+  let mut lines = self.base_lines
+  let mut shown = self.base_shown
+  let mut placed = self.base_placed.copy()
+  for way in self.ways {
+    if way.of == "d" {
+      lines = glyph_svg_test_outlines(way.at(f))
+    } else if way.of == "visibility" {
+      let mut i = 0
+      while i + 1 < way.times.length() && way.times[i + 1] <= f {
+        i = i + 1
       }
+      shown = way.values[i] == "visible"
+    } else if way.of == "transform" {
+      if way.kind == "translate" {
+        placed = []
+      }
+      placed.push((way.kind, way.at(f)))
     }
-    if !shown {
+  }
+  if !shown {
+    return []
+  }
+  let out : Array[Array[(Double, Double)]] = []
+  for line in lines {
+    let pts : Array[(Double, Double)] = []
+    for q in line {
+      let mut p = q
+      for back in 0..<placed.length() {
+        let (kind, n) = placed[placed.length() - 1 - back]
+        if kind == "scale" {
+          p = (p.0 * n[0].1, p.1 * n[0].1)
+        } else if kind == "rotate" {
+          let a = n[0].1 / 57.29577951308232
+          let (x, y) = if n.length() > 2 { (n[1].1, n[2].1) } else { (0.0, 0.0) }
+          let (dx, dy) = (p.0 - x, p.1 - y)
+          p = (x + dx * a.cos() - dy * a.sin(), y + dx * a.sin() + dy * a.cos())
+        } else {
+          p = (p.0 + n[0].1, p.1 + (if n.length() > 1 { n[1].1 } else { 0.0 }))
+        }
+      }
+      pts.push(p)
+    }
+    out.push(pts)
+  }
+  out
+}
+
+///| Everything parsed `paths` show at `f` of their time, or only what is in a paler ink (`pale`).
+fn glyph_svg_test_seen_parsed(paths : Array[GlyphSvgTestPath], f : Double, pale~ : Bool = false) -> Array[Array[(Double, Double)]] {
+  let out : Array[Array[(Double, Double)]] = []
+  for p in paths {
+    if pale && !p.pale {
       continue
     }
-    for line in lines {
-      let pts : Array[(Double, Double)] = []
-      for q in line {
-        let mut p = q
-        for back in 0..<placed.length() {
-          let (kind, n) = placed[placed.length() - 1 - back]
-          if kind == "scale" {
-            p = (p.0 * n[0].1, p.1 * n[0].1)
-          } else if kind == "rotate" {
-            let a = n[0].1 / 57.29577951308232
-            let (x, y) = if n.length() > 2 { (n[1].1, n[2].1) } else { (0.0, 0.0) }
-            let (dx, dy) = (p.0 - x, p.1 - y)
-            p = (x + dx * a.cos() - dy * a.sin(), y + dx * a.sin() + dy * a.cos())
-          } else {
-            p = (p.0 + n[0].1, p.1 + (if n.length() > 1 { n[1].1 } else { 0.0 }))
-          }
-        }
-        pts.push(p)
-      }
+    for pts in p.sample(f) {
       out.push(pts)
     }
   }
   out
 }
 
-///| Every line `svg` draws with a pen at `f` of its time, and how wide that pen is there.
-fn glyph_svg_test_pens(svg : String, f : Double) -> Array[(Array[(Double, Double)], Double)] {
+///| Everything `svg` shows at `f` of its time, or only what is in a paler ink (`pale`).
+fn glyph_svg_test_seen(svg : String, f : Double, pale~ : Bool = false) -> Array[Array[(Double, Double)]] {
+  glyph_svg_test_seen_parsed(glyph_svg_test_parse(svg), f, pale~)
+}
+
+///| Every line parsed `paths` draw with a pen at `f` of their time, and how wide that pen is there.
+fn glyph_svg_test_pens_parsed(paths : Array[GlyphSvgTestPath], f : Double) -> Array[(Array[(Double, Double)], Double)] {
   let out : Array[(Array[(Double, Double)], Double)] = []
-  let parts = svg.split("<path")
-  let head = parts[0].to_string()
-  let file = glyph_svg_test_read(glyph_svg_test_said(head.split(">")[0].to_string(), "stroke-width"))[0].1
-  for path in glyph_svg_test_between(svg, "<path", "<path") {
-    let tag = path.split(">")[0].to_string()
-    if glyph_svg_test_said(tag, "stroke") == "none" {
+  for p in paths {
+    if !p.stroke {
       continue
     }
-    let own = glyph_svg_test_said(tag, "stroke-width")
-    let mut pen = if own == "" { file } else { glyph_svg_test_read(own)[0].1 }
-    for way in glyph_svg_test_ways(path) {
+    let mut pen = p.base_pen
+    for way in p.ways {
       if way.of == "stroke-width" {
         pen = way.at(f)[0].1
       }
     }
-    // (what is made larger has its line made wider with it)
-    for way in glyph_svg_test_ways(path) {
+    for way in p.ways {
       if way.kind == "scale" {
         pen = pen * way.at(f)[0].1
       }
     }
-    for line in glyph_svg_test_seen("<path" + path + "<path", f) {
+    for line in p.sample(f) {
       out.push((line, pen))
     }
   }
@@ -170,6 +208,7 @@ fn glyph_svg_test_moves(looks : Array[Int], every : Int, from : Int) -> Unit {
     let way = fn(k : Double) { if two { 2.0 * k } else { k } }
     let svg = animated_glyph_svg(icon, size~, ms=glyph_svg_test_ms, progress=way, variant=look)
     glyph_svg_test_whole(svg, name)
+    let parsed = glyph_svg_test_parse(svg)
     let acts = glyph_svg_acts(icon, size, look)
     let steps = glyph_svg_test_ms * desktop_tokens::svg_rate / 1000.0
     for look_at in [0.0, 7.0, 16.0, 29.0, 41.0, 54.0, 60.0] {
@@ -181,10 +220,10 @@ fn glyph_svg_test_moves(looks : Array[Int], every : Int, from : Int) -> Unit {
       }
       // (a hair later: a time is written with four digits)
       let at = if look_at < steps { (look_at + 0.02) / steps } else { 1.0 }
-      let seen = glyph_svg_test_seen(svg, at)
+      let seen = glyph_svg_test_seen_parsed(parsed, at)
       let (off, back) = (glyph_svg_test_off(drawn, seen), glyph_svg_test_off(seen, drawn))
       debug_assert(off < 0.16 && back < 0.16, "\{name} at look \{look_at}: drawn \{off} off, seen \{back}")
-      let pens = glyph_svg_test_pens(svg, at)
+      let pens = glyph_svg_test_pens_parsed(parsed, at)
       for act in acts {
         for sh in act(way(look_at / steps)) {
           if sh.stroke == 0L {
@@ -227,6 +266,7 @@ fn glyph_svg_test_strays(icon : invar_icons::Icon, look : desktop_tokens::IconVa
   let two = desktop_tokens::icon_motion(icon) == desktop_tokens::IconMotion::StateMorph
   let way = fn(k : Double) { if two { 2.0 * k } else { k } }
   let svg = animated_glyph_svg(icon, ms=glyph_svg_test_ms, progress=way, variant=look)
+  let parsed = glyph_svg_test_parse(svg)
   let acts = glyph_svg_acts(icon, glyph_svg_size, look)
   let steps = (glyph_svg_test_ms * desktop_tokens::svg_rate / 1000.0).to_int()
   let drawn = fn(k : Int) {
@@ -243,7 +283,7 @@ fn glyph_svg_test_strays(icon : invar_icons::Icon, look : desktop_tokens::IconVa
   let mut last = drawn(0)
   for k in 0..<steps {
     let next = drawn(k + 1)
-    let seen = glyph_svg_test_seen(svg, (k.to_double() + 0.5) / steps.to_double())
+    let seen = glyph_svg_test_seen_parsed(parsed, (k.to_double() + 0.5) / steps.to_double())
     let far = least(glyph_svg_test_off(seen, last), glyph_svg_test_off(seen, next)) - glyph_svg_test_off(next, last)
     if far > most.0 {
       most = (far, k)

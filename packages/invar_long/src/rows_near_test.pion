@@ -1209,14 +1209,18 @@ fn rows_near_test_two(real : Double, up~ : Bool, first~ : Double, platform~ : In
   let mut went = 0
   for pull in 0..<6 {
     t.touch(0, 195.0, from)
+    let mut was = places()
     for i in 1..=24 {
-      let was = places()
       t.advance(16.0)
       t.touch(1, 195.0, from + by * i.to_double())
       t.frame(ms=0.0)
+      if i == 1 {
+        continue
+      }
       let now = places()
       // (the first ones are the finger's way before it takes the page; the last, the page's own end)
-      if i <= 2 || (if up { sc.drawn_now() <= 1.0 } else { sc.most() - sc.drawn_now() <= 1.0 }) {
+      if i == 2 || (if up { sc.drawn_now() <= 1.0 } else { sc.most() - sc.drawn_now() <= 1.0 }) {
+        was = now
         continue
       }
       for words in now.keys() {
@@ -1232,6 +1236,7 @@ fn rows_near_test_two(real : Double, up~ : Bool, first~ : Double, platform~ : In
           None => ()
         }
       }
+      was = now
     }
     t.touch(2, 195.0, from + by * 24.0)
     invar_audit::walk_on(t, 3)

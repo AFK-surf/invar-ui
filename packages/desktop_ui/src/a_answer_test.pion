@@ -314,7 +314,8 @@ test "response_stream: a word that comes after a thousand has as many letters sh
       let mut many = 0
       for i in 0..<n {
         para.says(para.text + parts[i % parts.length()])
-        desktop_audit::walk_on(t, 60)
+        // m_answer_word_in is Motion::Small.enter() (response 0.16s); 20 * 16ms = 320ms settles past rest.
+        desktop_audit::walk_on(t, 20)
         let runs = now()
         let mut new = 0
         for r in runs {

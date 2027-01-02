@@ -268,6 +268,7 @@ def inputs():
 _IR_STRICT = False
 _IR_DRAWINGS = None
 _IR_TONES = None
+_IR_PAYLOADS = None
 
 
 def _workers():
@@ -287,7 +288,9 @@ def _build_master(name):
 def _compile_record(name):
     g = _IR_DRAWINGS[name]
     rec = icons.record(name, g, *_IR_TONES[name], off=_IR_DRAWINGS.get(name + "-off"))
-    return name, rec, icon_codec.literal(icon_codec.pack(rec))
+    packed = icon_codec.pack(rec)
+    ok = name in _IR_PAYLOADS and icon_codec.unpack(_IR_PAYLOADS[name][1]) == rec
+    return name, icon_codec.literal(packed), ok
 
 
 if __name__ == "__main__":
@@ -324,19 +327,18 @@ if __name__ == "__main__":
     tones = icon_tones.kept(drawings)
     if tones is None:
         raise SystemExit("check_icon_ir: the tones are those of other drawings, run scripts/gen_invar_icons.py")
-    _IR_DRAWINGS, _IR_TONES = drawings, tones
+    payloads = load_icon_payloads()
+    _IR_DRAWINGS, _IR_TONES, _IR_PAYLOADS = drawings, tones, payloads
     if use_fork:
         with ctx.Pool(processes=workers) as pool:
             packed = pool.map(_compile_record, drawings, 32)
     else:
         packed = [_compile_record(name) for name in drawings]
-    compiled = {name: rec for name, rec, _ in packed}
-    rails_map = {name: lit for name, _, lit in packed}
+    rails_map = {name: lit for name, lit, _ in packed}
     errors = list(issues(data, engine, points, len(drawings), icons._source_of(rails_map)))
     # Compare the entire printable record that the npm renderer reads, including masks, corners and angles.
-    payloads = load_icon_payloads()
-    for name, record in compiled.items():
-        if name not in payloads or icon_codec.unpack(payloads[name][1]) != record:
+    for name, _, ok in packed:
+        if not ok:
             errors.append(f"{name}: packed drawing does not decode to its original record")
     if (SRC/"named.pion").read_text() != icons._lookup_source_of(rails_map):
         errors.append("stale lookup")

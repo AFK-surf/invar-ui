@@ -788,7 +788,8 @@ fn base_test_comes(o : BaseTestOver, first : Bool, hz : Double, scale : Double, 
     t.frame()
     out.push(base_test_places(t))
   }
-  mobile_audit::walk_on(t, (hz * 1.5).to_int())
+  // (`toast` hides itself after 2.4s: keep the full wait so 240 Hz reaches its dismissed rest state)
+  mobile_audit::walk_on(t, if o.name == "toast" { (hz * 1.5).to_int() } else { 90 })
   out.push(base_test_places(t))
   t.dispose()
   out

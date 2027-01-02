@@ -20,10 +20,26 @@ LONG = 120  # (an enum whose values take more is told on a line of its own)
 ROOM = 1  # (how many times the usual may be said of a name: all there is where one is asked for)
 
 
+_INSIDE_RE = re.compile(r'\\.|["([{)\]},]')
+_SHORT_NS_RE = re.compile(r"\b(?!ui::|invar_icons::)\w+::(?=[A-Z])")
+_SHORT_WS_RE = re.compile(r"\s+")
+_SHORT_LIVE_RE = re.compile(r"\bLive\[((?:[^][]|\[[^][]*\])*)\]")
+_PARAM_RE = re.compile(r"(?:into )?(\w+)([~?]?)\s*:\s*(.*)$", re.S)
+_OVER_RE = re.compile(r"(?:^(?:///|#).*\n)*\n?\Z", re.M)
+_DOC_RE = re.compile(r"^///\|? *(.*)", re.M)
+_COMMENT_RE = re.compile(r"\s*//[^\n]*")
+_GIVES_RE = re.compile(r"\)\s*->\s*([^{]+)\{")
+_SPLIT_RE = re.compile(r"[\n;]")
+_SAID_RE = re.compile(r"((?:^ *//.*\n)*)^ +(?:pub )?(?:mut )?(\w+)[^/\n]*(?://+ *(.*))?", re.M)
+_NOTE_RE = re.compile(r"^ *//+\|? *(.*)", re.M)
+_WORD_RE = re.compile(r"\w+")
+_CAP_WORD_RE = re.compile(r"\b[A-Z]\w+")
+
+
 def inside(s, at=0):
     """What the bracket at `at` holds, cut at its own commas, and where it closes. What stands in quotes is passed over."""
     out, deep, quoted, begin = [], 0, False, at + 1
-    for m in re.compile(r'\\.|["([{)\]},]').finditer(s, at):
+    for m in _INSIDE_RE.finditer(s, at):
         c = m[0]
         if c == '"':
             quoted = not quoted
@@ -40,8 +56,8 @@ def inside(s, at=0):
 def short(t):
     """A type as one reads it: `Live[X]` is an X, or a closure that gives one. (`ui::` stays: `ui::Field` is no `desktop_ui::Field`; and
     `invar_icons::`, which says where an `Icon` comes from.)"""
-    t = re.sub(r"\b(?!ui::|invar_icons::)\w+::(?=[A-Z])", "", re.sub(r"\s+", " ", t)).strip()
-    return re.sub(r"\bLive\[((?:[^][]|\[[^][]*\])*)\]", r"\1 or () -> \1", t)
+    t = _SHORT_NS_RE.sub("", _SHORT_WS_RE.sub(" ", t)).strip()
+    return _SHORT_LIVE_RE.sub(r"\1 or () -> \1", t)
 
 
 def clip(s, most):
@@ -53,7 +69,7 @@ def clip(s, most):
 
 class Param:
     def __init__(self, said):
-        m = re.match(r"(?:into )?(\w+)([~?]?)\s*:\s*(.*)$", said, re.S)
+        m = _PARAM_RE.match(said)
         self.name, self.mark, rest = (m[1], m[2], m[3]) if m else (said, "", "")
         cut = next((i for i, c in enumerate(rest) if c == "=" and rest.count("(", 0, i) == rest.count(")", 0, i)), len(rest))
         self.type, self.given = short(rest[:cut]), short(rest[cut + 1:])
@@ -65,19 +81,19 @@ class Name:
 
     def __init__(self, pkg, m):
         self.pkg, self.kind, self.name, s, at = pkg, m[1], m[2], m.string, m.start()
-        over = re.search(r"(?:^(?:///|#).*\n)*\n?\Z", s[max(0, at - 4000): at], re.M)[0]
-        self.doc = " ".join(re.findall(r"^///\|? *(.*)", over, re.M)).strip()
+        over = _OVER_RE.search(s[max(0, at - 4000): at])[0]
+        self.doc = " ".join(_DOC_RE.findall(over)).strip()
         self.value = s[m.end(): s.find("\n", at)] if self.kind == "let" else ""
         noted = s[s.find("(" if self.kind == "fn" else "{", at):][:20000] if not self.value else ""
-        body = re.sub(r"\s*//[^\n]*", "", noted)
+        body = _COMMENT_RE.sub("", noted)
         held, end = inside(body)
         self.params = [Param(p) for p in held] if self.kind == "fn" else []
-        gives = re.match(r"\)\s*->\s*([^{]+)\{", body[end:])
+        gives = _GIVES_RE.match(body[end:])
         self.gives = short(gives[1]) if gives else "Unit"
-        lines = [x.strip().rstrip(",") for x in re.split(r"[\n;]", body[1: end])]
+        lines = [x.strip().rstrip(",") for x in _SPLIT_RE.split(body[1: end])]
         self.lines = [("." if self.kind == "enum" else "") + short(x) for x in lines if x and x[0] != "#"]
-        said = re.findall(r"((?:^ *//.*\n)*)^ +(?:pub )?(?:mut )?(\w+)[^/\n]*(?://+ *(.*))?", noted[: noted.find("\n}")], re.M) if self.kind in ("enum", "struct") else []
-        self.notes = [(v, words) for over, v, beside in said if (words := " ".join(re.findall(r"^ *//+\|? *(.*)", over, re.M) + [beside]).strip())]
+        said = _SAID_RE.findall(noted[: noted.find("\n}")]) if self.kind in ("enum", "struct") else []
+        self.notes = [(v, words) for over, v, beside in said if (words := " ".join(_NOTE_RE.findall(over) + [beside]).strip())]
         self.method = bool(self.params) and self.params[0].name == "self"
 
 
@@ -92,10 +108,23 @@ class Library:
 
     def __init__(self, packages):
         self.at = {}
+        self._enums = []
+        self._by_owner = {}
+        self._by_prefix = {}
+        self._taken_cache = {}
+        self._made_cache = {}
         for pkg in packages:
             files = sorted(glob.glob(os.path.join(glob.escape(DIRS[pkg]), "src", "*.pion")))
             for m in (m for f in files if not f.endswith(("_test.pion", "_bench.pion")) for m in DECL.finditer(read(f))):
-                self.at.setdefault(m[2], []).append((pkg, m))
+                name = m[2]
+                entry = (pkg, m)
+                is_new = name not in self.at
+                self.at.setdefault(name, []).append(entry)
+                if is_new:
+                    if "::" in name:
+                        self._by_owner.setdefault(name.split("::", 1)[0], []).append(name)
+                    self._by_prefix.setdefault(name.split("_", 1)[0], []).append(name)
+        self._enums = [x for got in self.at.values() for x in got if x[1][1] == "enum"]
 
     def find(self, name):
         """`Button`, `desktop_ui::Button`, `View.show`, `v.show` as `look` writes it, and `show` alone."""
@@ -113,16 +142,22 @@ class Library:
 
     def valued(self, name):
         """The enums that have a value `name`: each with some that take it, as `Label(style=.Headline)`, components first."""
-        every = [x for got in self.at.values() for x in got]
-        for t in (named(*x) for x in every if x[1][1] == "enum" and re.search(rf"\b{name}\b", x[1].string[x[1].end():][:3000])):
-            if value := next((v for v in t.lines if re.match(rf"\.{name}\b", v)), ""):
-                yield t, self.taken(t.name, value)
+        pat = re.compile(rf"\b{re.escape(name)}\b")
+        vpat = re.compile(rf"\.{re.escape(name)}\b")
+        for x in self._enums:
+            if pat.search(x[1].string[x[1].end():][:3000]):
+                t = named(*x)
+                if value := next((v for v in t.lines if vpat.match(v)), ""):
+                    yield t, self.taken(t.name, value)
 
     def taken(self, t, value="…"):
         """Some functions that take a `t`, components first, each with the argument that does."""
-        takes = [n for got in self.at.values() for x in got if x[1][1] == "fn" and "::" not in x[1][2] and t in x[1].string[x[1].end():][:2000] for n in [named(*x)]]
-        uses = [(n.name, f"{n.pkg}::{n.name}({p.name}={value})") for n in takes for p in n.params if t in re.findall(r"\w+", p.type)]
-        return [use for _, use in sorted(uses)[:4]]
+        key = (t, value)
+        if key not in self._taken_cache:
+            takes = [n for got in self.at.values() for x in got if x[1][1] == "fn" and "::" not in x[1][2] and t in x[1].string[x[1].end():][:2000] for n in [named(*x)]]
+            uses = [(n.name, f"{n.pkg}::{n.name}({p.name}={value})") for n in takes for p in n.params if t in _WORD_RE.findall(p.type)]
+            self._taken_cache[key] = [use for _, use in sorted(uses)[:4]]
+        return self._taken_cache[key]
 
     def type(self, t):
         return next((named(p, m) for p, m in self.at.get(t, []) if m[1] != "fn"), None)
@@ -170,10 +205,10 @@ class Library:
             return [f"{n.pkg}::{t}: " + clip(" ".join(n.lines), 500)]
         if n.kind == "let":
             return [f"{n.pkg}::{t}{n.value}", "  near it: " + ", ".join(self.near(t))]
-        own = [m for k in self.at if k.startswith(t + "::") and not k.endswith("::to_string") for m in self.find(k)]
+        own = [m for k in self._by_owner.get(t, ()) if not k.endswith("::to_string") for m in self.find(k)]
         if not own:  # (some are given by a function: `toolbar_button(...)` gives a ToolbarItem)
             first = re.match("[A-Z][a-z]*", t)[0].lower()
-            own = [m for k in self.at if k.split("_")[0] == first for m in self.find(k) if m.gives == t and t not in [p.type for p in m.params]]
+            own = [m for k in self._by_prefix.get(first, ()) for m in self.find(k) if m.gives == t and t not in [p.type for p in m.params]]
         if not own:
             return [f"{n.pkg}::{t}::{{ {', '.join(n.lines)} }}".replace("pub ", "")]
         full = [m for m in own if not m.method][:6 * min(max(ROOM, 1), 4)] + [m for m in own if m.method and len(own) <= 12 * min(max(ROOM, 1), 4)]
@@ -260,6 +295,75 @@ def rarity(words, texts):
     return {w: 1 / max(1, sum(w in t for t in texts)) for w in words}
 
 
+@lru_cache
+def _rows_by_name(pkg):
+    out = {}
+    for r in rows(pkg):
+        good, bad = r[1], (r[2] if len(r) > 2 else "")
+        for w in re.findall(r"\w+", r[0]):
+            out.setdefault(w, (good, bad))
+    return out
+
+
+@lru_cache
+def _fits_rows(half):
+    return [(re.findall(r"\b[A-Z]\w+", r[0]), sense(r[0] + " " + r[1]), r) for r in rows(PACKAGES[half] + "_ui")]
+
+
+@lru_cache
+def _fits_named_base(half):
+    said = _fits_rows(half)
+    return [(n, telling(sense(n))) for names, _, _ in said for n in names]
+
+
+@lru_cache
+def _fits_elsewhere(half):
+    out = []
+    for others, here in ELSEWHERE.items():
+        parts, way = told(here, half)
+        items = [(n[0] == "`", n[1:-1].lower() if n[0] == "`" else sense(n), n != n.lower(), n.strip("`")) for n in others.split(", ")]
+        out.append((items, parts, way))
+    return out
+
+
+@lru_cache
+def _fits_chapters(half):
+    return [(telling(sense(r[0])), telling(sense(r[1])), sense(f"{r[2]} {r[0]} {r[1]}"), r) for r in chapters(half)]
+
+
+@lru_cache
+def _fits_index(half):
+    said = _fits_rows(half)
+    row_by_word = {}
+    for i, (_, text, _) in enumerate(said):
+        for w in text:
+            row_by_word.setdefault(w, []).append(i)
+    named_base = _fits_named_base(half)
+    name_by_word = {}
+    for i, (_, ns) in enumerate(named_base):
+        for w in ns:
+            name_by_word.setdefault(w, []).append(i)
+    elsewhere = _fits_elsewhere(half)
+    ew_by_word = {}
+    ew_codes = []
+    for ei, (items, parts, way) in enumerate(elsewhere):
+        for ii, (is_code, key, mixed, stripped) in enumerate(items):
+            if is_code:
+                ew_codes.append((ei, key, mixed, stripped))
+            else:
+                for w in key:
+                    ew_by_word.setdefault(w, []).append((ei, key, stripped))
+    ch = _fits_chapters(half)
+    ch_by_word = {}
+    for i, (a, b, _, _) in enumerate(ch):
+        for w in a | b:
+            ch_by_word.setdefault(w, []).append(i)
+    return said, row_by_word, named_base, name_by_word, elsewhere, ew_by_word, ew_codes, ch, ch_by_word
+
+
+_PREP_SPLIT_RE = re.compile(r"\b(?:in|of|on|to|for|with|at|from|by)\b")
+
+
 def fits(asked, half):
     """What `look --for` says: the components that fit `asked`, by their names, by what others call them, and last by what the guide says of them.
     That there is none, only where what was asked is, as a whole, the name of what this half has nothing for."""
@@ -267,34 +371,81 @@ def fits(asked, half):
     words = telling(every)
     if not words:
         return []
-    said = [(re.findall(r"\b[A-Z]\w+", r[0]), sense(r[0] + " " + r[1]), r) for r in rows(PACKAGES[half] + "_ui")]
-    rare = rarity(words, [text for _, text, _ in said])
-    # (the thing that is meant is said last, "a collapsible sidebar", but for what is said of it: "a link in a text". It counts most)
-    for w in sense(" ".join(tokens(re.split(r"\b(?:in|of|on|to|for|with|at|from|by)\b", asked)[0])[-1:])) & words:
-        rare[w] = 1.5 * max(rare.values())
-    part = lambda s: sum(rare[w] for w in s & words) / sum(rare.values())  # (how much of what was asked `s` names)
-    held = lambda s: part(s) if s <= every else 0
+    said, row_by_word, named_base, name_by_word, elsewhere, ew_by_word, ew_codes, ch, ch_by_word = _fits_index(half)
+    ordered_words = sorted(words)
+    rare = {w: 1 / max(1, len(row_by_word.get(w, ()))) for w in ordered_words}
+    # (the thing that is meant is said last, "a collapsible sidebar", but for what is said of it: "a link in a text". It counts most.
+    # For compound tail words such as "svg pdfexport", apply a uniform 1.5x boost rather than chaining 1.5x in hash-set iteration order.)
+    tail_words = sorted(sense(" ".join(tokens(_PREP_SPLIT_RE.split(asked)[0])[-1:])) & words)
+    if tail_words:
+        boost = 1.5 * max(rare.values())
+        for w in tail_words:
+            rare[w] = boost
+    total = sum(rare[w] for w in ordered_words)
+    part = lambda s: sum(rare[w] for w in sorted(s & words)) / total  # (how much of what was asked `s` names)
     written = ["".join(w.split()).lower() for w in (asked, " ".join(w for w in asked.split() if not sense(w) <= stems(IDLE)))]
-    # (a name out of code is met whole or not at all; one that is a plain word too, as `map`, gives way to what people mean by it)
-    others_say = lambda n: held(sense(n)) if n[0] != "`" else (0.95 + 0.05 * (n != n.lower())) * (n[1:-1].lower() in written)
-    alike = lambda s: held(s) - 0.03 if s <= words else part(s) * len(s & words) / len(s) / 3
-    named, ways = {n: alike(telling(sense(n))) for names, _, _ in said for n in names}, []
-    for others, here in ELSEWHERE.items():
-        parts, way = told(here, half)
-        much, name = max((others_say(n), n.strip("`")) for n in others.split(", "))
-        for at, n in enumerate(parts):
-            named[n] = max(named.get(n, 0), much - at / 12)
-        ways += [(much, name, way)] * (much > 0 and not parts)
+    named = {}
+    cand_names = sorted({i for w in ordered_words for i in name_by_word.get(w, ())})
+    for i in cand_names:
+        n, ns = named_base[i]
+        if ns <= words:
+            named[n] = (sum(rare[w] for w in sorted(ns)) / total) - 0.03
+        else:
+            hit = sorted(ns & words)
+            named[n] = (sum(rare[w] for w in hit) / total) * len(hit) / len(ns) / 3
+    # Preserve exact default for non-matching names (0.0)
+    ew_best = {}
+    for ei, key, mixed, stripped in ew_codes:
+        if key in written:
+            sc = 0.95 + 0.05 * mixed
+            prev = ew_best.get(ei)
+            if prev is None or (sc, stripped) > prev:
+                ew_best[ei] = (sc, stripped)
+    seen_ew = set()
+    for w in ordered_words:
+        for entry in ew_by_word.get(w, ()):
+            if entry in seen_ew:
+                continue
+            seen_ew.add(entry)
+            ei, key, stripped = entry
+            if key <= every:
+                sc = sum(rare[x] for x in sorted(key & words)) / total
+                prev = ew_best.get(ei)
+                if prev is None or (sc, stripped) > prev:
+                    ew_best[ei] = (sc, stripped)
+    ways = []
+    for ei in sorted(ew_best):
+        much, name = ew_best[ei]
+        if much > 0:
+            _, parts, way = elsewhere[ei]
+            for at, n in enumerate(parts):
+                named[n] = max(named.get(n, 0), much - at / 12)
+            if not parts:
+                ways.append((much, name, way))
     found = []
-    for names, text, (n, good, *bad) in said:
-        much = max([0, *(named.get(n, 0) for n in names)]) + part(text) / 5
+    row_hits = {}
+    for w in ordered_words:
+        rw = rare[w]
+        for i in row_by_word.get(w, ()):
+            row_hits[i] = row_hits.get(i, 0.0) + rw
+    for i, (names, _, (n, good, *bad)) in enumerate(said):
+        p = row_hits.get(i, 0.0) / total
+        much = max([0, *(named.get(nm, 0) for nm in names)]) + p / 5
         found.append((much, f"{n}: {good}" + f"  Not for: {bad[0]}" * bool(bad and bad[0])))
     ways.sort(key=lambda x: -x[0])
-    whole, near = bool(ways) and ways[0][0] > 0.94 and max(named.values()) < 0.9, max(found + ways)[0] < 0.4
+    whole, near = bool(ways) and ways[0][0] > 0.94 and max(named.values(), default=0) < 0.9, max(found + ways)[0] < 0.4
     found = sorted(found, key=lambda x: -x[0])[:8] + [(much, f"{name}: {way}.") for much, name, way in ways[whole:]]
     lines = [f"There is no component for that: {ways[0][2]}."] if whole else ["Nothing here is called just that. The nearest, by what is said of them:"] * near
     lines += [line for much, line in sorted(found, key=lambda x: -x[0]) if much > max(max(found)[0] / 3, 0.3 * whole)]
-    told_of = [(head, topic) for head, text, topic in best(asked, chapters(half), lambda s: telling(sense(s))) if part(sense(f"{topic} {head} {text}")) > 0.6]
+    ch_rare = {w: 1 / max(1, len(ch_by_word.get(w, ()))) for w in ordered_words}
+    ch_scores = {}
+    for w in ordered_words:
+        rw = ch_rare[w]
+        for i in ch_by_word.get(w, ()):
+            a, b, _, _ = ch[i]
+            ch_scores[i] = ch_scores.get(i, 0.0) + rw * (2 * (w in a) + (w in b))
+    ch_top = sorted(ch_scores.items(), key=lambda x: (-x[1], x[0]))
+    told_of = [(ch[i][3][0], ch[i][3][2]) for i, sc in ch_top if sc > 0 and part(ch[i][2]) > 0.6]
     return (lines if len(lines) > near else []) + [f"`guide {topic}`: {head}" for head, topic in told_of[:3]]
 
 
@@ -330,10 +481,34 @@ def lines_with(said, text):
         at = text.find(said, end)
 
 
+_CALL_RE = re.compile(r"\b([A-Za-z_]\w*)\(")
+
+
+@lru_cache(None)
+def _call_lines(text):
+    """Map each callee identifier to deduplicated `(line_start, line_end)` spans where `ident(` appears."""
+    out = {}
+    pos = 0
+    for line in text.split("\n"):
+        le = pos + len(line)
+        if "(" in line:
+            seen = None
+            for m in _CALL_RE.finditer(line):
+                name = m[1]
+                if seen is None:
+                    seen = set()
+                if name not in seen:
+                    seen.add(name)
+                    out.setdefault(name, []).append((pos, le))
+        pos = le + 1
+    return out
+
+
 def shortest(n, called, text):
     named, placed, best = {p.name: p for p in n.params if p.mark}, [p for p in n.params if not p.mark and p.name != "self"], ""
     look_for = re.compile(called)
-    for m in (m for at in lines_with(n.name.split("::")[-1] + "(", text) for m in look_for.finditer(text, *at)):
+    spans = _call_lines(text).get(n.name.split("::")[-1], ())
+    for m in (m for at in spans for m in look_for.finditer(text, *at)):
         args, end = inside(text, m.end() - 1)
         by = {x[1] for x in (re.match(r"(\w+)\??=(?!=)", a) for a in args) if x}
         fits = len(args) - len(by) == len(placed) and by <= set(named) and all(p.name in by for p in named.values() if p.needed)
@@ -374,7 +549,7 @@ def show(name, half=None, told=None, brief=False):
             out += lib.called(n)
         else:
             of = next((h for h, p in PACKAGES.items() if n.pkg.startswith(p + "_")), halves(half)[0])
-            _, good, bad = next((r for r in rows(n.pkg) if n.name in re.findall(r"\w+", r[0])), ("", "", ""))
+            good, bad = _rows_by_name(n.pkg).get(n.name, ("", ""))
             meant = [f"  for: {clip(good, 260)}" + f"  Not for: {clip(bad, 200)}" * bool(bad)] * bool(good)
             whose = n.name.partition("::")[0] if n.method and not n.name.startswith("View::") else ""
             out += [f"of a {whose}:"] * bool(whose) + lib.called(n) + meant + ["  " + clip(n.doc, 320)] * bool(n.doc)

@@ -284,7 +284,7 @@ test "section transition: at rest a shadow at its foot is cut nowhere; growing, 
       rests("grown")
       open.set(false)
       t.frames(3)
-      mobile_audit::walk_on(t, (hz * 0.8).to_int())
+      mobile_audit::walk_on(t, 60)
       rests("shrunk")
       t.dispose()
     }

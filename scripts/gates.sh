@@ -365,9 +365,41 @@ task_guide() { PIONC="$compiler" python3 scripts/check_guide.py; }
 guide_changed() {
   local base="$changed_from"
   if [ -z "$base" ] && [ -n "$ci_phase" ]; then base="HEAD^"; fi
-  [ -z "$base" ] || ! base="$(git merge-base "$base" HEAD 2> /dev/null)" ||
-    ! git diff --quiet "$base" -- packages/invar_guide skills/invar-ui packages/{desktop,mobile}_ui/{guide,start} \
-      scripts/{check_guide.py,gates.sh} 'scripts/guide_*'
+  [ -z "$base" ] && return 0
+  base="$(git merge-base "$base" HEAD 2> /dev/null)" || return 0
+  local files
+  files="$(git diff --name-only "$base" -- packages/invar_guide skills/invar-ui packages/{desktop,mobile}_ui/{guide,start} \
+    scripts/{check_guide.py,gates.sh} 'scripts/guide_*' 2> /dev/null)" || return 0
+  [ -z "$files" ] && return 1
+  if [ "$files" = "packages/invar_guide/pion.toml" ]; then
+    local rc=0
+    python3 -c '
+import re, subprocess, sys
+base, path = sys.argv[1], "packages/invar_guide/pion.toml"
+pin_re = re.compile(rb"# PION_SHA: [0-9a-f]{40}[ \t]*")
+def ls_mode(rev):
+    out = subprocess.check_output(["git", "ls-tree", rev, "--", path])
+    return out.split(b" ", 1)[0] if out else b""
+try:
+    if ls_mode(base) != b"100644" or ls_mode("HEAD") != b"100644":
+        sys.exit(0)
+    if subprocess.check_output(["git", "diff", "HEAD", "--", path]):
+        sys.exit(0)
+    old = subprocess.check_output(["git", "cat-file", "-p", f"{base}:{path}"]).split(b"\n")
+    new = subprocess.check_output(["git", "cat-file", "-p", f"HEAD:{path}"]).split(b"\n")
+    if len(old) != len(new):
+        sys.exit(0)
+    diffs = [(a, b) for a, b in zip(old, new) if a != b]
+    if len(diffs) == 1 and pin_re.fullmatch(diffs[0][0]) and pin_re.fullmatch(diffs[0][1]):
+        sys.exit(10)
+except Exception:
+    pass
+sys.exit(0)
+' "$base" 2> /dev/null || rc=$?
+    [ "$rc" -eq 10 ] && return 1
+    return 0
+  fi
+  return 0
 }
 
 # On its own: with a cold compiler cache it builds the tokens (seconds), so it runs beside the script gates.
@@ -473,7 +505,19 @@ if [ -n "$ci_phase" ]; then
   if [ "$ci_phase" = --ci-test ]; then
     if [ "$native_only" = 0 ]; then
       # (the guide beside the tests, as on a pull request: run after the cache is saved, it leaves no core idle before them)
-      if guide_changed; then spawn_task "guide" task_guide; fi
+      # Only skip full check_guide when guide_changed is false AND (no RUNNER_TEMP, or --ci-prepare recorded guide-types-ok for this HEAD).
+      skip_guide=0
+      if ! guide_changed; then
+        if [ -z "${RUNNER_TEMP:-}" ]; then
+          skip_guide=1
+        else
+          head_sha="$(git rev-parse HEAD 2> /dev/null || true)"
+          if [ -n "$head_sha" ] && [ -f "$RUNNER_TEMP/guide-types-ok" ] && [ "$(cat "$RUNNER_TEMP/guide-types-ok" 2> /dev/null || true)" = "$head_sha" ]; then
+            skip_guide=1
+          fi
+        fi
+      fi
+      if [ "$skip_guide" = 0 ]; then spawn_task "guide" task_guide; fi
       tests=0
       gate test --json --timings || tests=$?
       wait_tasks
@@ -519,6 +563,12 @@ echo "[gates] batch-1 (preflight, scope=${scope}): $(( $(date +%s) - t1 ))s"
 
 # --- Batch 2: parallel read-only gates (full static python gates + scoped wasm32/tool/playground checks) ---
 t2="$(date +%s)"
+if [ "$ci_phase" = --ci-prepare ] && [ -n "${RUNNER_TEMP:-}" ]; then
+  rm -f "$RUNNER_TEMP/guide-types-ok"
+fi
+# Evaluate guide_changed once per invocation so guide_types and full guide cannot both be skipped by a transient git error.
+guide_run_full=1
+if ! guide_changed; then guide_run_full=0; fi
 # The tests are built beside them, and run once they are built, whatever the checks have left to do then. The build is the
 # longest line of work that no second core can take over, so the checks give way to it.
 built=
@@ -527,7 +577,7 @@ if [ "$scope" != playground ]; then
   built=$!
 fi
 spawn_task "doc_colors" task_doc_colors
-guide_changed || spawn_task "guide_types" task_guide_types
+if [ "$guide_run_full" = 0 ]; then spawn_task "guide_types" task_guide_types; fi
 spawn_task "icon_treeshake" python3 scripts/check_icon_treeshake.py
 spawn_task "selftest_desktop" python3 scripts/selftest_gates.py --suite desktop
 spawn_task "logos" python3 scripts/gen_invar_logos.py --check
@@ -579,13 +629,16 @@ if [ -n "$built" ]; then
   cat "$tmpdir/build.log"
 fi
 # (on CI's main the guide goes beside the tests, in the next step: the cache is saved after this one, with what they are made of)
-if [ "$ci_phase" != --ci-prepare ] && guide_changed; then spawn_task "guide" task_guide; fi
+if [ "$ci_phase" != --ci-prepare ] && [ "$guide_run_full" = 1 ]; then spawn_task "guide" task_guide; fi
 if [ "$ci_phase" != --ci-prepare ] && [ -n "$built" ] && [ "$tests" -eq 0 ]; then
   gate test --json --timings ${tested[@]+"${tested[@]}"} || tests=$?
   echo "[gates] tests over: $(( $(date +%s) - t2 ))s"
 fi
 wait_tasks
 if [ "$tests" -ne 0 ]; then exit "$tests"; fi
+if [ "$ci_phase" = --ci-prepare ] && [ "$guide_run_full" = 0 ] && [ -n "${RUNNER_TEMP:-}" ]; then
+  git rev-parse HEAD > "$RUNNER_TEMP/guide-types-ok"
+fi
 if [ "$ci_phase" != --ci-prepare ]; then task_playground_tests; fi
 echo "[gates] batch-2 (checks and tests side by side, scope=${scope}): $(( $(date +%s) - t2 ))s"
 echo "[gates] total (scope=${scope}): $(( $(date +%s) - TOTAL_START ))s"
