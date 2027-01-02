@@ -1,5 +1,6 @@
 ///| Content: what a screen shows — people, messages, numbers and charts, records, empty states.
 
+import "invar_avatars"
 import "invar_icons"
 import "mobile_tokens"
 import "mobile_ui"
@@ -50,22 +51,33 @@ pub fn demos_content() -> Array[Entry] {
         }
       }
       v.pick(size, fn(holder, sz) {
-        row_in(holder, 12.0, fn(rr) {
-          for i in 0..<4 {
-            let _ = mobile_ui::Avatar(rr, content=fn() {
-              if i == 3 {
-                mobile_ui::AvatarContent::Glyph(invar_icons::users())
-              } else if i == 1 {
-                mobile_ui::AvatarContent::Image(demo_photo(people_faces[i]))
-              } else if i == 2 {
-                mobile_ui::AvatarContent::Face(0)
-              } else {
-                mobile_ui::AvatarContent::Initials(mobile_ui::avatar_initials(people_en[i]))
+        let _ = holder.box(fn(rows : view::View) -> Unit {
+          let _ = rows.gap(view::Live::Is(12.0))
+          if !d.card {
+            row_in(rows, 12.0, fn(rr) {
+              for i in 0..<4 {
+                let key = if i % 2 == 0 { invar_avatars::person(i + 3) } else { invar_avatars::agent(i + 3) }.image()
+                let _ = mobile_ui::Avatar(rr, content=fn() { mobile_ui::AvatarContent::Shaped(key) }, size=sz)
               }
-            }, size=sz, tint=if i == 3 { .Neutral } else { .Hue(i + 1) }, badge=fn() {
-              if i == 0 { mobile_ui::Dot } else if i == 2 { mobile_ui::BadgeKind::Count("3") } else { mobile_ui::NoBadge }
             })
           }
+          row_in(rows, 12.0, fn(rr) {
+            for i in 0..<4 {
+              let _ = mobile_ui::Avatar(rr, content=fn() {
+                if i == 3 {
+                  mobile_ui::AvatarContent::Glyph(invar_icons::users())
+                } else if i == 1 {
+                  mobile_ui::AvatarContent::Image(demo_photo(people_faces[i]))
+                } else if i == 2 {
+                  mobile_ui::AvatarContent::Face(0)
+                } else {
+                  mobile_ui::AvatarContent::Initials(mobile_ui::avatar_initials(people_en[i]))
+                }
+              }, size=sz, tint=if i == 3 { .Neutral } else { .Hue(i + 1) }, badge=fn() {
+                if i == 0 { mobile_ui::Dot } else if i == 2 { mobile_ui::BadgeKind::Count("3") } else { mobile_ui::NoBadge }
+              })
+            }
+          })
         })
       }, at_once=true, contents=true)
     }, badge="3 sizes", knobs=[("Size", ["L", "M", "S"])]),

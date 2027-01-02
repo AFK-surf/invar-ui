@@ -23,6 +23,7 @@ fn main() -> Int {
     ("icons-ui", shots_icons_ui),
     ("icons-manners", shots_icons_manners),
     ("icons-color", shots_icons_color),
+    ("avatars", shots_avatars),
     ("select", shots_select),
     ("select-default", shots_select_default),
     ("select-focus", shots_select_focus),

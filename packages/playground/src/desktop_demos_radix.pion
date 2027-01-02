@@ -6,6 +6,7 @@
 
 import "desktop_tokens"
 import "desktop_ui"
+import "invar_avatars"
 import "invar_icons"
 import "signals"
 import "view"
@@ -177,6 +178,29 @@ fn drx_avatar(b : view::View, _st : St, card : Bool) -> Unit {
           let _ = desktop_ui::Avatar(r, content=fn() { desktop_ui::AvatarContent::Initials(["LW", "MK", "JS", "RT", "EV"][i]) }, tint=desktop_ui::AvatarTint::Hue(i))
         }
         let _ = desktop_ui::Avatar(r, content=fn() { desktop_ui::AvatarContent::Glyph(invar_icons::user()) }, tint=desktop_ui::AvatarTint::Neutral)
+      })
+    })
+    for kind in [("People", invar_avatars::person), ("Agents", invar_avatars::agent)] {
+      let (title, drawn) = kind
+      ddai_part(c, title, fn(blk) {
+        d_row_start(blk, desktop_tokens::sp_12, fn(r) {
+          for i in 0..<invar_avatars::portrait_count {
+            let key = drawn(i).image()
+            let _ = desktop_ui::Avatar(r, content=fn() { desktop_ui::AvatarContent::Shaped(key) }, size=desktop_ui::AvatarSize::L)
+          }
+        })
+      })
+    }
+    ddai_part(c, "Made for a name", fn(blk) {
+      let round = signals::signal(0)
+      d_row_start(blk, desktop_tokens::sp_12, fn(r) {
+        for i in 0..<8 {
+          let _ = desktop_ui::Avatar(r, content=fn() {
+            let made = invar_avatars::portrait_for("\{round.get()}-\{i}", kind=if i % 4 == 3 { invar_avatars::PortraitKind::Agent } else { invar_avatars::PortraitKind::Person })
+            desktop_ui::AvatarContent::Shaped(made.image())
+          }, size=desktop_ui::AvatarSize::L)
+        }
+        let _ = desktop_ui::Button(r, label=fn() { "Other names" }, kind=desktop_ui::ButtonKind::Secondary, on_press=fn() { round.set(round.untracked() + 1) })
       })
     })
     ddai_part(c, "Faces", fn(blk) {

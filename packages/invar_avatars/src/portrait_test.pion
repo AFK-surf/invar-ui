@@ -1,0 +1,71 @@
+import "svg"
+
+///| Every portrait to choose from, then some made for names.
+fn portrait_test_all(names : Int) -> Array[Portrait] {
+  let out : Array[Portrait] = []
+  for n in 0..<portrait_count {
+    out.push(person(n))
+    out.push(agent(n))
+  }
+  for n in 0..<names {
+    out.push(portrait_for("Guest \{n}"))
+    out.push(portrait_for("Guest \{n}", kind=PortraitKind::Agent))
+  }
+  out
+}
+
+test "portrait: each has all its parts, and its code gives it back" {
+  for one in portrait_test_all(600) {
+    guard portrait_from(one.code()) is Some(back) else { abort("\{one.code()} is not read") }
+    debug_assert(back == one)
+    let svg = one.svg()
+    debug_assert(!svg.contains("~") && !svg.contains("^") && !svg.contains("'#'"), "\{one.code()}: a colour or a name is missing")
+    for piece in svg.split("url(") {
+      // (a cut or a wash is asked for by the name it has there, or it is not drawn)
+      if piece.starts_with("<svg") { continue }
+      debug_assert(piece.starts_with("#") && svg.contains("id='\{piece.slice(1, piece.index_of(")"))}'"), "\{one.code()}: nothing has the name it asks for")
+    }
+  }
+  debug_assert(portrait_people.length() == portrait_count, "as many people as said")
+  debug_assert(portrait_agents.length() == portrait_count, "as many agents as said")
+}
+
+test "portrait: none of those to choose from is another, and a place is taken round them" {
+  let seen : Array[String] = []
+  for one in portrait_test_all(0) {
+    debug_assert(!seen.contains(one.code()), "\{one.code()} twice")
+    seen.push(one.code())
+  }
+  debug_assert(person(-1) == person(portrait_count - 1) && person(portrait_count) == person(0) && agent(-portrait_count) == agent(0))
+  debug_assert(person(0).kind() == PortraitKind::Person && agent(0).kind() == PortraitKind::Agent)
+}
+
+test "portrait: what is no code is none" {
+  let good = person(0).code()
+  for bad in ["", "p", "x\{good}", "\{good}0", "pzzzzzzzzzzzzzzzzz", "p00000000-1-------", "p0000000é--------", "a--------------"] {
+    debug_assert(portrait_from(bad) is None, bad)
+  }
+}
+
+test "portrait_for: a name has one portrait, and many names have many" {
+  for kind in [PortraitKind::Person, PortraitKind::Agent] {
+    let seen : Map[String, Int] = Map::new()
+    for n in 0..<1000 {
+      let one = portrait_for("guest-\{n}@example.com", kind~)
+      debug_assert(one == portrait_for("guest-\{n}@example.com", kind~) && one.kind() == kind)
+      seen.set(one.code(), n)
+    }
+    debug_assert(seen.length() > 980, "\{seen.length()} of 1000")
+  }
+}
+
+test "portrait: drawn as an SVG, its own cut leaves the corners bare and the full one fills them" {
+  for one in [person(0), person(12), person(35), agent(0), agent(11), agent(47)] {
+    for cut in [PortraitCut::Own, PortraitCut::Full] {
+      guard svg::rasterize(one.svg(cut~).to_bytes(), 48) is Some((48, 48, dots)) else { abort("\{one.code()}: not drawn") }
+      let corner = dots[3].to_int()
+      let middle = dots[(24 * 48 + 24) * 4 + 3].to_int()
+      debug_assert(middle == 255 && corner == (if cut == PortraitCut::Own { 0 } else { 255 }), "\{one.code()}: \{corner}, \{middle}")
+    }
+  }
+}

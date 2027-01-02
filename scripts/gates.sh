@@ -297,13 +297,13 @@ check_glass_and_blur() {
 tested=()
 case "$scope" in
   desktop)
-    tested=(-p invar_icons -p invar_icons_color -p invar_long -p invar_audit -p desktop_tokens -p desktop_icon_pack -p desktop_ui -p desktop_audit)
+    tested=(-p invar_icons -p invar_icons_color -p invar_avatars -p invar_long -p invar_audit -p desktop_tokens -p desktop_icon_pack -p desktop_ui -p desktop_audit)
     if [ -d packages/desktop_pages ]; then
       tested+=(-p desktop_pages)
     fi
     ;;
   mobile)
-    tested=(-p invar_icons -p invar_icons_color -p invar_long -p invar_audit -p mobile_tokens -p mobile_icon_pack -p mobile_ui -p mobile_audit -p mobile_pages)
+    tested=(-p invar_icons -p invar_icons_color -p invar_avatars -p invar_long -p invar_audit -p mobile_tokens -p mobile_icon_pack -p mobile_ui -p mobile_audit -p mobile_pages)
     ;;
 esac
 

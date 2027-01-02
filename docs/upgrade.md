@@ -338,7 +338,7 @@ A `match` over one of these with no arm for the rest does not build till it has 
 | Enum | New |
 |---|---|
 | `desktop_ui::AvatarSize` | `Xxs`, `Xs18`, `S26` |
-| `desktop_ui::AvatarContent` | `Face(Int)` |
+| `desktop_ui::AvatarContent` | `Face(Int)`, `Shaped(String)` |
 | `desktop_ui::SelectSize` | `Compact` |
 | `desktop_ui::Status` | `Triage` |
 | `desktop_ui::SurfaceKind` | `InsetPage` |
@@ -362,7 +362,7 @@ A `match` over one of these with no arm for the rest does not build till it has 
 | `desktop_tokens::TextStyle` | `Micro9`, `Micro10`, `Subheadline`, `Title22` |
 | `desktop_tokens::LineHeightScale` | `Tight` |
 | `desktop_tokens::SidebarDensity` | `Roomy` |
-| `mobile_ui::AvatarContent` | `Face(Int)` |
+| `mobile_ui::AvatarContent` | `Face(Int)`, `Shaped(String)` |
 | `mobile_ui::SurfaceRadius` | `KeyStep(Double, Double)` |
 | `mobile_ui::Ink` | `PositiveText`, `Informative`, `Vivid(mobile_tokens::Tone)`, `OnMedia`, `OnChosen` |
 | `mobile_tokens::CanvasTone` | `PureWhite` |

@@ -142,6 +142,13 @@ rev = "606ebf15e6a0d51823e2d4e1fc7d5d545583868e"
 subdir = "packages/strs"
 
 [[package]]
+name = "svg"
+git = "https://github.com/AFK-surf/invar.git"
+ref = "rev:0bf2c173a944dedc1d03ee1e5f3e718b46163fb8"
+rev = "0bf2c173a944dedc1d03ee1e5f3e718b46163fb8"
+subdir = "packages/svg"
+
+[[package]]
 name = "text"
 git = "https://github.com/AFK-surf/invar.git"
 ref = "rev:0bf2c173a944dedc1d03ee1e5f3e718b46163fb8"

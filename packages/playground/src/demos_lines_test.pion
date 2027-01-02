@@ -374,7 +374,7 @@ let dline_captions : Array[(String, Array[String])] = [
   ("skeleton", ["Comment", "Article", "Table"]),
   ("scroll-area", ["Library", "Recent photos"]),
   ("item", ["Share with"]),
-  ("avatar", ["Sizes", "Tints and contents", "Faces", "Presence badge"]),
+  ("avatar", ["Sizes", "Tints and contents", "People", "Agents", "Made for a name", "Faces", "Presence badge"]),
   ("badge", ["Kinds", "Tones", "Unread"]),
   ("kbd", ["Key caps", "Shortcuts, as this platform writes them", "Without caps, as a menu writes them"]),
   ("radar-chart", ["Two models on five measures", "How much of each is done"]),

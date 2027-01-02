@@ -100,7 +100,7 @@ its subject. Is nothing here for it? `guide theme` makes a part of your own. (Th
 | **`InlineNotice`** | One sentence beside what it is about: an error, a hint. | The whole page (`Banner`). |
 | **`Tag`** | The state of a thing in a word, on a quiet colour: "Late". | A count (`Badge`); what is pressed (`Chip`). |
 | **`Badge`** | A count of what is new, or a dot, on something else. | A word by itself (`Tag`). |
-| **`Avatar`** `AvatarStack` | A person: their picture or their letters; who is in something. | Any picture (`Thumbnail`). |
+| **`Avatar`** `AvatarStack` | A person: their picture, their letters, or a portrait (`guide pictures`); who is in something. | Any picture (`Thumbnail`). |
 | **`Thumbnail`** | A picture, cut to its box: `.Box(w, h)`, or as wide as its place, `.Fill(1.0)` a square. | One opened whole (`ImageViewer`). |
 
 ## More ways round, more parts of a page

@@ -83,7 +83,7 @@ your own.
 | **`ProgressBar`** `ProgressRing` | How much of the work is done; told many times a second, as a sound's place: `live=true`. | A time nobody knows (`Spinner`). |
 | **`Tag`** | The state of a thing in a word, on a quiet colour: "Late". | A count on a glyph (`Badge`); what is pressed (`Chip`). |
 | **`Badge`** | A count or a dot on something else. | A word by itself (`Tag`). |
-| **`Avatar`** `AvatarGroup` | A person, a team: their picture or their letters; several, one over another. | Any picture (`Photo`). |
+| **`Avatar`** `AvatarGroup` | A person, a team: their picture, their letters, or a portrait (`guide pictures`); several, one over another. | Any picture (`Photo`). |
 | **`Table`** | A few rows and columns to read, or a control in each cell; closer with `density=desktop_tokens::TableDensity::Snug`. | Sorting, picking, many rows (`DataTable`). |
 | **`TableHeader`** `TableBody` `TableFooter` `TableRow` `TableHead` `TableCell` `TableCaption` | What a `Table` is written of: a head of `TableHead`s, a body of rows, each of `TableCell`s. A `width` holds the room at a cell's sides too, 24 in all. `ink_by`: a loss in red, a sum paid in grey, its words saying so too. | Rows of a page (`Item`). |
 | **`DataTable`** | Data to work in: sorted, searched, picked from (`on_select`), opened (`on_open`), any number of rows; a cell is words, or what `draw` puts there to read (a `Tag`, a face). A filter of the page's own: `filtered=`, `on_clear=`, so none left says "No results" and how to clear it, not `empty`. | A few rows to read, or with controls in them (`Table`); things opened one after another (a list, and the one beside it); one thing's facts (`DataList`). |
