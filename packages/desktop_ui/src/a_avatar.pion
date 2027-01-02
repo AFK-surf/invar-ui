@@ -29,13 +29,15 @@ pub enum AvatarSize {
 
 ///| What the disc holds: initials (`"LP"`), a glyph of the icon set, or a picture by its source (what the host keeps
 ///| pictures by: a path, a URL, or a key given to `ui::add_image`), or a face of the library's own, by its number (a small
-///| creature with two eyes, `avatar_face_pieces`; taken round them): on the canvas in a hairline, whatever the tint.
+///| creature with two eyes, `avatar_face_pieces`; taken round them): on the canvas in a hairline, whatever the tint. Or a
+///| picture with an outline of its own (`Shaped`, by its source as `Image`): drawn as it is, no ground under it and nothing cut off it, as a portrait of `invar_avatars` is.
 #derive(Eq)
 pub enum AvatarContent {
   Initials(String)
   Glyph(invar_icons::Icon)
   Image(String)
   Face(Int)
+  Shaped(String)
 }
 
 ///| What the disc is coloured: the accent, the pill grey, or hue `n` of the tokens' ring (white on each).
@@ -229,6 +231,7 @@ pub fn Avatar(
       .fixed(d, d)
       .radius(view::Live::By(fn() {
         match shape {
+          _ if content() is Shaped(_) => 0.0
           Circle => d / 2.0
           Rounded => desktop_tokens::theme(disc).corner(desktop_tokens::avatar_rounded_r(d))
         }
@@ -237,13 +240,13 @@ pub fn Avatar(
       .center()
       .ground(view::Live::By(fn() {
         let th = desktop_tokens::theme(disc)
-        if dashed { desktop_tokens::with_alpha(th.canvas, 0.0) } else if content() is Face(_) { th.canvas } else { avatar_ground(th, hue(), surface_fill_here(disc)) }
+        if dashed || content() is Shaped(_) { desktop_tokens::with_alpha(th.canvas, 0.0) } else if content() is Face(_) { th.canvas } else { avatar_ground(th, hue(), surface_fill_here(disc)) }
       }))
       .rects(view::Live::By(fn() { match content() { Face(n) => avatar_face_rects(n, d); _ => [] } }))
       // (a picture fills the disc over its ground, which stands in until it is decoded; asked for at `3×`)
       .image(view::Live::By(fn() {
         match content() {
-          Image(src) => Some((src, "", (d * 3.0).to_int()))
+          Image(src) | Shaped(src) => Some((src, "", (d * 3.0).to_int()))
           _ => None
         }
       }))

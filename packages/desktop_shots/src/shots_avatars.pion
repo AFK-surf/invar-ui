@@ -1,0 +1,78 @@
+///| The drawn portraits in `Avatar`, on light and dark: those to choose from, those made for a name, and the sizes, marks and groups they stand in.
+
+import "desktop_tokens"
+import "desktop_ui"
+import "invar_avatars"
+import "view"
+
+///| How many stand in a row of the wall, and how far apart.
+let avatars_wide : Int = 12
+
+let avatars_pitch : Double = 64.0
+
+///| `all` in rows, at the largest size.
+fn avatars_wall(p : view::View, all : Array[invar_avatars::Portrait]) -> Unit {
+  let _ = p.padding(view::Live::Is((desktop_tokens::sp_24, desktop_tokens::sp_24, desktop_tokens::sp_24, desktop_tokens::sp_24)))
+  for from in 0..<((all.length() + avatars_wide - 1) / avatars_wide) {
+    let _ = p.box(fn(row : view::View) -> Unit {
+      let _ = row.row(view::Live::Is(true)).fixed(avatars_pitch * avatars_wide.to_double(), avatars_pitch)
+      for i in 0..<avatars_wide {
+        if from * avatars_wide + i >= all.length() { break }
+        let key = all[from * avatars_wide + i].image()
+        let _ = row.box(fn(cell : view::View) -> Unit {
+          let _ = cell.fixed(avatars_pitch, avatars_pitch).center()
+          let _ = desktop_ui::Avatar(cell, content=fn() { .Shaped(key) }, size=.L)
+        })
+      }
+    })
+  }
+}
+
+///| People and agents by turns at every size, with the marks an avatar takes, and in groups.
+fn avatars_used(p : view::View) -> Unit {
+  let _ = p.padding(view::Live::Is((desktop_tokens::sp_24, desktop_tokens::sp_24, desktop_tokens::sp_24, desktop_tokens::sp_24))).gap(view::Live::Is(desktop_tokens::sp_16))
+  let line = fn(build : (view::View) -> Unit) {
+    let _ = p.box(fn(row : view::View) -> Unit {
+      let _ = row.row(view::Live::Is(true)).gap(view::Live::Is(desktop_tokens::sp_12)).lines_up(view::Live::Is(Some(view::Along::Middle)))
+      build(row)
+    })
+  }
+  for size in [desktop_ui::AvatarSize::L, .Ml, .M, .S, .Xs, .Xxs] {
+    line(fn(row) {
+      for i in 0..<12 {
+        let one = if i % 2 == 0 { invar_avatars::person(i * 5 + 1) } else { invar_avatars::agent(i * 5 + 1) }
+        let key = one.image()
+        let _ = desktop_ui::Avatar(row, content=fn() { .Shaped(key) }, size~)
+      }
+    })
+  }
+  line(fn(row) {
+    for i, state in [desktop_ui::AvatarPresence::Online, .Away, .Busy, .Offline] {
+      let (one, other) = (invar_avatars::person(i + 20).image(), invar_avatars::agent(i + 20).image())
+      let _ = desktop_ui::Avatar(row, content=fn() { .Shaped(one) }, size=.L, presence=fn() { Some(state) })
+      let _ = desktop_ui::Avatar(row, content=fn() { .Shaped(other) }, size=.L, badge=fn() { if i % 2 == 0 { .Dot } else { .Count("\{i}") } })
+    }
+  })
+  line(fn(row) {
+    for size in [desktop_ui::AvatarSize::L, .M, .S] {
+      let _ = desktop_ui::AvatarGroup(row, names=fn() { ["Ada Wren", "Lin Park", "Scout", "Sam Ortiz"] }, size~, face=fn(i, name) { .Image(invar_avatars::portrait_for(name, kind=if i == 2 { .Agent } else { .Person }).image(cut=.Full)) })
+    }
+  })
+}
+
+///|
+pub fn shots_avatars(dir : String) -> Int {
+  let chosen : Array[invar_avatars::Portrait] = []
+  for i in 0..<invar_avatars::portrait_count { chosen.push(invar_avatars::person(i)) }
+  for i in 0..<invar_avatars::portrait_count { chosen.push(invar_avatars::agent(i)) }
+  let made : Array[invar_avatars::Portrait] = []
+  for i in 0..<invar_avatars::portrait_count { made.push(invar_avatars::portrait_for("member \{i}")) }
+  for i in 0..<invar_avatars::portrait_count { made.push(invar_avatars::portrait_for("helper \{i}", kind=.Agent)) }
+  let side = 2.0 * desktop_tokens::sp_24
+  let tall = avatars_pitch * ((chosen.length() + avatars_wide - 1) / avatars_wide).to_double() + side
+  let wide = avatars_pitch * avatars_wide.to_double() + side
+  let mut failed = 0
+  failed = failed + desktop_shots(dir, "avatars", fn(p) { avatars_wall(p, chosen) }, w=wide, h=tall)
+  failed = failed + desktop_shots(dir, "avatars-made", fn(p) { avatars_wall(p, made) }, w=wide, h=tall)
+  failed + desktop_shots(dir, "avatars-used", avatars_used, w=wide, h=480.0)
+}

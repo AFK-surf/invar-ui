@@ -1,0 +1,204 @@
+///| A portrait made for a name out of the parts: every choice is drawn from the name's own numbers, among what goes together (a ground that what
+///| stands before it is seen on, hair a hat or a beard goes with).
+
+///| Numbers that are the same for the same words.
+struct PortraitDraw {
+  mut state : Int64
+}
+
+///|
+fn portrait_draw_of(words : String) -> PortraitDraw {
+  let mut h = 0xCBF29CE484222L
+  for i in 0..<words.length() {
+    h = ((h ^ words[i].to_int64()) * 1099511L + 12345L) & 0xFFFFFFFFFFFFL
+  }
+  PortraitDraw::{ state: h }
+}
+
+///| The next number, from 0 up to `n`, without it.
+fn PortraitDraw::below(self : PortraitDraw, n : Int) -> Int {
+  self.state = (self.state * 25214903917L + 11L) & 0xFFFFFFFFFFFFL
+  ((self.state >> 20) % n.to_int64()).to_int()
+}
+
+///| True so many times of a hundred.
+fn PortraitDraw::share(self : PortraitDraw, hundredths : Int) -> Bool {
+  self.below(100) < hundredths
+}
+
+///|
+fn PortraitDraw::among(self : PortraitDraw, all : Array[Int]) -> Int {
+  all[self.below(all.length())]
+}
+
+///| How far one colour is from another: 0 the same, 441 black from white.
+fn portrait_far(a : String, b : String) -> Double {
+  let mut sum = 0.0
+  for i in 0..<3 {
+    let d = (portrait_part(a, i) - portrait_part(b, i)).to_double()
+    sum = sum + d * d
+  }
+  sum.sqrt()
+}
+
+///| The looks of row `at` whose main colour is at least `least` from each of `from`; the farthest from the first alone where none is.
+fn portrait_apart(table : ImmArray[String], wide : Int, col : Int, at : Int, from : Array[String], least : Double) -> Array[Int] {
+  let out : Array[Int] = []
+  let mut best = 0
+  let mut far = -1.0
+  for look in 0..<portrait_looks_of(table, wide, col, at) {
+    let color = portrait_look(table[at * wide + col], look, 0)
+    let d = portrait_far(color, from[0])
+    if d > far {
+      far = d
+      best = look
+    }
+    let mut stands = true
+    for other in from {
+      if portrait_far(color, other) < least { stands = false }
+    }
+    if stands { out.push(look) }
+  }
+  if out.length() == 0 { out.push(best) }
+  out
+}
+
+///| The place of the row called `name` in `table`.
+fn portrait_row(table : ImmArray[String], wide : Int, name : String) -> Int {
+  for i in 0..<(table.length() / wide) {
+    if table[i * wide] == name { return i }
+  }
+  -1
+}
+
+///| The code of the places `at`, after its first letter.
+fn portrait_coded(first : String, at : Array[Int]) -> Portrait {
+  let letters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+  let out = StringBuilder::new()
+  out.write_string(first)
+  for i in at { out.write_string(if i < 0 { "-" } else { letters.slice(i, i + 1).to_string() }) }
+  Portrait::{ made: out.to_string() }
+}
+
+///| The portrait of whoever is called `name`, the same each time it is asked: for everyone at once who has chosen none. Any words that stay the same
+///| will do, an address or an id too, and serve better where two may have one name. More than the portraits to choose from: the parts put together anew.
+pub fn portrait_for(name : String, kind~ : PortraitKind = PortraitKind::Person) -> Portrait {
+  match kind {
+    Person => portrait_make_person(portrait_draw_of("person \{name}"))
+    Agent => portrait_make_agent(portrait_draw_of("agent \{name}"))
+  }
+}
+
+///| Clothes that stand off the ground: their place and their look.
+fn portrait_make_top(draw : PortraitDraw, ground : String) -> (Int, Int) {
+  let top = draw.below(portrait_tops.length() / 4)
+  (top, draw.among(portrait_apart(portrait_tops, 4, 3, top, [ground], 110.0)))
+}
+
+///|
+fn portrait_make_person(draw : PortraitDraw) -> Portrait {
+  let ground = draw.below(portrait_grounds.length())
+  let under = portrait_grounds[ground]
+  let skin = draw.below(portrait_skins.length())
+  let own = portrait_skins[skin].slice(0, 6).to_string()
+  let hair = draw.below(portrait_hair.length() / 5)
+  let style = portrait_hair[hair * 5]
+  let scarf = style == "hijab"
+  let tone = if scarf {
+    draw.among(portrait_apart(portrait_hair, 5, 3, hair, [under, own], 80.0))
+  } else {
+    // (ink, brown, copper, blonde, silver, rose, blue, ash: what grows, most of the time)
+    let grown = !draw.share(18)
+    let fit : Array[Int] = []
+    for i in portrait_apart(portrait_hair, 5, 3, hair, [under, own], 75.0) {
+      let dyed = i == 5 || i == 6
+      let goes = if style == "sides" || style == "bald" { i == 0 || i == 4 || i == 7 } else { dyed != grown && !(skin > 3 && (i == 2 || i == 7)) }
+      if goes { fit.push(i) }
+    }
+    if fit.length() == 0 { 0 } else { draw.among(fit) }
+  }
+  let (top, outfit) = portrait_make_top(draw, under)
+  let short = style == "bald" || style == "buzz" || style == "quiff" || style == "curls" || style == "sides" || style == "flattop"
+  let beard = if short && tone != 5 && tone != 6 && draw.share(50) { draw.below(portrait_beards.length() / 2) } else { -1 }
+  let eyes = draw.among([0, 0, 1, 1, 1, 2, 3])
+  let mouth = if beard >= 0 || short { draw.among([1, 1, 2]) } else { draw.among([0, 0, 1, 1, 2]) }
+  let mouth = if beard >= 0 { 1 } else { mouth }
+  let mut glasses = -1
+  let mut lens = -1
+  if draw.share(32) {
+    glasses = draw.below(portrait_glasses.length() / 3)
+    lens = draw.among(portrait_apart(portrait_glasses, 3, 2, glasses, [own], 110.0))
+  }
+  let under_hat = ["bald", "buzz", "quiff", "wave", "longhair", "lob", "curls", "pixie", "shag", "braids"].contains(style)
+  let mut hat = -1
+  let mut felt = -1
+  if under_hat && draw.share(28) {
+    hat = draw.below(portrait_hats.length() / 4)
+    felt = draw.among(portrait_apart(portrait_hats, 4, 2, hat, [under], 110.0))
+  }
+  let mut ring = -1
+  let mut metal = -1
+  if beard < 0 && !["bob", "longhair", "braids", "hijab", "locs", "lob", "bigcurls", "puffs", "shag"].contains(style) && draw.share(40) {
+    ring = draw.below(portrait_earrings.length() / 3)
+    metal = draw.below(portrait_looks_of(portrait_earrings, 3, 2, ring))
+  }
+  let extra = if hat >= 0 || scarf {
+    -1
+  } else if (style == "longhair" || style == "wave") && draw.share(25) {
+    portrait_row(portrait_extras, 2, "crown")
+  } else if (style == "afro" || style == "curls") && draw.share(25) {
+    portrait_row(portrait_extras, 2, "band")
+  } else if (style == "pony" || style == "bob" || style == "longhair") && ring < 0 && draw.share(18) {
+    portrait_row(portrait_extras, 2, "muffs")
+  } else if skin < 4 && draw.share(14) {
+    portrait_extras.length() / 2
+  } else {
+    -1
+  }
+  portrait_coded("p", [ground, skin, hair, tone, top, outfit, eyes, mouth, -1, glasses, lens, hat, felt, ring, metal, beard, extra])
+}
+
+///|
+fn portrait_make_agent(draw : PortraitDraw) -> Portrait {
+  let ground = draw.below(portrait_grounds.length())
+  let under = portrait_grounds[ground]
+  let head = draw.below(portrait_heads.length() / 6)
+  let name = portrait_heads[head * 6]
+  let look = draw.among(portrait_apart(portrait_heads, 6, 5, head, [under], 100.0))
+  let color = portrait_look(portrait_heads[head * 6 + 5], look, 0)
+  let (top, outfit) = portrait_make_top(draw, under)
+  let built = ["block", "dome", "wide", "bot"].contains(name)
+  let visor = built && draw.share(60)
+  // (a frog has its eyes on its head; what has a face of its own has round eyes; the lens is a machine's)
+  let eyes = if name == "frog" {
+    -1
+  } else if visor {
+    draw.among([0, 1, 2, 4])
+  } else if built || name == "pill" {
+    draw.among([0, 1, 2, 5, 6, 6])
+  } else if ["bear", "bunny", "duck", "mushroom"].contains(name) {
+    draw.among([1, 1, 2, 3])
+  } else if name == "tv" || name == "cat" || name == "hex" {
+    draw.among([0, 0, 1, 2, 5])
+  } else {
+    draw.among([1, 1, 2, 2, 3, 5])
+  }
+  let lens = eyes == 6
+  // (a lens and a visor are lit; a face of glass has dark eyes)
+  let glow = if lens { draw.among([1, 7]) } else if visor { draw.among([0, 1, 3, 5, 6, 7]) } else if name == "tv" || name == "flame" || name == "pumpkin" || name == "cactus" { 4 } else { -1 }
+  let mut glasses = -1
+  let mut glass = -1
+  if !visor && !lens && !["frog", "tv", "cat", "duck", "bear", "bunny"].contains(name) && draw.share(25) {
+    glasses = draw.below(portrait_glasses.length() / 3)
+    glass = draw.among(portrait_apart(portrait_glasses, 3, 2, glasses, [color], 110.0))
+  }
+  let phones = if name == "ball" && glasses < 0 && draw.share(60) { draw.below(portrait_phones.length()) } else { -1 }
+  let mut hat = -1
+  let mut felt = -1
+  if (name == "block" || name == "pill") && !visor && !lens && draw.share(45) {
+    hat = draw.among([0, 1])
+    felt = draw.among(portrait_apart(portrait_hats, 4, 2, hat, [under, color], 100.0))
+  }
+  let smiles = !visor && !lens && !["block", "dome", "wide", "bot", "pill", "hex", "tv", "cat", "bear", "bunny", "frog", "duck", "planet"].contains(name)
+  portrait_coded("a", [ground, head, look, top, outfit, eyes, if visor { 1 } else { -1 }, glow, glasses, glass, hat, felt, phones, if smiles { 1 } else { -1 }])
+}

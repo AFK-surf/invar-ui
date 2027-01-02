@@ -1,0 +1,154 @@
+///| Drawn portraits for whoever has no picture of their own: people in a circle, agents in a rounded square, one wardrobe for both.
+///| One is chosen from those drawn to be chosen from (`person`, `agent`), or made for a name out of the same parts (`portrait_for`), the
+///| same each time. Shown by either half's `Avatar`: `content=fn() { .Shaped(invar_avatars::person(3).image()) }`.
+
+import "svg"
+import "ui"
+
+///| Who a portrait is of.
+#derive(Eq)
+pub enum PortraitKind {
+  Person
+  Agent
+}
+
+///| How a portrait ends. `Own`: a person in a circle, an agent in a rounded square, nothing round them. `Full`: its ground to the corners of
+///| its square, for what cuts it itself (a group of avatars, a tile).
+#derive(Eq)
+pub enum PortraitCut {
+  Own
+  Full
+}
+
+///| One portrait. Two that look alike are equal.
+#derive(Eq)
+pub struct Portrait {
+  /// What it is made of, a letter each: its kind first, then the place of each part in its table (`-`: none).
+  priv made : String
+}
+
+///| How many people there are to choose from, and as many agents.
+pub let portrait_count : Int = 48
+
+///| Person `n` of those to choose from, taken round them, negatives too.
+pub fn person(n : Int) -> Portrait {
+  Portrait::{ made: portrait_people[portrait_round(n)] }
+}
+
+///| Agent `n` of those to choose from, taken round them, negatives too.
+pub fn agent(n : Int) -> Portrait {
+  Portrait::{ made: portrait_agents[portrait_round(n)] }
+}
+
+///|
+fn portrait_round(n : Int) -> Int {
+  ((n % portrait_count) + portrait_count) % portrait_count
+}
+
+///| Who it is of.
+pub fn Portrait::kind(self : Portrait) -> PortraitKind {
+  if self.made.starts_with("a") { PortraitKind::Agent } else { PortraitKind::Person }
+}
+
+///| What an app keeps of a portrait somebody chose, some letters and digits: `portrait_from` gives the portrait back, in later versions too.
+pub fn Portrait::code(self : Portrait) -> String {
+  self.made
+}
+
+///| The portrait of a code an app kept; `None` for what is no code.
+pub fn portrait_from(code : String) -> Option[Portrait] {
+  let limits = if code.starts_with("p") {
+    portrait_person_limits(code)
+  } else if code.starts_with("a") {
+    portrait_agent_limits(code)
+  } else {
+    return None
+  }
+  if code.length() != limits.length() + 1 {
+    return None
+  }
+  for i, limit in limits {
+    let (most, may_lack) = limit
+    let at = portrait_at(code, i + 1)
+    if at >= most || (at < 0 && !(may_lack && code[i + 1] == 45)) {
+      return None
+    }
+  }
+  // (what is worn and its look are said together, or neither is)
+  for i in if code.starts_with("p") { [10, 12, 14] } else { [9, 11] } {
+    if (code[i] == 45) != (code[i + 1] == 45) { return None }
+  }
+  Some(Portrait::{ made: code })
+}
+
+///| The place said by letter `i` of `code`; -1 for none.
+fn portrait_at(code : String, i : Int) -> Int {
+  if i >= code.length() { return -1 }
+  let c = code[i]
+  if c >= 48 && c <= 57 { c - 48 } else if c >= 65 && c <= 90 { c - 55 } else if c >= 97 && c <= 122 { c - 61 } else { -1 }
+}
+
+///| How many places each letter after the first may say, and whether it may say none.
+fn portrait_person_limits(code : String) -> Array[(Int, Bool)] {
+  [
+    (portrait_grounds.length(), false),
+    (portrait_skins.length(), false),
+    (portrait_hair.length() / 5, false),
+    (portrait_looks_of(portrait_hair, 5, 3, portrait_at(code, 3)), false),
+    (portrait_tops.length() / 4, false),
+    (portrait_looks_of(portrait_tops, 4, 3, portrait_at(code, 5)), false),
+    (portrait_eyes.length() / 2, false),
+    (portrait_mouths.length() / 2, false),
+    (portrait_lips.length(), true),
+    (portrait_glasses.length() / 3, true),
+    (portrait_looks_of(portrait_glasses, 3, 2, portrait_at(code, 10)), true),
+    (portrait_hats.length() / 4, true),
+    (portrait_looks_of(portrait_hats, 4, 2, portrait_at(code, 12)), true),
+    (portrait_earrings.length() / 3, true),
+    (portrait_looks_of(portrait_earrings, 3, 2, portrait_at(code, 14)), true),
+    (portrait_beards.length() / 2, true),
+    (portrait_extras.length() / 2 + 1, true),
+  ]
+}
+
+///| (the last of a person's extras is freckles, drawn under the glasses)
+fn portrait_agent_limits(code : String) -> Array[(Int, Bool)] {
+  [
+    (portrait_grounds.length(), false),
+    (portrait_heads.length() / 6, false),
+    (portrait_looks_of(portrait_heads, 6, 5, portrait_at(code, 2)), false),
+    (portrait_tops.length() / 4, false),
+    (portrait_looks_of(portrait_tops, 4, 3, portrait_at(code, 4)), false),
+    (portrait_looks.length() / 2, true),
+    (2, true),
+    (portrait_glows.length(), true),
+    (portrait_glasses.length() / 3, true),
+    (portrait_looks_of(portrait_glasses, 3, 2, portrait_at(code, 9)), true),
+    (portrait_hats.length() / 4, true),
+    (portrait_looks_of(portrait_hats, 4, 2, portrait_at(code, 11)), true),
+    (portrait_phones.length(), true),
+    (2, true),
+  ]
+}
+
+///| How many looks row `at` of `table` has, its rows `wide` and the looks in column `col`; 1 where there is no such row.
+fn portrait_looks_of(table : ImmArray[String], wide : Int, col : Int, at : Int) -> Int {
+  if at < 0 || at * wide >= table.length() { return 1 }
+  let mut n = 1
+  let looks = table[at * wide + col]
+  for i in 0..<looks.length() {
+    if looks[i] == 32 { n = n + 1 }
+  }
+  n
+}
+
+///| The name pictures are shown by: for an `Avatar`'s `Shaped`, `View::image`, and wherever else a picture is taken by name. It is drawn for the pixels it is shown
+///| at, when it is first seen, and nothing but the name is kept till then.
+pub fn Portrait::image(self : Portrait, cut~ : PortraitCut = PortraitCut::Own) -> String {
+  let key = if cut == PortraitCut::Own { "mem:portrait:\{self.made}" } else { "mem:portrait-full:\{self.made}" }
+  if !ui::has_image(key) {
+    // (Invar asks a picture's own renderer only for what begins as an SVG does)
+    ui::add_vector_image(key, "<svg id=\"\{key}\"/>".to_bytes(), fn(_data, side) { svg::rasterize(self.svg(cut~).to_bytes(), side) })
+  }
+  key
+}

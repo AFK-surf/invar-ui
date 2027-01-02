@@ -62,6 +62,9 @@ pub fn apple_mark(v : view::View, dark : () -> Bool) -> Unit {
 }
 ```
 
+**No picture of a person?** `invar_avatars` (in `pion.toml` as `invar_icons`) gives `Avatar` `.Shaped(portrait_for(name).image())`, one a name, or
+one of `person(n)`, `agent(n)`: keep its `code()`. Grouped: `.Image(….image(cut=.Full))`.
+
 **From an address**: `picture(v, fn() { "https://example.com/harbour.jpg" }, …)`. `ui::image_state(name)` is 0 till it is there, then 1; -1 where none comes. In a
 browser another server's picture comes only if that server lets your page read it (`Access-Control-Allow-Origin`).
 

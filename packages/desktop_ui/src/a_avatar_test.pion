@@ -221,3 +221,21 @@ test "a_avatar: a name's initials: a Chinese one its first character, any other 
     debug_assert(item_initials(name) == want, "\{name}: '\{item_initials(name)}'")
   }
 }
+
+///|
+test "a_avatar: a picture with an outline of its own is drawn alone: no ground, no line, nothing cut off it; a presence dot cuts it as any" {
+  let t = test_support_tester(test_support_preset(), fn(p) {
+    let _ = Avatar(p, content=fn() { AvatarContent::Shaped("mem:avatar-shaped") }, size=AvatarSize::L, tint=AvatarTint::Hue(2), presence=fn() { Some(AvatarPresence::Online) })
+  })
+  let shown : Array[view::Drawn] = []
+  for x in t.drawn() {
+    if x.image is Some(_) { shown.push(x) }
+  }
+  assert_eq(shown.length(), 1)
+  let x = shown[0]
+  let d = desktop_tokens::avatar_l
+  assert_true(x.image == Some(("mem:avatar-shaped", "", (d * 3.0).to_int())) && x.w == d && x.h == d)
+  assert_true((x.ground & 0xFFL) == 0L && x.radius == 0.0 && x.edge.0 == 0.0)
+  assert_eq(test_support_count(t, fn(y) { y.ground == desktop_tokens::Theme::light().positive_mark }), 1)
+  assert_eq(test_support_idle(t), 0)
+}

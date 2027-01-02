@@ -1,0 +1,241 @@
+///| A portrait as SVG: its parts in their colours, one over another.
+
+///| A drawing being written: what there is of it, and how many names (clips, gradients) it has given.
+struct PortraitInk {
+  out : StringBuilder
+  /// What its names begin with.
+  tag : String
+  mut names : Int
+}
+
+///| Writes `part` with its colours: `~a` the first six digits of `colors`, `~b` the next. `one`: every colour is this one, a drawn `#…` too.
+fn PortraitInk::part(self : PortraitInk, part : String, colors~ : String = "", one~ : String = "") -> Unit {
+  let n = part.length()
+  let mut from = 0
+  let mut given = 0
+  for i in 0..<n {
+    let c = part[i]
+    if c == 126 {
+      self.out.write_string(part.slice(from, i).to_string())
+      let at = (part[i + 1] - 97) * 6
+      self.out.write_string("#")
+      self.out.write_string(if one == "" { colors.slice(at, at + 6).to_string() } else { one })
+      from = i + 2
+    } else if c == 94 {
+      self.out.write_string(part.slice(from, i).to_string())
+      let k = part[i + 1] - 48
+      self.out.write_string("\{self.tag}-\{self.names + k}")
+      given = if k + 1 > given { k + 1 } else { given }
+      from = i + 2
+    }
+  }
+  self.out.write_string(part.slice(from, n).to_string())
+  self.names = self.names + given
+}
+
+///| What `body` writes, seen inside `shape` alone.
+fn PortraitInk::within(self : PortraitInk, shape : String, body : () -> Unit) -> Unit {
+  let name = "\{self.tag}-\{self.names}"
+  self.names = self.names + 1
+  self.out.write_string("<clipPath id='\{name}'>\{shape}</clipPath><g clip-path='url(#\{name})'>")
+  body()
+  self.out.write_string("</g>")
+}
+
+///| What `body` writes, `y` further down.
+fn PortraitInk::down(self : PortraitInk, y : Double, body : () -> Unit) -> Unit {
+  self.out.write_string("<g transform='translate(0 \{y})'>")
+  body()
+  self.out.write_string("</g>")
+}
+
+///| Column `i` of look `at` of `looks`: colours, six digits each.
+fn portrait_look(looks : String, at : Int, i : Int) -> String {
+  let mut look = 0
+  let mut col = 0
+  let mut from = 0
+  for k in 0..=looks.length() {
+    let c = if k < looks.length() { looks[k] } else { 32 }
+    if c != 32 && c != 47 { continue }
+    if look == at && col == i {
+      return looks.slice(from, k).to_string()
+    }
+    from = k + 1
+    if c == 32 {
+      look = look + 1
+      col = 0
+    } else {
+      col = col + 1
+    }
+  }
+  ""
+}
+
+///| One part of a colour, 0 red to 2 blue, 0 to 255.
+fn portrait_part(color : String, i : Int) -> Int {
+  let digit = fn(c : Int) -> Int { if c <= 57 { c - 48 } else { c - 55 } }
+  digit(color[2 * i]) * 16 + digit(color[2 * i + 1])
+}
+
+///| How light a colour is, 0 to 255.
+fn portrait_light(color : String) -> Double {
+  0.3 * portrait_part(color, 0).to_double() + 0.59 * portrait_part(color, 1).to_double() + 0.11 * portrait_part(color, 2).to_double()
+}
+
+///| `a` with `share` of `b` in it.
+fn portrait_mix(a : String, b : String, share : Double) -> String {
+  let digits = "0123456789ABCDEF"
+  let out = StringBuilder::new()
+  for i in 0..<3 {
+    let v = (portrait_part(a, i).to_double() * (1.0 - share) + portrait_part(b, i).to_double() * share + 0.5).to_int()
+    out.write_string(digits.slice(v / 16, v / 16 + 1).to_string())
+    out.write_string(digits.slice(v % 16, v % 16 + 1).to_string())
+  }
+  out.to_string()
+}
+
+///| The near black of its lines, what it is darkened with, and the white of its collars.
+let portrait_ink : String = "1C1B22"
+
+let portrait_dark : String = "0B0B18"
+
+let portrait_cream : String = "F7F0E4"
+
+///| The portrait as an SVG file of its own, `size` units square. `cut`: how it ends.
+pub fn Portrait::svg(self : Portrait, size~ : Int = 240, cut~ : PortraitCut = PortraitCut::Own) -> String {
+  let ink = PortraitInk::{ out: StringBuilder::new(), tag: self.made, names: 0 }
+  let agent = self.kind() == PortraitKind::Agent
+  let all = fn() {
+    ink.out.write_string("<rect width='240' height='240' fill='#\{portrait_grounds[portrait_at(self.made, 1)]}'/>")
+    ink.out.write_string("<g transform='translate(120 125.5) scale(1.045) translate(-120 -121)'>")
+    if agent { portrait_draw_agent(ink, self.made) } else { portrait_draw_person(ink, self.made) }
+    ink.out.write_string("</g>")
+  }
+  ink.out.write_string("<svg xmlns='http://www.w3.org/2000/svg' width='\{size}' height='\{size}' viewBox='0 0 240 240'>")
+  match cut {
+    Full => all()
+    Own => ink.within(if agent { "<path d='M120 0C218 0 240 22 240 120C240 218 218 240 120 240C22 240 0 218 0 120C0 22 22 0 120 0Z'/>" } else { "<circle cx='120' cy='120' r='120'/>" }, all)
+  }
+  ink.out.write_string("</svg>")
+  ink.out.to_string()
+}
+
+///| The clothes said by letters `i` and `i + 1` of `made`: what is behind the head (`behind`), or over the neck.
+fn portrait_draw_top(ink : PortraitInk, made : String, i : Int, behind~ : Bool) -> Unit {
+  let row = portrait_at(made, i) * 4
+  let col = if behind { 1 } else { 2 }
+  ink.part(portrait_tops[row + col], colors=portrait_look(portrait_tops[row + 3], portrait_at(made, i + 1), col))
+}
+
+///| The glasses, hat or earrings said by letters `i` and `i + 1` of `made`, of a `table` whose rows are `wide`; none, nothing. `one`: all in one colour.
+fn portrait_draw_worn(ink : PortraitInk, table : ImmArray[String], wide : Int, made : String, i : Int, one~ : String = "") -> Unit {
+  let at = portrait_at(made, i)
+  if at >= 0 {
+    ink.part(table[at * wide + 1], colors=portrait_look(table[at * wide + 2], portrait_at(made, i + 1), 1), one~)
+  }
+}
+
+///|
+fn portrait_draw_person(ink : PortraitInk, made : String) -> Unit {
+  let at = fn(i : Int) -> Int { portrait_at(made, i) }
+  let skin = portrait_skins[at(2)]
+  let (own, shade, red) = (skin.slice(0, 6).to_string(), skin.slice(6, 12).to_string(), skin.slice(12, 18).to_string())
+  let hair = at(3) * 5
+  let does = portrait_hair[hair + 4]
+  let scarf = portrait_hair[hair] == "hijab"
+  let bald = portrait_hair[hair] == "bald"
+  let tone = if scarf { portrait_tones[portrait_tones.length() - 1] } else { portrait_look(portrait_hair[hair + 3], at(4), 0) }
+  let hat = at(12)
+  let worn = if at(10) >= 0 { portrait_glasses[at(10) * 3] } else { "" }
+  let beard = at(16)
+  // What is over the face: hair, cut off under a hat's brim, and the hat.
+  let front = fn(one : String) {
+    let draw = fn() { ink.part(portrait_hair[hair + 2], colors=portrait_look(portrait_hair[hair + 3], at(4), 2), one~) }
+    if hat < 0 { draw() } else if !does.contains("h") { ink.within("<path d='M0 75H240V240H0Z'/>", draw) }
+  }
+  let behind = fn() { ink.part(portrait_hair[hair + 1], colors=portrait_look(portrait_hair[hair + 3], at(4), 1)) }
+  if hat < 0 { behind() } else { ink.within("<path d='M0 \{portrait_hats[hat * 4 + 3]}H240V240H0Z'/>", behind) }
+  portrait_draw_top(ink, made, 5, behind=true)
+  ink.part(portrait_neck, colors=skin)
+  portrait_draw_top(ink, made, 5, behind=false)
+  if !does.contains("e") { ink.part(portrait_ears, colors=skin) }
+  ink.part("\{portrait_face.slice(0, portrait_face.length() - 2)} fill='~a'/>", colors=skin)
+  // What sits on the head throws one flat shade on the face.
+  ink.within(portrait_face, fn() {
+    let under = portrait_mix(own, shade, 0.5)
+    ink.down(4.5, fn() {
+      if !bald { front(under) }
+      portrait_draw_worn(ink, portrait_hats, 4, made, 12, one=under)
+    })
+    let glass = portrait_mix(own, shade, 0.55)
+    if worn == "shield" {
+      ink.down(5.0, fn() { ink.part(portrait_shield_shade, one=glass) })
+    } else if worn == "shades" || worn == "oval" {
+      ink.down(5.0, fn() { portrait_draw_worn(ink, portrait_glasses, 3, made, 10, one=glass) })
+    }
+  })
+  ink.part(portrait_nose, colors=skin)
+  let light = portrait_light(tone)
+  if !does.contains("b") && worn != "shield" {
+    ink.part(portrait_brows, colors=portrait_mix(tone, shade, if light > 120.0 { 0.5 } else { 0.12 }))
+  }
+  ink.part(portrait_eyes[at(7) * 2 + 1])
+  if beard >= 0 { ink.part(portrait_beards[beard * 2 + 1], colors=tone) }
+  let lips = if at(9) >= 0 { portrait_lips[at(9)] } else { red }
+  let lips = if beard >= 0 && light < 110.0 { portrait_mix(lips, "E9A08F", 0.45) } else { lips }
+  let mouth = match portrait_mouths[at(8) * 2] {
+    "lips" => portrait_mix(lips, portrait_dark, 0.18) + lips + portrait_mix(lips, "FFFFFF", 0.4)
+    "smile" => if beard >= 0 { lips } else { portrait_mix(lips, portrait_mix(lips, portrait_dark, 0.4), 0.4) }
+    _ => portrait_mix(lips, portrait_dark, 0.45)
+  }
+  ink.down(if beard >= 0 { 2.0 } else { 0.0 }, fn() { ink.part(portrait_mouths[at(8) * 2 + 1], colors=mouth) })
+  let extra = at(17)
+  if extra == portrait_extras.length() / 2 { ink.part(portrait_freckles, colors=shade) }
+  portrait_draw_worn(ink, portrait_glasses, 3, made, 10)
+  if !scarf { portrait_draw_worn(ink, portrait_earrings, 3, made, 14) }
+  front("")
+  portrait_draw_worn(ink, portrait_hats, 4, made, 12)
+  if extra >= 0 && extra < portrait_extras.length() / 2 { ink.part(portrait_extras[extra * 2 + 1]) }
+}
+
+///|
+fn portrait_draw_agent(ink : PortraitInk, made : String) -> Unit {
+  let at = fn(i : Int) -> Int { portrait_at(made, i) }
+  let head = at(2) * 6
+  let name = portrait_heads[head]
+  let looks = portrait_heads[head + 5]
+  let color = portrait_look(looks, at(3), 0)
+  let light = portrait_light(color)
+  let piece = fn(i : Int) { ink.part(portrait_heads[head + i], colors=portrait_look(looks, at(3), i + 1)) }
+  let (visor, smiles, phones, hat) = (at(7) == 1, at(14) == 1, at(13), at(11))
+  let pale = name == "flower" || name == "star" || name == "clover"
+  let lit = if at(8) >= 0 { portrait_glows[at(8)] } else if visor || (light < 95.0 && !pale) { portrait_cream } else { portrait_ink }
+  portrait_draw_top(ink, made, 4, behind=true)
+  ink.part(portrait_spring)
+  portrait_draw_top(ink, made, 4, behind=false)
+  piece(1)
+  piece(2)
+  if name == "cat" { ink.part(portrait_whiskers, colors=portrait_mix(lit, color, 0.3)) }
+  if !smiles { piece(3) }
+  if phones < 0 && hat < 0 { piece(4) }
+  if visor { ink.part(portrait_visor, colors=if light < 190.0 { "E8E9EE" } else { portrait_mix(color, portrait_dark, 0.2) }) }
+  let eye = if at(6) >= 0 { portrait_looks[at(6) * 2] } else { "" }
+  let eyes = fn(row : Int, y : Double) {
+    ink.down(y, fn() {
+      ink.part(portrait_looks[row * 2 + 1], colors=lit + portrait_mix(lit, portrait_dark, 0.14))
+      if portrait_looks[row * 2] == "dot" && portrait_light(lit) < 90.0 { ink.part(portrait_glints) }
+    })
+  }
+  if at(9) >= 0 {
+    let worn = portrait_glasses[at(9) * 3]
+    // Seen through what is clear.
+    if worn == "wire" || worn == "frames" { eyes(if eye == "arc" || eye == "nap" { at(6) } else { 1 }, 2.0) }
+    portrait_draw_worn(ink, portrait_glasses, 3, made, 9)
+  } else {
+    if eye != "" { eyes(at(6), 0.0) }
+    if !visor && eye != "" && eye != "lens" && light > 45.0 { ink.part(portrait_blush, colors=if light > 95.0 { "F0506A" } else { "F8BDCD" }) }
+  }
+  if smiles { ink.part(portrait_grin, colors=if at(9) >= 0 { portrait_ink } else { lit }) }
+  if phones >= 0 { ink.part(portrait_phones[phones]) }
+  portrait_draw_worn(ink, portrait_hats, 4, made, 11)
+}
