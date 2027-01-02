@@ -2361,30 +2361,43 @@ fn m_reshape_test_nested_matrix_case(
   desktop_audit::walk_on(t, 4)
   scroll.put(at)
   desktop_audit::walk_on(t, 4)
-  let box_of = fn(r : signals::Ref[Option[view::View]]) {
-    let v = test_support_node(r)
-    let d = test_support_drawn(t, v)
+  let inner_v = test_support_node(inner)
+  let mid_v = test_support_node(mid)
+  let last_v = test_support_node(last)
+  let to_box = fn(v : view::View, d : view::Drawn) {
     let g = v.tree.ground_drawn_of(v.id())
     (d.x + g.dx, d.y + g.dy, d.x + g.dx + d.w + g.dw, d.y + g.dy + d.h + g.dh)
   }
-  let end_edge = fn(r : signals::Ref[Option[view::View]]) {
-    let b = box_of(r)
+  let sample_all = fn() {
+    let mut bi : Option[(Double, Double, Double, Double)] = None
+    let mut bm : Option[(Double, Double, Double, Double)] = None
+    let mut bl : Option[(Double, Double, Double, Double)] = None
+    let (iid, mid_id, lid) = (inner_v.id(), mid_v.id(), last_v.id())
+    for d in t.drawn() {
+      if d.id == iid { bi = Some(to_box(inner_v, d)) }
+      if d.id == mid_id { bm = Some(to_box(mid_v, d)) }
+      if d.id == lid { bl = Some(to_box(last_v, d)) }
+      if bi is Some(_) && bm is Some(_) && bl is Some(_) { break }
+    }
+    guard bi is Some(a) && bm is Some(b) && bl is Some(c) else { abort("missing matrix box") }
+    (a, b, c)
+  }
+  let edge_of = fn(b : (Double, Double, Double, Double)) {
     if inner_across {
       if rtl { b.0 } else { b.2 }
     } else {
       b.3
     }
   }
-  let mid_pos = fn() {
-    let b = box_of(mid)
+  let pos_of = fn(b : (Double, Double, Double, Double)) {
     if inner_across { b.0 } else { b.1 }
   }
   let tag = "nested matrix (oa=\{outer_across}, ia=\{inner_across}, rtl=\{rtl}, before=\{before}, at=\{at}, floor=\{min_floor})"
   for turned in ["opened", "closed"] {
     let s0 = signals::untracked(fn() { scroll.drawn_now() })
-    let m0 = mid_pos()
-    let vp0 = box_of(inner)
-    let pinned_start = if inner_across && rtl { (end_edge(last) - end_edge(inner)).abs() < 1.5 } else { (end_edge(inner) - end_edge(last)).abs() < 1.5 }
+    let (vp0, mb0, lb0) = sample_all()
+    let m0 = pos_of(mb0)
+    let pinned_start = if inner_across && rtl { (edge_of(lb0) - edge_of(vp0)).abs() < 1.5 } else { (edge_of(vp0) - edge_of(lb0)).abs() < 1.5 }
     t.set_frame_period(test_support_240)
     view::transition(fn() { open.set(!open.untracked()) })
     let mut max_gap = 0.0
@@ -2392,14 +2405,15 @@ fn m_reshape_test_nested_matrix_case(
     let vp_frames : Array[(Double, Double, Double, Double)] = []
     for _ in 0..<180 {
       if !t.frame_as_host() { break }
-      let gap = if inner_across && rtl { end_edge(last) - end_edge(inner) } else { end_edge(inner) - end_edge(last) }
+      let (vpb, mb, lb) = sample_all()
+      let gap = if inner_across && rtl { edge_of(lb) - edge_of(vpb) } else { edge_of(vpb) - edge_of(lb) }
       if gap > max_gap { max_gap = gap }
-      mid_frames.push(mid_pos())
-      vp_frames.push(box_of(inner))
+      mid_frames.push(pos_of(mb))
+      vp_frames.push(vpb)
     }
     let s1 = signals::untracked(fn() { scroll.drawn_now() })
-    let m1 = mid_pos()
-    let vp1 = box_of(inner)
+    let (vp1, mb1, lb1) = sample_all()
+    let m1 = pos_of(mb1)
     let check_bound = fn(label : String, f : Int, a : Double, v : Double, b : Double) {
       let lo = if a < b { a } else { b }
       let hi = if a > b { a } else { b }
@@ -2411,7 +2425,7 @@ fn m_reshape_test_nested_matrix_case(
       check_bound("right", f, vp0.2, vf.2, vp1.2)
       check_bound("bottom", f, vp0.3, vf.3, vp1.3)
     }
-    let pinned_end = if inner_across && rtl { (end_edge(last) - end_edge(inner)).abs() < 1.5 } else { (end_edge(inner) - end_edge(last)).abs() < 1.5 }
+    let pinned_end = if inner_across && rtl { (edge_of(lb1) - edge_of(vp1)).abs() < 1.5 } else { (edge_of(vp1) - edge_of(lb1)).abs() < 1.5 }
     if pinned_start && pinned_end {
       debug_assert(max_gap <= 1.0, "\{tag}, \{turned}: pinned last item detached by \{max_gap}pt")
     }
@@ -2479,24 +2493,33 @@ test "m_reshape: nested scrollers across cross-axes, RTL, resizing floors, and 3
       desktop_audit::walk_on(t, 4)
       sc3.put(at)
       desktop_audit::walk_on(t, 4)
-      let box_of = fn(r : signals::Ref[Option[view::View]]) {
-        let v = test_support_node(r)
-        let d = test_support_drawn(t, v)
+      let inner_v = test_support_node(inner3)
+      let mid_v = test_support_node(mid3)
+      let last_v = test_support_node(last3)
+      let to_box = fn(v : view::View, d : view::Drawn) {
         let g = v.tree.ground_drawn_of(v.id())
         (d.x + g.dx, d.y + g.dy, d.x + g.dx + d.w + g.dw, d.y + g.dy + d.h + g.dh)
       }
-      let edge = fn(r : signals::Ref[Option[view::View]]) {
-        let b = box_of(r)
-        if rtl_three { b.0 } else { b.3 }
+      let sample_all = fn() {
+        let mut bi : Option[(Double, Double, Double, Double)] = None
+        let mut bm : Option[(Double, Double, Double, Double)] = None
+        let mut bl : Option[(Double, Double, Double, Double)] = None
+        let (iid, mid_id, lid) = (inner_v.id(), mid_v.id(), last_v.id())
+        for d in t.drawn() {
+          if d.id == iid { bi = Some(to_box(inner_v, d)) }
+          if d.id == mid_id { bm = Some(to_box(mid_v, d)) }
+          if d.id == lid { bl = Some(to_box(last_v, d)) }
+          if bi is Some(_) && bm is Some(_) && bl is Some(_) { break }
+        }
+        guard bi is Some(a) && bm is Some(b) && bl is Some(c) else { abort("missing 3-level box") }
+        (a, b, c)
       }
-      let pos_mid = fn() {
-        let b = box_of(mid3)
-        if rtl_three { b.0 } else { b.1 }
-      }
+      let edge_of = fn(b : (Double, Double, Double, Double)) { if rtl_three { b.0 } else { b.3 } }
+      let pos_of = fn(b : (Double, Double, Double, Double)) { if rtl_three { b.0 } else { b.1 } }
       for _turn in 0..<2 {
         let s0 = signals::untracked(fn() { sc3.drawn_now() })
-        let m0 = pos_mid()
-        let vp0 = box_of(inner3)
+        let (vp0, mb0, _) = sample_all()
+        let m0 = pos_of(mb0)
         t.set_frame_period(test_support_240)
         view::transition(fn() { open.set(!open.untracked()) })
         let mut max_gap = 0.0
@@ -2504,14 +2527,15 @@ test "m_reshape: nested scrollers across cross-axes, RTL, resizing floors, and 3
         let vp_frames : Array[(Double, Double, Double, Double)] = []
         for _ in 0..<180 {
           if !t.frame_as_host() { break }
-          let gap = if rtl_three { edge(last3) - edge(inner3) } else { edge(inner3) - edge(last3) }
+          let (vpb, mb, lb) = sample_all()
+          let gap = if rtl_three { edge_of(lb) - edge_of(vpb) } else { edge_of(vpb) - edge_of(lb) }
           if gap > max_gap { max_gap = gap }
-          mids.push(pos_mid())
-          vp_frames.push(box_of(inner3))
+          mids.push(pos_of(mb))
+          vp_frames.push(vpb)
         }
         let s1 = signals::untracked(fn() { sc3.drawn_now() })
-        let m1 = pos_mid()
-        let vp1 = box_of(inner3)
+        let (vp1, mb1, _) = sample_all()
+        let m1 = pos_of(mb1)
         let check_bound = fn(label : String, f : Int, a : Double, v : Double, b : Double) {
           let lo = if a < b { a } else { b }
           let hi = if a > b { a } else { b }

@@ -941,48 +941,36 @@ def test_hygiene_icon_pack_gate():
         rc, out = hygiene_rc(root, *args)
         assert rc == want, f"check_hygiene.py {' '.join(args)}: expected rc={want}, got {rc}:\n{out}"
 
-    with tempfile.TemporaryDirectory() as td:
-        # (a full-history scan lets an earlier commit hold the open stub, its doc comment naming "central")
-        repo(Path(td), open_stub, lucide)
-        expect(Path(td), 0)
-    for history in (central, fake_lucide):
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _run_case(fn):
         with tempfile.TemporaryDirectory() as td:
-            # (and never Central Icons, nor anything by Iconists, anywhere in history)
-            repo(Path(td), history, lucide)
-            expect(Path(td), 1)
-    with tempfile.TemporaryDirectory() as td:
-        # (HEAD going back to the stub is caught with and without --commits)
-        repo(Path(td), lucide, open_stub)
-        expect(Path(td), 1)
-        expect(Path(td), 1, "--commits", "HEAD~1")
-    with tempfile.TemporaryDirectory() as td:
-        # (every commit a change brings is held to Lucide, not only its last)
-        first, _, _ = repo(Path(td), lucide, open_stub, lucide)
-        expect(Path(td), 1, "--commits", first)
-        expect(Path(td), 0)
-    for staged in (open_stub, central):
-        with tempfile.TemporaryDirectory() as td:
-            # (the index is held to Lucide)
-            repo(Path(td), lucide)
-            write_tree(Path(td), {pack: staged})
-            git(Path(td), "add", pack)
-            expect(Path(td), 1)
-    with tempfile.TemporaryDirectory() as td:
-        # (a pack claiming to be Lucide but carrying Iconists' marks is caught at HEAD and in a change)
-        repo(Path(td), lucide, fake_lucide)
-        expect(Path(td), 1)
-        expect(Path(td), 1, "--commits", "HEAD~1")
-    for disguised in (
-        "// pub fn pack_name() -> String { \"lucide\" }\n" + pack_src("central"),
-        "/*\npub fn pack_name() -> String {\n  \"lucide\"\n}\n*/\n" + pack_src("central"),
-        pack_src("lucide", "// round icons from iconists.co\n"),
-        pack_src("lucide") + pack_src("central"),
-    ):
-        with tempfile.TemporaryDirectory() as td:
-            # (a Lucide declaration in a comment, a second declaration or a lower-case iconists mark is caught)
-            repo(Path(td), lucide, disguised)
-            expect(Path(td), 1)
-            expect(Path(td), 1, "--commits", "HEAD~1")
+            fn(Path(td))
+
+    cases = [
+        lambda root: (repo(root, open_stub, lucide), expect(root, 0)),
+        *[lambda root, h=h: (repo(root, h, lucide), expect(root, 1)) for h in (central, fake_lucide)],
+        lambda root: (repo(root, lucide, open_stub), expect(root, 1), expect(root, 1, "--commits", "HEAD~1")),
+        lambda root: (
+            lambda first: (expect(root, 1, "--commits", first), expect(root, 0))
+        )(repo(root, lucide, open_stub, lucide)[0]),
+        *[
+            lambda root, s=s: (repo(root, lucide), write_tree(root, {pack: s}), git(root, "add", pack), expect(root, 1))
+            for s in (open_stub, central)
+        ],
+        lambda root: (repo(root, lucide, fake_lucide), expect(root, 1), expect(root, 1, "--commits", "HEAD~1")),
+        *[
+            lambda root, d=d: (repo(root, lucide, d), expect(root, 1), expect(root, 1, "--commits", "HEAD~1"))
+            for d in (
+                "// pub fn pack_name() -> String { \"lucide\" }\n" + pack_src("central"),
+                "/*\npub fn pack_name() -> String {\n  \"lucide\"\n}\n*/\n" + pack_src("central"),
+                pack_src("lucide", "// round icons from iconists.co\n"),
+                pack_src("lucide") + pack_src("central"),
+            )
+        ],
+    ]
+    with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+        list(pool.map(_run_case, cases))
 
 
 def test_central_pack_stands_in():

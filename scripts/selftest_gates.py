@@ -36,6 +36,7 @@ Runs:
        the guide's code is run where the guide, a starter or what checks them changed, and only compiled elsewhere
 """
 import argparse
+import concurrent.futures
 import contextlib
 import io
 import os
@@ -661,6 +662,52 @@ def test_gates_scope_cli_and_derive_scope():
             r = subprocess.run(["bash", "-euc", asked, "-", base], cwd=root, env=env, capture_output=True, text=True)
             assert r.stdout == "whole\n" * (path in whole), f"{path}: {r.stdout}{r.stderr}"
 
+    # 3. Comment-only `# PION_SHA:` bump in packages/invar_guide/pion.toml must NOT trigger full check_guide.py;
+    #    any dependency/non-comment edit, deleted pin, bare `-- = "x"` key, mode change, large diff, or other guide file MUST trigger it.
+    old_sha, new_sha = "a" * 40, "b" * 40
+    pin_path = "packages/invar_guide/pion.toml"
+    pin_base = f'[package]\nname = "invar_guide"\nversion = "0.1.0"\n-- = "x"\n# PION_SHA: {old_sha}\n'
+    ask_guide = 'eval "$(sed -n "/^guide_changed()/,/^}/p" scripts/gates.sh)"; ci_phase=; changed_from="$1"; if guide_changed; then echo whole; fi'
+    big_comment = "# " + ("c" * 200) + "\n"
+    for extra, chmod_exec, dirty_after, want_whole in (
+        ({pin_path: f'[package]\nname = "invar_guide"\nversion = "0.1.0"\n-- = "x"\n# PION_SHA: {new_sha}\n'}, False, False, False),
+        ({pin_path: f'[package]\nname = "invar_guide"\nversion = "0.1.0"\n-- = "x"\n# PION_SHA: {new_sha}  \t\n'}, False, False, False),
+        ({pin_path: '[package]\nname = "invar_guide"\nversion = "0.1.0"\n-- = "x"\n'}, False, False, True),
+        ({pin_path: f'[package]\nname = "invar_guide"\nversion = "0.1.0"\n# PION_SHA: {new_sha}\n'}, False, False, True),
+        ({pin_path: f'[package]\nname = "invar_guide"\nversion = "0.1.0"\n-- = "x"\n# PION_SHA: {new_sha}\n'}, True, False, True),
+        ({pin_path: f'[package]\nname = "invar_guide"\nversion = "0.2.0"\n-- = "x"\n' + big_comment * 400 + f'# PION_SHA: {new_sha}\n'}, False, False, True),
+        ({pin_path: f'[package]\nname = "invar_guide"\nversion = "0.1.0"\n-- = "x"\n# PION_SHA: {new_sha}\n[dependencies]\nfoo = "1"\n'}, False, False, True),
+        ({pin_path: pin_base + '[dependencies]\nfoo = "1"\n'}, False, False, True),
+        ({pin_path: f'[package]\nname = "invar_guide"\nversion = "0.1.0"\n-- = "x"\n# PION_SHA: {new_sha}\n', "packages/invar_guide/guide/state.md": "# State\n"}, False, False, True),
+        ({pin_path: f'[package]\nname = "invar_guide"\nversion = "0.1.0"\n-- = "x"\n# PION_SHA: {new_sha}\n', "skills/invar-ui/ui.py": "print(1)\n"}, False, False, True),
+        ({"packages/invar_guide/guide/state.md": "# State\n"}, False, False, True),
+        # Same line count: invalid pin value
+        ({pin_path: '[package]\nname = "invar_guide"\nversion = "0.1.0"\n-- = "x"\n# PION_SHA: not-a-sha\n'}, False, False, True),
+        ({pin_path: f'[package]\nname = "invar_guide"\nversion = "0.1.0"\n-- = "x"\n# PION_SHA: {new_sha[:39]}\n'}, False, False, True),
+        # Same line count: version change + valid pin (2 differing lines)
+        ({pin_path: f'[package]\nname = "invar_guide"\nversion = "0.2.0"\n-- = "x"\n# PION_SHA: {new_sha}\n'}, False, False, True),
+        # Valid committed pin bump followed by an uncommitted edit in the working tree
+        ({pin_path: f'[package]\nname = "invar_guide"\nversion = "0.1.0"\n-- = "x"\n# PION_SHA: {new_sha}\n'}, False, True, True),
+    ):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            init_repo(root)
+            write_tree(root, {pin_path: pin_base})
+            git(root, "add", "-A")
+            git(root, "commit", "-q", "-m", "add guide manifest")
+            base = git(root, "rev-parse", "HEAD")
+            write_tree(root, extra)
+            if chmod_exec:
+                (root / pin_path).chmod(0o755)
+            git(root, "add", "-A")
+            git(root, "commit", "-q", "-m", "update guide")
+            if dirty_after:
+                (root / pin_path).write_text(f'[package]\nname = "invar_guide"\nversion = "0.2.0"\n-- = "x"\n# PION_SHA: {new_sha}\n', encoding="utf-8")
+            r = subprocess.run(["bash", "-euo", "pipefail", "-c", ask_guide, "-", base], cwd=root, env=env, capture_output=True, text=True)
+            assert r.returncode == 0, (extra, chmod_exec, dirty_after, r.returncode, r.stdout, r.stderr)
+            want_out = "whole\n" if want_whole else ""
+            assert r.stdout == want_out, (extra, chmod_exec, dirty_after, want_whole, r.stdout, r.stderr)
+
 
 def test_color_gate():
     clean = {
@@ -910,6 +957,23 @@ def test_guide_gate():
             ("see: no faults (3 scenes, 4 s)", ["GUIDE_RED"]),
         ):
             assert [code for code, _path, _words in check_guide.red_faults(red, answer)] == codes, answer
+
+    # Compound tail words ("svg pdfexport") use uniform 1.5x boost so results are identical across PYTHONHASHSEED values.
+    repo_root = str(Path(SCRIPT_DIR).parent)
+    seed_outs = []
+    for seed in ("1", "42"):
+        r = subprocess.run(
+            [sys.executable, "-c",
+             "import json, sys; sys.path.insert(0, 'scripts'); import check_guide; "
+             "print(json.dumps(check_guide.tool().look.fits('svg pdfexport', 'desktop')))"],
+            cwd=repo_root,
+            env={**os.environ, "PYTHONHASHSEED": seed},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        seed_outs.append(r.stdout)
+    assert seed_outs[0] == seed_outs[1], seed_outs
 
 
 SHOWN_PIECE = """import "invar_icons"
@@ -1628,6 +1692,131 @@ echo '{"ok":true,"passed":2,"failed":0,"total":2,"deps_skipped":0,"tests":[]}'
     rc, asked, out = run("packages/invar_guide/guide/state.md", red="--timings")
     assert rc != 0 and "guide" in asked and "the guide said so" in out and "said by the red one" in out, (rc, asked, out)
 
+    # End-to-end pin-bump + transient `git cat-file` failure regressions (single-step PR and two-step CI with RUNNER_TEMP).
+    real_git = shutil.which("git")
+    assert real_git
+    old_sha, new_sha = "a" * 40, "b" * 40
+    pin_path = "packages/invar_guide/pion.toml"
+    noop_scripts = [
+        "check_invar_rev.py", "check_cross_paradigm.py", "check_doc_colors.py",
+        "check_icon_treeshake.py", "selftest_gates.py", "gen_invar_logos.py",
+        "check_icon_ir.py", "gen_color_icons.py", "check_layers.py",
+        "check_color.py", "check_real_components.py", "check_playground_waits.py",
+        "check_showcase.py", "check_hygiene.py", "check_doc_names.py",
+        "check_snippets.py", "check_arch.py",
+    ]
+    git_shim = (
+        "#!/bin/bash\n"
+        f'if [ "${{1:-}}" = "cat-file" ] && [ -n "${{CATFILE_FLAG:-}}" ] && [ ! -f "$CATFILE_FLAG" ]; then\n'
+        '  : > "$CATFILE_FLAG"\n'
+        '  exit 1\n'
+        "fi\n"
+        f'exec "{real_git}" "$@"\n'
+    )
+
+    def make_pin_repo(root):
+        files = {
+            "pion.toml": f'invar = {{ git = "https://github.com/AFK-surf/invar.git", rev = "{old_sha}" }}\n',
+            pin_path: f'[package]\nname = "invar_guide"\nversion = "0.1.0"\n# PION_SHA: {old_sha}\n',
+            "packages/desktop_ui/src/x.pion": "pub fn x() -> Int { 1 }\n",
+            "scripts/check_guide.py": (
+                "import os, sys\n"
+                'mode = "guide_types" if "--types" in sys.argv[1:] else "guide"\n'
+                'open(os.environ["STUB_LOG"], "a").write(mode + "\\n")\n'
+                'print(f"{mode} ran")\n'
+                'sys.exit(int(os.environ["STUB_GUIDE_RC"]))\n'
+            ),
+            "bin/pionc": (
+                "#!/bin/bash\n"
+                'echo "$*" >> "$STUB_LOG"\n'
+                'echo \'{"ok":true,"passed":2,"failed":0,"total":2,"deps_skipped":0,"tests":[]}\'\n'
+            ),
+            "bin/uname": "#!/bin/bash\necho Linux\n",
+            "shim/git": git_shim,
+        }
+        for s in noop_scripts:
+            files[f"scripts/{s}"] = "pass\n"
+        write_tree(root, files)
+        shutil.copy2(os.path.join(SCRIPT_DIR, "gates.sh"), root / "scripts" / "gates.sh")
+        for rel in ("bin/pionc", "bin/uname", "shim/git"):
+            (root / rel).chmod(0o755)
+        git = lambda *args: subprocess.run([real_git, *args], cwd=root, env=env, check=True, capture_output=True, text=True).stdout.strip()
+        git("init", "-q", "-b", "main")
+        git("add", "-A")
+        git("-c", "user.name=Lin", "-c", "user.email=lin@example.com", "commit", "-q", "-m", "base")
+        base = git("rev-parse", "HEAD")
+        (root / pin_path).write_text(f'[package]\nname = "invar_guide"\nversion = "0.1.0"\n# PION_SHA: {new_sha}\n', encoding="utf-8")
+        git("-c", "user.name=Lin", "-c", "user.email=lin@example.com", "commit", "-q", "-am", "bump pin comment")
+        head = git("rev-parse", "HEAD")
+        return base, head
+
+    def run_pin_step(root, args, log, runner_temp=None, catfile_flag=None, guide_rc="0"):
+        path_val = f"{root / 'bin'}:{os.environ['PATH']}"
+        if catfile_flag is not None:
+            path_val = f"{root / 'shim'}:{path_val}"
+        step_env = {
+            **env,
+            "PIONC": str(root / "bin" / "pionc"),
+            "PATH": path_val,
+            "STUB_LOG": str(log),
+            "STUB_GUIDE_RC": guide_rc,
+            "INVAR_LOOKS_EVERY": "7",
+        }
+        if runner_temp is not None:
+            step_env["RUNNER_TEMP"] = str(runner_temp)
+        if catfile_flag is not None:
+            step_env["CATFILE_FLAG"] = str(catfile_flag)
+        r = subprocess.run(["bash", str(root / "scripts" / "gates.sh"), *args], cwd=root, capture_output=True, text=True, env=step_env)
+        lines = log.read_text().splitlines() if log.exists() else []
+        guide_lines = [ln for ln in lines if ln in ("guide", "guide_types")]
+        return r.returncode, guide_lines, r.stdout + r.stderr
+
+    # A. Single-step PR mode: transient first cat-file failure evaluates guide_changed once -> runs full guide (never skips both)
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        base, _ = make_pin_repo(root)
+        log, flag = root / "log_pr", root / "catfile_once"
+        rc, gl, out = run_pin_step(root, ["--changed-from", base], log, catfile_flag=flag, guide_rc="1")
+        assert rc != 0 and flag.exists() and gl == ["guide"], (rc, gl, out)
+
+    # B. Two-step CI: transient cat-file failure in --ci-prepare (succeeds in --ci-test) -> no marker -> --ci-test MUST run full guide
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        make_pin_repo(root)
+        rt = root / "runner_temp"
+        rt.mkdir()
+        (rt / "guide-types-ok").write_text("stale\n", encoding="utf-8")
+        log_p, log_t, flag = root / "log_p", root / "log_t", root / "catfile_once"
+        rc_p, gl_p, out_p = run_pin_step(root, ["--ci-prepare"], log_p, runner_temp=rt, catfile_flag=flag)
+        assert rc_p == 0 and flag.exists() and gl_p == [] and not (rt / "guide-types-ok").exists(), (rc_p, gl_p, out_p)
+        rc_t, gl_t, out_t = run_pin_step(root, ["--ci-test"], log_t, runner_temp=rt, catfile_flag=flag, guide_rc="1")
+        assert rc_t != 0 and gl_t == ["guide"], (rc_t, gl_t, out_t)
+
+    # C. Two-step CI normal pin bump: --ci-prepare runs guide_types and records HEAD -> --ci-test skips full guide
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        _, head = make_pin_repo(root)
+        rt = root / "runner_temp"
+        rt.mkdir()
+        log_p, log_t = root / "log_p", root / "log_t"
+        rc_p, gl_p, out_p = run_pin_step(root, ["--ci-prepare"], log_p, runner_temp=rt)
+        marker = rt / "guide-types-ok"
+        assert rc_p == 0 and gl_p == ["guide_types"] and marker.exists() and marker.read_text().strip() == head, (rc_p, gl_p, out_p)
+        rc_t, gl_t, out_t = run_pin_step(root, ["--ci-test"], log_t, runner_temp=rt)
+        assert rc_t == 0 and gl_t == [], (rc_t, gl_t, out_t)
+
+    # D. Two-step CI with missing or mismatched RUNNER_TEMP marker MUST run full guide even on pin-only bump
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        make_pin_repo(root)
+        rt = root / "runner_temp"
+        rt.mkdir()
+        rc_m, gl_m, out_m = run_pin_step(root, ["--ci-test"], root / "log_missing", runner_temp=rt)
+        assert rc_m == 0 and gl_m == ["guide"], (rc_m, gl_m, out_m)
+        (rt / "guide-types-ok").write_text("0" * 40 + "\n", encoding="utf-8")
+        rc_s, gl_s, out_s = run_pin_step(root, ["--ci-test"], root / "log_stale", runner_temp=rt)
+        assert rc_s == 0 and gl_s == ["guide"], (rc_s, gl_s, out_s)
+
 
 def test_gates_native_only_reach():
     """`gates.sh --native-only` uses `ci_reach` for Playground tests: PR read mode, main write mode, fail-closed keys."""
@@ -2081,25 +2270,37 @@ def test_icon_treeshake_gate():
         assert len(faults) == 1 and "[ICON_BULK_REF]" in faults[0], faults
 
     # 2. Content-level probes. Native and wasm32 can retain different globals.
+    from concurrent.futures import ThreadPoolExecutor
     repo_root = str(Path(SCRIPT_DIR).parent)
-    for native in (False, True):
-        faults_green, size_green = check_icon_treeshake.probe_faults(repo_root, native=native)
-        assert faults_green == [] and size_green > 0, (faults_green, size_green)
-
-        # RED 1: adding a 4th icon (`umbrella`) MUST be caught by payload content scan
-        faults_4th, _ = check_icon_treeshake.probe_faults(
-            repo_root, native=native, extra_body="total = total + draw_one(invar_icons::umbrella())"
+    payloads = check_icon_treeshake.load_icon_payloads(repo_root)
+    jobs = [
+        (native, kind, extra)
+        for native in (False, True)
+        for kind, extra in (
+            ("green", ""),
+            ("4th", "total = total + draw_one(invar_icons::umbrella())"),
+            ("named", 'match invar_icons::icon_named("umbrella") { Some(ic) => total = total + draw_one(ic); None => () }'),
         )
-        assert len(faults_4th) == 1 and "[ICON_PROBE_LEAK]" in faults_4th[0] and "umbrella" in faults_4th[0], faults_4th
+    ]
 
-        # RED 2: calling `icon_named` MUST be caught with >2000 leaked icons
-        faults_named, _ = check_icon_treeshake.probe_faults(
-            repo_root, native=native,
-            extra_body='match invar_icons::icon_named("umbrella") { Some(ic) => total = total + draw_one(ic); None => () }',
-        )
-        assert len(faults_named) == 1 and "[ICON_PROBE_LEAK]" in faults_named[0], faults_named
-        m_leaked = re.search(r"(\d+) unused icon\(s\) leaked", faults_named[0])
-        assert m_leaked and int(m_leaked.group(1)) > 2000, faults_named
+    def _run_probe(job):
+        native, kind, extra = job
+        faults, size = check_icon_treeshake.probe_faults(repo_root, native=native, extra_body=extra, payloads=payloads)
+        return native, kind, faults, size
+
+    with ThreadPoolExecutor(max_workers=min(3, os.cpu_count() or 1)) as pool:
+        results = list(pool.map(_run_probe, jobs))
+    for native, kind, faults, size in results:
+        if kind == "green":
+            assert faults == [] and size > 0, (native, faults, size)
+        elif kind == "4th":
+            # RED 1: adding a 4th icon (`umbrella`) MUST be caught by payload content scan
+            assert len(faults) == 1 and "[ICON_PROBE_LEAK]" in faults[0] and "umbrella" in faults[0], (native, faults)
+        else:
+            # RED 2: calling `icon_named` MUST be caught with >2000 leaked icons
+            assert len(faults) == 1 and "[ICON_PROBE_LEAK]" in faults[0], (native, faults)
+            m_leaked = re.search(r"(\d+) unused icon\(s\) leaked", faults[0])
+            assert m_leaked and int(m_leaked.group(1)) > 2000, (native, faults)
 
 
 def main():
@@ -2157,8 +2358,48 @@ def main():
         ("gates.sh --ci-test runs the guide beside the tests where a commit changed it, red where either is", test_gates_ci_test_guide_beside),
         ("gates.sh --native-only uses verified reach snapshots (PR read, main write, fail-closed)", test_gates_native_only_reach),
     ]
+    # Run purely isolated subprocess/temp-dir suites in a thread pool first, then run every suite
+    # with process-wide side effects (stdio redirects, sys.path/os.environ/module globals, nested pools) strictly serially.
+    seq_fns = {
+        test_byte_as_char_gate,
+        test_ci_macos_reuse,
+        test_ci_reach,
+        test_cross_paradigm_gate,
+        test_doc_color_gate,
+        test_doc_names_gate,
+        test_guide_gate,
+        test_guide_web_pin,
+        test_icon_treeshake_gate,
+        test_invar_rev_forbids_retired_repos,
+        test_invar_rev_wants_one_compiler,
+        test_platform_read_gate,
+        test_playground_waits_gate,
+        test_real_components_gate,
+        test_starter_gate,
+    }
+    workers = max(1, min(4, os.cpu_count() or 1))
+    errors = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = {name: pool.submit(fn) for name, fn in unified if fn not in seq_fns}
+        for name, _fn in unified:
+            fut = futures.get(name)
+            if fut is not None:
+                try:
+                    fut.result()
+                except BaseException as exc:
+                    errors.append((name, exc))
     for name, fn in unified:
-        fn()
+        if fn in seq_fns:
+            try:
+                fn()
+            except BaseException as exc:
+                errors.append((name, exc))
+    if errors:
+        if len(errors) > 1:
+            for name, exc in errors:
+                print(f"  FAIL  {name}: {type(exc).__name__}: {exc}", file=sys.stderr)
+        raise errors[0][1]
+    for name, _fn in unified:
         print(f"  PASS  {name}")
     print(f"selftest_gates (unified): all {len(unified)} monorepo suite(s) PASSED")
     return 0

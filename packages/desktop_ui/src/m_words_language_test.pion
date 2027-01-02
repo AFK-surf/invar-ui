@@ -40,7 +40,9 @@ fn words_language_seen(r : WordsFollowRow, first : Bool) -> (Array[String], Arra
   let made = words_follow_seen(t)
   let laid = test_support_laid_any(t, fn() { zh.set(!first) }, 20)
   desktop_audit::walk_on(t, 60)
-  (made, words_follow_seen(t), laid)
+  let turned = words_follow_seen(t)
+  t.dispose()
+  (made, turned, laid)
 }
 
 ///| What `r` gets wrong in Chinese.
@@ -48,17 +50,21 @@ fn words_language_faults(r : WordsFollowRow) -> Array[String] {
   let out : Array[String] = []
   let (made, _, _) = words_language_seen(r, true)
   let (_, turned, laid) = words_language_seen(r, false)
+  let turned_set : Map[String, Bool] = Map::new()
+  for s in turned { turned_set.set(s, true) }
+  let made_set : Map[String, Bool] = Map::new()
   for s in made {
+    made_set.set(s, true)
     let word = words_language_latin(s.replace("drawn ", "").replace(" by ", " ").replace(" at ", " ").replace("told ", ""))
     if word != "" {
       out.push("\{r.name}: `\{word}` in \{s}")
     }
-    if !turned.contains(s) {
+    if !turned_set.contains(s) {
       out.push("\{r.name}, turned, missing: \{s}")
     }
   }
   for s in turned {
-    if !made.contains(s) {
+    if !made_set.contains(s) {
       out.push("\{r.name}, turned: \{s}")
     }
   }

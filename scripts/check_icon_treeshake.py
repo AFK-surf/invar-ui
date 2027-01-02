@@ -267,9 +267,10 @@ def build_probe(root, deps, main_src, invar_deps=(), pionc=None, native=False):
             return f.read()
 
 
-def probe_faults(root=ROOT, extra_body="", pionc=None, native=False):
+def probe_faults(root=ROOT, extra_body="", pionc=None, native=False, payloads=None):
     """Build a 3-icon `invar_icons` probe and verify only those 3 icons appear in the binary."""
-    payloads = load_icon_payloads(root)
+    if payloads is None:
+        payloads = load_icon_payloads(root)
     main_src = (
         'import "invar_icons"\n\n'
         "fn draw_one(ic : invar_icons::Icon) -> Int {\n"

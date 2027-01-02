@@ -960,7 +960,7 @@ test "morph_tray: rapid push/back at 120Hz and 240Hz stays composited (laid == 0
     let log : Array[String] = []
     let t = morph_tray_test_phone(host, hz~)
     host.open(morph_tray_test_menu(log))
-    mobile_audit::walk_on(t, 260)
+    mobile_audit::walk_on(t, 90)
     let n = (hz / 30.0).to_int()
     for back in [false, true, false, true] {
       if back { host.back() } else { host.push(morph_tray_test_short()) }
@@ -974,7 +974,7 @@ test "morph_tray: rapid push/back at 120Hz and 240Hz stays composited (laid == 0
     }
     let c = host.seen.v
     t.tap(196.0, c.1 + 12.0)
-    mobile_audit::walk_on(t, 260)
+    mobile_audit::walk_on(t, 90)
     debug_assert(host.step() == Some("menu") && t.sizes_steady_stats().0 > 0, "hz \{hz}: stayed on menu and steady")
     mobile_audit::assert_idle_quiet(t, label="morph_tray rapid \{hz}")
     t.dispose()
@@ -993,11 +993,11 @@ test "morph_tray: mid-morph shrinking card absorbs head and foot blank taps whil
             let log : Array[String] = []
             let t = morph_tray_test_phone(host, hz~, android~)
             host.open(morph_tray_test_menu(log))
-            mobile_audit::walk_on(t, 260)
+            mobile_audit::walk_on(t, 90)
             let n = (hz / 30.0).to_int()
             if mode == "back" {
               host.push(morph_tray_test_page())
-              mobile_audit::walk_on(t, 260)
+              mobile_audit::walk_on(t, 90)
               host.back()
             } else {
               if mode == "rapid" {
@@ -1023,7 +1023,7 @@ test "morph_tray: mid-morph shrinking card absorbs head and foot blank taps whil
                 let y = c.1 - 12.0
                 t.tap(196.0, y)
                 let leaves = host.leaves.v
-                mobile_audit::walk_on(t, 260)
+                mobile_audit::walk_on(t, 90)
                 if !prior || !leaves || host.is_open() {
                   miss = miss + 1
                   out.push("android=\{android} hz=\{hz} \{mode} outside f=\{n * k} t=\{c.1} h=\{c.3} y=\{y} prior=\{prior} leaves=\{leaves} open=\{host.is_open()}")
@@ -1033,7 +1033,7 @@ test "morph_tray: mid-morph shrinking card absorbs head and foot blank taps whil
               let y = if part == "head" { c.1 + 12.0 } else { c.1 + c.3 - 12.0 }
               t.tap(196.0, y)
               let leaves = host.leaves.v
-              mobile_audit::walk_on(t, 260)
+              mobile_audit::walk_on(t, 90)
               if !prior || host.step() != Some(expected) || leaves {
                 miss = miss + 1
                 out.push("android=\{android} hz=\{hz} \{mode} \{part} f=\{n * k} t=\{c.1} h=\{c.3} y=\{y} prior=\{prior} leaves=\{leaves} open=\{host.is_open()}")

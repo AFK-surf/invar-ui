@@ -840,6 +840,7 @@ fn words_follow_faults(r : WordsFollowRow, shown~ : Map[String, Bool] = Map::new
   if reads.v != 0 {
     out.push("\{r.name}, at rest: its words read \{reads.v} times")
   }
+  t.dispose()
   out
 }
 
@@ -1033,7 +1034,9 @@ fn words_come_and_go_faults(r : WordsFollowRow) -> Array[String] {
     joined(t, first)
     there.set(!first)
     mobile_audit::walk_on(t, 60)
-    (made, words_follow_seen(t))
+    let turned = words_follow_seen(t)
+    t.dispose()
+    (made, turned)
   }
   let (with_words, gone) = made_then_turned(true)
   let (without, come) = made_then_turned(false)
@@ -1042,13 +1045,17 @@ fn words_come_and_go_faults(r : WordsFollowRow) -> Array[String] {
   let (never, _) = made_then_turned(false)
   words_follow_left_out.v = false
   for turn in [("gone", gone, without), ("come", come, with_words), ("said as nothing", without, never)] {
+    let want : Map[String, Bool] = Map::new()
+    for s in turn.2 { want.set(s, true) }
+    let have : Map[String, Bool] = Map::new()
     for s in turn.1 {
-      if !turn.2.contains(s) {
+      have.set(s, true)
+      if !want.contains(s) {
         out.push("\{r.name}, its words \{turn.0}: \{s}")
       }
     }
     for s in turn.2 {
-      if !turn.1.contains(s) {
+      if !have.contains(s) {
         out.push("\{r.name}, its words \{turn.0}, missing: \{s}")
       }
     }

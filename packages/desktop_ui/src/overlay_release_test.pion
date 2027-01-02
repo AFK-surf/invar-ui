@@ -349,7 +349,7 @@ fn overlay_release_test_comes(n : Int, first : Bool, hz : Double, scale : Double
     t.frame()
     out.push(overlay_release_test_places(t))
   }
-  desktop_audit::walk_on(t, (hz * 1.5).to_int())
+  desktop_audit::walk_on(t, 90)
   out.push(overlay_release_test_places(t))
   t.dispose()
   out

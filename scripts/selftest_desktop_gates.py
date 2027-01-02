@@ -1141,6 +1141,13 @@ def test_logos_in_colour():
         assert list(faults("oak-logo",good.replace(was,to,1))),(was,to)
 
 
+_LOGO_SEEN_OFF = None
+
+
+def _logo_turned_worker(off):
+    return _LOGO_SEEN_OFF(off)
+
+
 def test_icon_logos():
     from math import dist,pi
     import gen_invar_icons as gen
@@ -1159,19 +1166,36 @@ def test_icon_logos():
     for wrong in (plate(3,13),plate(1.5,15.5),plate(1,15,side=0)):
         assert list(quality.faults("probe",wrong))
     # What is written down of a mark is the same on every machine: the last digits of a number turn none of its steps.
+    import sys
+    from pathlib import Path
     from icon_shards import shard_zzzz_logos as logos
     loops=logos.loops
+    pinned={Path(gen.icon_tones.__file__).with_name(f"{name}.py") for name in ("icon_tones","icon_draw","icon_geom")}
+    orig_read_bytes=gen.icon_tones.Path.read_bytes
+    cached={p: orig_read_bytes(p) for p in pinned}
+    def cached_read_bytes(self):
+        data=cached.get(self)
+        return data if data is not None else orig_read_bytes(self)
     def seen(off):
         logos.loops=lambda d,scale=1,*at: loops(d,scale*(1+off),*at)
         found={}
         try:
+            gen.icon_tones.Path.read_bytes=cached_read_bytes
             logos.draw(lambda name,*_,**__: found.update({name:gen.icon_tones.mark({name:gen.drawing(name,*_,**__)})}))
         finally:
+            gen.icon_tones.Path.read_bytes=orig_read_bytes
             logos.loops=loops
         return found
-    plain=seen(0)
-    for off in (1e-13,-1e-12):
-        turned=[name for name,was in seen(off).items() if was!=plain[name]]
+    import multiprocessing
+    if sys.platform == "linux" and "fork" in multiprocessing.get_all_start_methods():
+        global _LOGO_SEEN_OFF
+        _LOGO_SEEN_OFF = seen
+        with multiprocessing.get_context("fork").Pool(processes=3) as pool:
+            plain, *others = pool.map(_logo_turned_worker, (0, 1e-13, -1e-12))
+    else:
+        plain, *others = [seen(off) for off in (0, 1e-13, -1e-12)]
+    for got in others:
+        turned=[name for name,was in got.items() if was!=plain[name]]
         assert not turned, f"the last digit of a number decides how these are drawn: {turned}"
     # A sign counts 88 sides. A drawing of more says the rest as curves.
     many=[(i/40,0) for i in range(3*100+1)]
