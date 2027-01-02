@@ -7,5 +7,5 @@ case "$(uname -s)-$(uname -m)" in
   *) echo "unsupported host $(uname -s)-$(uname -m)" >&2; return 2 ;;
 esac
 pion_dir=$HOME/.cache/pion-toolchain-$PION_SHA
-[ -x "$pion_dir/pionc" ] || bash "$(dirname "${BASH_SOURCE[0]}")/fetch-pion.sh" "$pion_platform" "$pion_dir" > /dev/null
-export PIONC=$pion_dir/pionc PION_QBE=$pion_dir/qbe PION_RT_LIB=$pion_dir/libpionrt.a
+[ -x "$pion_dir/bin/pionc" ] || bash "$(dirname "${BASH_SOURCE[0]}")/fetch-pion.sh" "$pion_platform" "$pion_dir" > /dev/null
+export PIONC=$pion_dir/bin/pionc PION_QBE=$pion_dir/bin/qbe PION_RT_LIB=$pion_dir/lib/libpionrt.a

@@ -96,7 +96,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/pion-toolchain
-          key: pion-toolchain-darwin-arm64-${{ env.PION_SHA }}
+          key: pion-toolchain-v2-darwin-arm64-${{ env.PION_SHA }}
 
       - name: Install verified Pion release
         if: steps.pion-toolchain.outputs.cache-hit != 'true'
@@ -107,7 +107,7 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/pion-toolchain
-          key: pion-toolchain-darwin-arm64-${{ env.PION_SHA }}
+          key: pion-toolchain-v2-darwin-arm64-${{ env.PION_SHA }}
 
       - name: Restore Pion CAS and git dependencies
         id: pion-cas
@@ -120,9 +120,9 @@ jobs:
 
       - name: Set macOS test inputs
         run: |
-          echo "PIONC=$HOME/.cache/pion-toolchain/pionc" >> "$GITHUB_ENV"
-          echo "PION_QBE=$HOME/.cache/pion-toolchain/qbe" >> "$GITHUB_ENV"
-          echo "PION_RT_LIB=$HOME/.cache/pion-toolchain/libpionrt.a" >> "$GITHUB_ENV"
+          echo "PIONC=$HOME/.cache/pion-toolchain/bin/pionc" >> "$GITHUB_ENV"
+          echo "PION_QBE=$HOME/.cache/pion-toolchain/bin/qbe" >> "$GITHUB_ENV"
+          echo "PION_RT_LIB=$HOME/.cache/pion-toolchain/lib/libpionrt.a" >> "$GITHUB_ENV"
           echo "PION_CACHE_DIR=$HOME/.cache/pion/cas" >> "$GITHUB_ENV"
           echo "REACH_PREFIX=pion-reach-macos-v1-$PION_SHA-" >> "$GITHUB_ENV"
           echo "TESTED_PREFIX=tested-macos-v1-$PION_SHA-" >> "$GITHUB_ENV"
@@ -162,7 +162,7 @@ jobs:
       - name: Pack Pion CAS before saving
         if: github.ref == 'refs/heads/main' && steps.pion-cas.outputs.cache-hit != 'true'
         run: |
-          PION_CACHE_DIR="$HOME/.cache/pion/cas" "$HOME/.cache/pion-toolchain/pionc" cache pack-ci \
+          PION_CACHE_DIR="$HOME/.cache/pion/cas" "$HOME/.cache/pion-toolchain/bin/pionc" cache pack-ci \
             --drop-bin \
             --locks pion.lock,website/app/pion.lock \
             --used-since "$JOB_START_EPOCH"
