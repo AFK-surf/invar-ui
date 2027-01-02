@@ -19,3 +19,24 @@ test "color_svg: a path a shape, every gradient it names its own, and a dark one
     }
   }
 }
+
+///| FNV-1a of the files, in the same order as npm/icons/test/parity.mjs.
+test "color_svg: the npm renderer writes the same files" {
+  let mut hash = 0xcbf29ce484222325L
+  let add = fn(svg : String) {
+    for i in 0..<svg.length() {
+      hash = (hash ^ svg[i].to_int64()) * 1099511628211L
+    }
+  }
+  for icon in color_icons() {
+    add(color_svg(icon, size=16.0))
+    add(color_svg(icon, size=32.0))
+    add(color_svg(icon, size=45.5, dark=true))
+    if color_takes_tone(icon) {
+      for tone in color_tone_all {
+        if tone != ColorTone::Own { add(color_svg(icon, size=24.0, tone~)) }
+      }
+    }
+  }
+  debug_assert(hash == 0xe795f2715e7fba56L, "SVG contract changed: \{hash}")
+}

@@ -128,6 +128,12 @@ fn icons_options(look : desktop_tokens::IconVariant, size : Int, ink : Option[In
   out
 }
 
+///| How the component of `name` is imported, and the tag it is drawn with.
+pub fn icons_import(name : String) -> (String, String) {
+  let component = icons_component(name)
+  if icons_taken_names.contains(component) { ("\{component} as \{component}Icon", component + "Icon") } else { (component, component) }
+}
+
 ///| The code that draws `name` in an app made with `target`, whole.
 pub fn icons_code_for(
   target : IconsTarget,
@@ -141,8 +147,7 @@ pub fn icons_code_for(
   let object = "{ " + amap(options, fn(o) { if o.2 { "\{o.0}: \{o.1}" } else { "\{o.0}: \"\{o.1}\"" } }).join(", ") + " }"
   let install = "// npm install @invar-ui/icons\n"
   let drawing = "import { icon } from \"@invar-ui/icons/data/\{name}\";\n"
-  let component = icons_component(name)
-  let (imported, tag) = if icons_taken_names.contains(component) { ("\{component} as \{component}Icon", component + "Icon") } else { (component, component) }
+  let (imported, tag) = icons_import(name)
   match target {
     Pion => icons_code(name, look~, feel~, size~, ink~)
     React => {

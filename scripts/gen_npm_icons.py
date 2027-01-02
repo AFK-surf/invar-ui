@@ -4,8 +4,11 @@ import json
 import re
 from pathlib import Path
 
+import gen_color_icons
 import gen_invar_logos
 import icon_codec
+from color_icons.kit import record as color_record
+from color_icons.paints import PAINTS, TONES, in_tone
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "packages/invar_icons/src"
@@ -39,6 +42,19 @@ def literal(source, name, kind):
     return value
 
 
+def color_icons():
+    """Each icon in colour by its name: its record, with the paints it takes and no others, and what a tone turns of them."""
+    tones = [in_tone(tone) for tone in TONES]
+    for name, layers in gen_color_icons.drawings().items():
+        taken = list(dict.fromkeys(layer.paint for layer in layers))
+        icon = dict(name=name, rail=color_record(layers, taken),
+                    paints=[[PAINTS[paint][0], "".join(PAINTS[paint][1:])] for paint in taken])
+        if gen_color_icons.takes_tone(name):
+            icon["tones"] = {at: "".join("".join(tone[paint][1:]) for tone in tones)
+                             for at, paint in enumerate(taken) if paint in tones[0]}
+        yield name, icon
+
+
 def check_contract():
     pion = (ROOT / "packages/desktop_ui/src/glyph_svg_test.pion").read_text()
     js = (ROOT / "npm/icons/test/parity.mjs").read_text()
@@ -61,6 +77,11 @@ def check_contract():
          json.loads(capture(svg, r"const spinning = new Set\((\[[^]]+\])\)")))
     same("digest", capture(pion, r"hash\s*==\s*0x([\da-f]{16})L"),
          capture(js, r'digest\s*=\s*"([\da-f]{16})"'))
+    color = (ROOT / "packages/invar_icons_color/src/svg_test.pion").read_text()
+    same("colour digest", capture(color, r"hash\s*==\s*0x([\da-f]{16})L"),
+         capture(js, r'colorDigest\s*=\s*"([\da-f]{16})"'))
+    same("colour tones", list(TONES),
+         json.loads(capture((ROOT / "npm/icons/src/color-svg.ts").read_text(), r"colorTones[^=]*=\s*(\[[^]]+\])")))
     for key in ("stress", "matrix"):
         pattern = rf'{key}\s*=\s*"([^"]+)"'
         same(key, capture(pion, pattern), capture(js, pattern))
@@ -188,10 +209,28 @@ def generate():
         'export type { LogoProps, LogoComponent } from "../react-logo.js";\n'
         'export type { LogoData, LogoOptions } from "../logo.js";\n' +
         "".join(f'export {{ {sym} }} from "../logos/{name}.js";\n' for sym, name in logos.items()))
+    colors = {}
+    for name, icon in color_icons():
+        symbol = component(name)
+        if symbol in colors:
+            raise ValueError(f"duplicate export {symbol} in colour")
+        yield f"generated/color-data/{name}.ts", (
+            'import type { ColorIconData } from "../../color-svg.js";\n'
+            f'export const icon: ColorIconData = {json.dumps(icon)};\n')
+        yield f"color/{name}.ts", (
+            'import { createColorIcon, type ColorIconComponent } from "../react-color.js";\n'
+            f'import {{ icon }} from "../generated/color-data/{name}.js";\n'
+            'export { icon };\n'
+            f'export const {symbol}: ColorIconComponent = /* @__PURE__ */ createColorIcon(icon);\n')
+        colors[symbol] = name
+    yield "generated/color.ts", (
+        'export type { ColorIconProps, ColorIconComponent } from "../react-color.js";\n'
+        'export type { ColorIconData, ColorIconOptions, ColorTone } from "../color-svg.js";\n' +
+        "".join(f'export {{ {sym} }} from "../color/{name}.js";\n' for sym, name in colors.items()))
     words, groups = array("words"), array("group_of")
     catalog = dict(iconNames=list(exports.values()), iconGroups=array("groups"),
                    iconCovers=array("covers"), iconGroupOf=[groups[i] for i in public],
-                   iconWords=[words[i] for i in public])
+                   iconWords=[words[i] for i in public], colorIconNames=list(colors.values()))
     yield "generated/catalog.ts", "".join(
         f"export const {key} = {json.dumps(values)};\n" for key, values in catalog.items())
 
@@ -210,7 +249,7 @@ def main():
             raise SystemExit(f"missing or stale: {path}")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
-    for folder in ("icons", "vue", "logos", "generated"):
+    for folder in ("icons", "vue", "logos", "color", "generated"):
         for path in (OUT / folder).rglob("*.ts"):
             if path not in expected:
                 if check:

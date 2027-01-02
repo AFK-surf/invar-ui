@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { iconNames } from "../dist/generated/catalog.js";
+import { colorIconNames, iconNames } from "../dist/generated/catalog.js";
 import { renderIconSvg } from "../dist/svg.js";
+import { colorTones, renderColorIconSvg } from "../dist/color-svg.js";
 import { drawingsOf } from "../site/drawings.mjs";
 import { motionOf, railsOf } from "../site/motion.js";
 import { plain } from "../site/views.js";
@@ -17,6 +18,8 @@ const matrix = "arrow-right heart eye-off bell".split(" ");
 const sizes = [10, 13.5, 16, 18, 20, 24, 32, 48];
 const manners = ["plain", "playful", "athletic", "technical", "soft", "editorial"];
 const digest = "240400378dd0af74";
+// Of the icons in colour, in the order of packages/invar_icons_color/src/svg_test.pion.
+const colorDigest = "e795f2715e7fba56";
 
 function* variants() {
   for (const corner of ["r0-sharp", "r0-round", "r1", "r2", "r3", "c1", "c2", "c3"])
@@ -90,8 +93,8 @@ if (process.argv[2] === "--pion-dump") {
   await checkDrawings();
   let hash = 0xcbf29ce484222325n,
     count = 0;
-  function add(icon, options) {
-    const svg = renderIconSvg(icon, options);
+  function add(icon, options, render = renderIconSvg) {
+    const svg = render(icon, options);
     assert.ok(svg.length);
     for (let i = 0; i < svg.length; i++)
       hash = BigInt.asUintN(64, (hash ^ BigInt(svg.charCodeAt(i))) * 1099511628211n);
@@ -108,4 +111,13 @@ if (process.argv[2] === "--pion-dump") {
   const hex = hash.toString(16).padStart(16, "0");
   console.log("SVG contract", count, hex);
   assert.equal(hex, digest);
+  [hash, count] = [0xcbf29ce484222325n, 0];
+  for (const name of colorIconNames) {
+    const { icon } = await import("../dist/generated/color-data/" + name + ".js");
+    for (const options of [{ size: 16 }, { size: 32 }, { size: 45.5, dark: true }]) add(icon, options, renderColorIconSvg);
+    if (icon.tones) for (const tone of colorTones) add(icon, { size: 24, tone }, renderColorIconSvg);
+  }
+  const colorHex = hash.toString(16).padStart(16, "0");
+  console.log("SVG contract in colour", count, colorHex);
+  assert.equal(colorHex, colorDigest);
 }

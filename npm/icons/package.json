@@ -1,6 +1,6 @@
 {
   "name": "@invar-ui/icons",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -66,6 +66,22 @@
     "./logo-data/*": {
       "types": "./dist/generated/logo-data/*.d.ts",
       "default": "./dist/generated/logo-data/*.js"
+    },
+    "./color": {
+      "types": "./dist/generated/color.d.ts",
+      "default": "./dist/generated/color.js"
+    },
+    "./color/*": {
+      "types": "./dist/color/*.d.ts",
+      "default": "./dist/color/*.js"
+    },
+    "./color-data/*": {
+      "types": "./dist/generated/color-data/*.d.ts",
+      "default": "./dist/generated/color-data/*.js"
+    },
+    "./color-svg": {
+      "types": "./dist/color-svg.d.ts",
+      "default": "./dist/color-svg.js"
     },
     "./package.json": "./package.json",
     "./vue": {

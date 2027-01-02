@@ -27,7 +27,7 @@ pub fn icons_colour_svg(name : String, size~ : Double, dark~ : Bool) -> String {
   }
 }
 
-///| What the code can be for: the package draws them in Pion, and everywhere else they are the file.
+///| What the code can be for: the packages draw them in Pion and in React, and everywhere else they are the file.
 pub let icons_colour_targets : Array[IconsTarget] = [IconsTarget::Pion, IconsTarget::React, IconsTarget::Html, IconsTarget::Swift]
 
 ///| What the code is for in the style shown (followed): what was chosen, where the style has it.
@@ -41,11 +41,14 @@ pub fn IconsSt::made_withs(self : IconsSt) -> Array[IconsTarget] {
   if self.coloured.get() { icons_colour_targets } else { icons_targets }
 }
 
-///| The code that draws `name` in an app made with `target`, whole.
-pub fn icons_colour_code(target : IconsTarget, name : String, size~ : Int) -> String {
+///| The code that draws `name` in an app made with `target`, whole. `dark`: the page is dark, and so is what it is to stand on.
+pub fn icons_colour_code(target : IconsTarget, name : String, size~ : Int, dark~ : Bool) -> String {
   let file = "\{name}.svg"
   match target {
-    React => "// \{file}: Copy SVG\nimport icon from \"./\{file}\";\n\nexport const Icon = () => <img src={icon} width={\{size}} height={\{size}} alt=\"\" />;"
+    React => {
+      let (imported, tag) = icons_import(name)
+      "// npm install @invar-ui/icons\nimport { \{imported} } from \"@invar-ui/icons/color\";\n\nexport const Icon = () => <\{tag} size={\{size}}\{if dark { " dark" } else { "" }} />;"
+    }
     Html => "<!-- \{file}: Copy SVG -->\n<img src=\"\{file}\" width=\"\{size}\" height=\"\{size}\" alt=\"\">"
     Swift => "// Assets.xcassets: add \{file} (Copy SVG)\nimport SwiftUI\n\nlet icon = Image(\"\{name}\")\n  .renderingMode(.original)\n  .resizable()\n  .frame(width: \{size}, height: \{size})"
     _ => "let _ = parent.box(fn(at : view::View) {\n  let _ = at.fixed(\{size}.0, \{size}.0).shapes(view::Live::By(fn() {\n    let dark = desktop_tokens::theme(at).dark\n    invar_icons_color::color_shapes(invar_icons_color::\{name.split("-").join("_")}(), \{size}.0, dark~)\n  }))\n})"

@@ -110,7 +110,7 @@ test "icons in colour: what is copied and downloaded is the icon as it is seen, 
   for target in icons_colour_targets {
     s.target.set(target)
     let code = icons_copied(st, IconsCopy::Code)
-    debug_assert(s.made_with() == target && code.contains(if target == IconsTarget::Pion { "shield_check" } else { "shield-check" }) && code.contains(size.to_string()), code)
+    debug_assert(s.made_with() == target && code.contains(match target { Pion => "shield_check", React => "<ShieldCheck size={\{size}} dark />", _ => "shield-check" }) && code.contains(size.to_string()), code)
   }
   // (what the style has no code for: Pion, and the choice is still there for the outlines)
   s.target.set(IconsTarget::Vue)
