@@ -1,6 +1,6 @@
 # Sourced by tool.sh and verify.sh: the Pion toolchain this repository's CI builds with, fetched once
 # into ~/.cache (SHA-256 verified), and PIONC / PION_QBE / PION_RT_LIB exported for it.
-export PION_SHA=${PION_SHA:-052cf6d59dfa2d7e75afd29a7776168c477fe9b7}
+export PION_SHA=${PION_SHA:-3cb7c3430756d6d51a1ae7295fc5c5b1ada21c6f}
 case "$(uname -s)-$(uname -m)" in
   Darwin-arm64) pion_platform=darwin-arm64 ;;
   Linux-x86_64) pion_platform=linux-x86_64 ;;
