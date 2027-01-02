@@ -29,12 +29,12 @@
     "h": "90abb3494fa6"
   },
   "wasm": {
-    "u": "./invar_playground.c178236c5401.wasm",
-    "gz": "./invar_playground.c178236c5401.wasm.gzb",
-    "b": 12999052,
-    "gzB": 5134885,
-    "h": "c178236c5401",
-    "sha": "c178236c5401a03869f54bf05f4c9c1b25fed171ac85c6abf7262ef9a86df049"
+    "u": "./invar_playground.e9ad9574c033.wasm",
+    "gz": "./invar_playground.e9ad9574c033.wasm.gzb",
+    "b": 13001819,
+    "gzB": 5137554,
+    "h": "e9ad9574c033",
+    "sha": "e9ad9574c033a2c29da3d29fc97dcd30471482970ffb7c177ddb86052e686886"
   },
   "deltaMod": {
     "u": "./wasm_delta.d3ed9c44e25e.mjs",
@@ -102,7 +102,7 @@
           "1440": "ab862d46d50e",
           "1920": "2c17b302d590",
           "2560": "85242993f059",
-          "390": "4817de4f0a13",
+          "390": "0d609d4c9744",
           "820": "88f7e2aa7ea2"
         }
       },
@@ -170,7 +170,7 @@
           "1440": "22fc342b27ce",
           "1920": "36d83dfea88e",
           "2560": "349e0e76f404",
-          "390": "9d9cc2e9869b",
+          "390": "c845a0760f09",
           "820": "ef1198e00c01"
         }
       },
